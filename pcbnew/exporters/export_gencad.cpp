@@ -64,6 +64,7 @@ void PCB_EDIT_FRAME::ExportToGenCAD( wxCommandEvent& aEvent )
     bool uniquePinName = optionsDialog.GetOption( UNIQUE_PIN_NAMES );
     bool individualShapes = optionsDialog.GetOption( INDIVIDUAL_SHAPES );
     bool storeOriginCoords = optionsDialog.GetOption( STORE_ORIGIN_COORDS );
+    bool unitsInchStandard = optionsDialog.GetSelectedUnits();
 
     // No idea on *why* this should be needed... maybe to fix net names?
     Compile_Ratsnest( true );
@@ -81,6 +82,7 @@ void PCB_EDIT_FRAME::ExportToGenCAD( wxCommandEvent& aEvent )
     exporter.UsePinNamesUnique( uniquePinName );
     exporter.UseIndividualShapes( individualShapes );
     exporter.StoreOriginCoordsInFile( storeOriginCoords );
+    exporter.UnitsInchStandard( unitsInchStandard );
 
     bool success = exporter.WriteFile( path );
 

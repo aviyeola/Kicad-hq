@@ -28,6 +28,7 @@
 #define __DIALOG_GENCAD_EXPORT_OPTIONS_H__
 
 #include <dialog_shim.h>
+#include <wx/wx.h>
 
 class PCB_EDIT_FRAME;
 class wxFilePickerCtrl;
@@ -43,6 +44,8 @@ enum GENCAD_EXPORT_OPT
     STORE_ORIGIN_COORDS     // saves the origin point coordinates or (0, 0)
 };
 
+#define wxID_UNITS_INCH 1000
+#define wxID_UNITS_MM 1001
 
 class DIALOG_GENCAD_EXPORT_OPTIONS : public DIALOG_SHIM
 {
@@ -56,8 +59,12 @@ public:
     ///< Return all export settings.
     std::map<GENCAD_EXPORT_OPT, bool> GetAllOptions() const;
 
+    void SelectedUnits(wxCommandEvent& event);
+
     ///< Return the selected file path.
     wxString GetFileName() const;
+
+    bool GetSelectedUnits() const {  return  m_unitsInchStandard; }
 
 protected:
     bool TransferDataFromWindow() override;
@@ -65,11 +72,20 @@ protected:
     ///< Create checkboxes for GenCAD export options.
     void createOptCheckboxes();
 
+    ///< Inches and mm units conversion 
+    void unitsRadioBox();
+
     std::map<GENCAD_EXPORT_OPT, wxCheckBox*> m_options;
 
     // Widgets
     wxGridSizer*      m_optsSizer;
     wxFilePickerCtrl* m_filePicker;
+    wxBoxSizer*       m_unitsBox;
+    wxRadioButton*    m_unitsInch;
+    wxRadioButton*    m_unitsMm;
+    
+    bool m_unitsInchStandard;
 };
+
 
 #endif //__DIALOG_GENCAD_EXPORT_OPTIONS_H__

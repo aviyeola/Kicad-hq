@@ -56,6 +56,10 @@ DIALOG_GENCAD_EXPORT_OPTIONS::DIALOG_GENCAD_EXPORT_OPTIONS( PCB_EDIT_FRAME* aPar
     createOptCheckboxes();
     m_mainSizer->Add( m_optsSizer, 1, wxEXPAND | wxALL, 10 );
 
+    m_unitsBox = new wxBoxSizer( wxHORIZONTAL );
+    unitsRadioBox();
+    m_mainSizer->Add( m_unitsBox, 0, wxEXPAND, 5 );
+
     wxSizer* stdButtons = CreateSeparatedButtonSizer( wxOK | wxCANCEL );
     m_mainSizer->Add( stdButtons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 5 );
 
@@ -99,6 +103,23 @@ std::map<GENCAD_EXPORT_OPT, bool> DIALOG_GENCAD_EXPORT_OPTIONS::GetAllOptions() 
         retVal[option.first] = option.second->IsChecked();
 
     return retVal;
+}
+
+
+void DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits(wxCommandEvent& event)
+{
+    int selectedId = event.GetId();
+
+    if ( selectedId == wxID_UNITS_INCH )
+    {
+        //the selected units for "inches"
+        m_unitsInchStandard =true;
+    }
+    else if (selectedId == wxID_UNITS_MM)
+    {
+        //the selected units for "mm"
+        m_unitsInchStandard = false;
+    }
 }
 
 
@@ -148,3 +169,17 @@ void DIALOG_GENCAD_EXPORT_OPTIONS::createOptCheckboxes()
     }
 }
 
+void DIALOG_GENCAD_EXPORT_OPTIONS::unitsRadioBox()
+{
+    wxStaticText* m_staticText1 = new wxStaticText( this, wxID_ANY, wxT("Units:"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_staticText1->Wrap( -1 );
+    m_unitsBox->Add( m_staticText1, 0, wxLEFT|wxRIGHT, 5 );
+    m_unitsInch = new wxRadioButton( this, wxID_UNITS_INCH, wxT("inch"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_unitsBox->Add( m_unitsInch, 0, wxLEFT|wxRIGHT, 5 );
+    m_unitsMm = new wxRadioButton( this, wxID_UNITS_MM, wxT("mm"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_unitsBox->Add( m_unitsMm, 0, wxLEFT|wxRIGHT, 5 );
+    m_unitsInch->SetValue(true);
+
+    m_unitsInch->Bind( wxEVT_RADIOBUTTON, &DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits, this );
+    m_unitsMm->Bind( wxEVT_RADIOBUTTON, &DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits, this );
+}
