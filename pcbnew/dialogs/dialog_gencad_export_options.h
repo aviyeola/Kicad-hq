@@ -81,6 +81,7 @@ protected:
     wxGridSizer*      m_optsSizer;
     wxFilePickerCtrl* m_filePicker;
     wxBoxSizer*       m_unitsBox;
+    wxStaticText*     m_unitsText;
     wxRadioButton*    m_unitsInch;
     wxRadioButton*    m_unitsMm;
     
