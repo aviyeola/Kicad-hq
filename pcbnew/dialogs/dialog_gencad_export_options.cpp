@@ -34,6 +34,8 @@
 #include <wx/checkbox.h>
 #include <wx/filepicker.h>
 #include <wx/statline.h>
+#include <wx/radiobut.h>
+#include <wx/stattext.h>
 
 
 DIALOG_GENCAD_EXPORT_OPTIONS::DIALOG_GENCAD_EXPORT_OPTIONS( PCB_EDIT_FRAME* aParent,
@@ -55,6 +57,10 @@ DIALOG_GENCAD_EXPORT_OPTIONS::DIALOG_GENCAD_EXPORT_OPTIONS( PCB_EDIT_FRAME* aPar
     m_optsSizer = new wxGridSizer( 0, 1, 3, 3 );
     createOptCheckboxes();
     m_mainSizer->Add( m_optsSizer, 1, wxEXPAND | wxALL, 10 );
+
+    m_unitsBox = new wxBoxSizer( wxHORIZONTAL );
+    unitsRadioBox();
+    m_mainSizer->Add( m_unitsBox, 0, wxEXPAND, 5 );
 
     wxSizer* stdButtons = CreateSeparatedButtonSizer( wxOK | wxCANCEL );
     m_mainSizer->Add( stdButtons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 5 );
@@ -99,6 +105,17 @@ std::map<GENCAD_EXPORT_OPT, bool> DIALOG_GENCAD_EXPORT_OPTIONS::GetAllOptions() 
         retVal[option.first] = option.second->IsChecked();
 
     return retVal;
+}
+
+
+void DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits( wxCommandEvent& event )
+{
+    if( m_unitsInch->GetValue() )
+        //the selected units for "inches"
+        m_unitsInchStandard = true;
+    else if( m_unitsMm->GetValue() )
+        //the selected units for "mm"
+        m_unitsInchStandard = false;
 }
 
 
@@ -148,3 +165,17 @@ void DIALOG_GENCAD_EXPORT_OPTIONS::createOptCheckboxes()
     }
 }
 
+void DIALOG_GENCAD_EXPORT_OPTIONS::unitsRadioBox()
+{
+    m_unitsText = new wxStaticText( this, wxID_ANY, _("Units:"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_unitsText->Wrap( -1 );
+    m_unitsBox->Add( m_unitsText, 0, wxLEFT|wxRIGHT, 5 );
+    m_unitsInch = new wxRadioButton( this, wxID_UNITS_INCH, _("inch"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_unitsBox->Add( m_unitsInch, 0, wxLEFT|wxRIGHT, 5 );
+    m_unitsMm = new wxRadioButton( this, wxID_UNITS_MM, _("mm"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_unitsBox->Add( m_unitsMm, 0, wxLEFT|wxRIGHT, 5 );
+    m_unitsInch->SetValue(true);
+
+    m_unitsInch->Bind( wxEVT_RADIOBUTTON, &DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits, this );
+    m_unitsMm->Bind( wxEVT_RADIOBUTTON, &DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits, this );
+}

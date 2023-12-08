@@ -56,6 +56,16 @@ public:
     ///Store coord origin in genCAD file
     void StoreOriginCoordsInFile( bool aStore ) { m_storeOriginCoords = aStore; }
 
+    /// Option inches or mm standard
+    void UnitsInchStandard( bool aStandard ) {
+        m_unitsInchStandard = aStandard;
+
+        if( m_unitsInchStandard )
+            m_scaleFactor = 1000.0 * pcbIUScale.IU_PER_MILS;
+        else
+            m_scaleFactor = pcbIUScale.IU_PER_MM;
+    }
+
 private:
     /// Creates the header section
     bool CreateHeaderInfoData();
@@ -85,6 +95,8 @@ private:
     bool m_useUniquePins;
     bool m_useIndividualShapes;
     bool m_storeOriginCoords;
+    bool m_unitsInchStandard;
+    double m_scaleFactor;
 
     // These are the export origin (the auxiliary axis)
     VECTOR2I GencadOffset;
