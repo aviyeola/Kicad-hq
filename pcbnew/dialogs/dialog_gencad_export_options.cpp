@@ -108,7 +108,7 @@ std::map<GENCAD_EXPORT_OPT, bool> DIALOG_GENCAD_EXPORT_OPTIONS::GetAllOptions() 
 }
 
 
-void DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits(wxCommandEvent& event)
+void DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits( wxCommandEvent& event )
 {
     if( m_unitsInch->GetValue() )
         //the selected units for "inches"
