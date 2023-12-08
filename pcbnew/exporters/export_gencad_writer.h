@@ -57,8 +57,9 @@ public:
     void StoreOriginCoordsInFile( bool aStore ) { m_storeOriginCoords = aStore; }
 
     /// Option inches or mm standard
-    void  UnitsInchStandard(bool aStandard){
+    void UnitsInchStandard( bool aStandard ){
         m_unitsInchStandard = aStandard;
+
         if( m_unitsInchStandard )
             m_scaleFactor = 1000.0 * pcbIUScale.IU_PER_MILS;
         else
@@ -95,7 +96,7 @@ private:
     bool m_useIndividualShapes;
     bool m_storeOriginCoords;
     bool m_unitsInchStandard;
-    double  m_scaleFactor;
+    double m_scaleFactor;
 
     // These are the export origin (the auxiliary axis)
     VECTOR2I GencadOffset;
