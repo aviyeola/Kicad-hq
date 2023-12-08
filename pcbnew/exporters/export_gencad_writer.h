@@ -57,7 +57,7 @@ public:
     void StoreOriginCoordsInFile( bool aStore ) { m_storeOriginCoords = aStore; }
 
     /// Option inches or mm standard
-    void UnitsInchStandard( bool aStandard ){
+    void UnitsInchStandard( bool aStandard ) {
         m_unitsInchStandard = aStandard;
 
         if( m_unitsInchStandard )
