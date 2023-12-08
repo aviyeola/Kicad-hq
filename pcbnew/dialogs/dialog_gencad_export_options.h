@@ -64,7 +64,7 @@ public:
     ///< Return the selected file path.
     wxString GetFileName() const;
 
-    bool GetSelectedUnits() const {  return  m_unitsInchStandard; }
+    bool GetSelectedUnits() const { return m_unitsInchStandard; }
 
 protected:
     bool TransferDataFromWindow() override;
@@ -72,7 +72,7 @@ protected:
     ///< Create checkboxes for GenCAD export options.
     void createOptCheckboxes();
 
-    ///< Inches and mm units conversion 
+    ///< Inches and mm units conversion
     void unitsRadioBox();
 
     std::map<GENCAD_EXPORT_OPT, wxCheckBox*> m_options;

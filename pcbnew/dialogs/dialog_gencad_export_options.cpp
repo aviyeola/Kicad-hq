@@ -167,14 +167,17 @@ void DIALOG_GENCAD_EXPORT_OPTIONS::createOptCheckboxes()
 
 void DIALOG_GENCAD_EXPORT_OPTIONS::unitsRadioBox()
 {
-    m_unitsText = new wxStaticText( this, wxID_ANY, _("Units:"), wxDefaultPosition, wxDefaultSize, 0 );
+    m_unitsText =
+            new wxStaticText( this, wxID_ANY, _( "Units:" ), wxDefaultPosition, wxDefaultSize, 0 );
     m_unitsText->Wrap( -1 );
-    m_unitsBox->Add( m_unitsText, 0, wxLEFT|wxRIGHT, 5 );
-    m_unitsInch = new wxRadioButton( this, wxID_UNITS_INCH, _("inch"), wxDefaultPosition, wxDefaultSize, 0 );
-    m_unitsBox->Add( m_unitsInch, 0, wxLEFT|wxRIGHT, 5 );
-    m_unitsMm = new wxRadioButton( this, wxID_UNITS_MM, _("mm"), wxDefaultPosition, wxDefaultSize, 0 );
-    m_unitsBox->Add( m_unitsMm, 0, wxLEFT|wxRIGHT, 5 );
-    m_unitsInch->SetValue(true);
+    m_unitsBox->Add( m_unitsText, 0, wxLEFT | wxRIGHT, 5 );
+    m_unitsInch = new wxRadioButton( this, wxID_UNITS_INCH, _( "inch" ), wxDefaultPosition,
+                                     wxDefaultSize, 0 );
+    m_unitsBox->Add( m_unitsInch, 0, wxLEFT | wxRIGHT, 5 );
+    m_unitsMm = new wxRadioButton( this, wxID_UNITS_MM, _( "mm" ), wxDefaultPosition, wxDefaultSize,
+                                   0 );
+    m_unitsBox->Add( m_unitsMm, 0, wxLEFT | wxRIGHT, 5 );
+    m_unitsInch->SetValue( true );
 
     m_unitsInch->Bind( wxEVT_RADIOBUTTON, &DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits, this );
     m_unitsMm->Bind( wxEVT_RADIOBUTTON, &DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits, this );

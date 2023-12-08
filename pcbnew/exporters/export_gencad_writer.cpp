@@ -175,13 +175,13 @@ const wxString GENCAD_EXPORTER::getShapeName( FOOTPRINT* aFootprint )
  */
 double GENCAD_EXPORTER::MapXTo( int aX )
 {
-    return (aX - GencadOffset.x) / m_scaleFactor;
+    return ( aX - GencadOffset.x ) / m_scaleFactor;
 }
 
 
 double GENCAD_EXPORTER::MapYTo( int aY )
 {
-    return (GencadOffset.y - aY) / m_scaleFactor;
+    return ( GencadOffset.y - aY ) / m_scaleFactor;
 }
 
 
@@ -329,11 +329,9 @@ void GENCAD_EXPORTER::CreatePadsShapesSection()
     for( PCB_VIA* via : vias )
     {
         viastacks.push_back( via );
-        fprintf( m_file, "PAD V%d.%d.%s ROUND %g\nCIRCLE 0 0 %g\n",
-                 via->GetWidth(), via->GetDrillValue(),
-                 fmt_mask( via->GetLayerSet() & master_layermask ).c_str(),
-                 via->GetDrillValue() / m_scaleFactor,
-                 via->GetWidth() / (m_scaleFactor * 2) );
+        fprintf( m_file, "PAD V%d.%d.%s ROUND %g\nCIRCLE 0 0 %g\n", via->GetWidth(),
+                 via->GetDrillValue(), fmt_mask( via->GetLayerSet() & master_layermask ).c_str(),
+                 via->GetDrillValue() / m_scaleFactor, via->GetWidth() / ( m_scaleFactor * 2 ) );
     }
 
     // Emit component pads
@@ -370,25 +368,20 @@ void GENCAD_EXPORTER::CreatePadsShapesSection()
             KI_FALLTHROUGH;
 
         case PAD_SHAPE::CIRCLE:
-            fprintf( m_file, " ROUND %g\n",
-                     pad->GetDrillSize().x / m_scaleFactor );
+            fprintf( m_file, " ROUND %g\n", pad->GetDrillSize().x / m_scaleFactor );
 
             /* Circle is center, radius */
-            fprintf( m_file, "CIRCLE %g %g %g\n",
-                     off.x / m_scaleFactor,
-                     -off.y / m_scaleFactor,
-                     pad->GetSize().x / (m_scaleFactor * 2) );
+            fprintf( m_file, "CIRCLE %g %g %g\n", off.x / m_scaleFactor, -off.y / m_scaleFactor,
+                     pad->GetSize().x / ( m_scaleFactor * 2 ) );
             break;
 
         case PAD_SHAPE::RECTANGLE:
-            fprintf( m_file, " RECTANGULAR %g\n",
-                     pad->GetDrillSize().x / m_scaleFactor );
+            fprintf( m_file, " RECTANGULAR %g\n", pad->GetDrillSize().x / m_scaleFactor );
 
             // Rectangle is begin, size *not* begin, end!
-            fprintf( m_file, "RECTANGLE %g %g %g %g\n",
-                     (-dx + off.x ) / m_scaleFactor,
-                     (-dy - off.y ) / m_scaleFactor,
-                     dx / (m_scaleFactor / 2), dy / (m_scaleFactor / 2) );
+            fprintf( m_file, "RECTANGLE %g %g %g %g\n", ( -dx + off.x ) / m_scaleFactor,
+                     ( -dy - off.y ) / m_scaleFactor, dx / ( m_scaleFactor / 2 ),
+                     dy / ( m_scaleFactor / 2 ) );
             break;
 
         case PAD_SHAPE::ROUNDRECT:
@@ -408,70 +401,60 @@ void GENCAD_EXPORTER::CreatePadsShapesSection()
             fprintf( m_file, " POLYGON %g\n", pad->GetDrillSize().x / m_scaleFactor );
 
             // bottom left arc
-            fprintf( m_file, "ARC %g %g %g %g %g %g\n",
-                     ( off.x - lineX - radius ) / m_scaleFactor,
+            fprintf( m_file, "ARC %g %g %g %g %g %g\n", ( off.x - lineX - radius ) / m_scaleFactor,
                      ( -off.y - lineY ) / m_scaleFactor, ( off.x - lineX ) / m_scaleFactor,
-                     ( -off.y - lineY - radius ) / m_scaleFactor,
-                     ( off.x - lineX ) / m_scaleFactor, ( -off.y - lineY ) / m_scaleFactor );
+                     ( -off.y - lineY - radius ) / m_scaleFactor, ( off.x - lineX ) / m_scaleFactor,
+                     ( -off.y - lineY ) / m_scaleFactor );
 
             // bottom line
             if( lineX > 0 )
             {
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         ( off.x - lineX ) / m_scaleFactor,
+                fprintf( m_file, "LINE %g %g %g %g\n", ( off.x - lineX ) / m_scaleFactor,
                          ( -off.y - lineY - radius ) / m_scaleFactor,
                          ( off.x + lineX ) / m_scaleFactor,
                          ( -off.y - lineY - radius ) / m_scaleFactor );
             }
 
             // bottom right arc
-            fprintf( m_file, "ARC %g %g %g %g %g %g\n",
-                     ( off.x + lineX ) / m_scaleFactor,
+            fprintf( m_file, "ARC %g %g %g %g %g %g\n", ( off.x + lineX ) / m_scaleFactor,
                      ( -off.y - lineY - radius ) / m_scaleFactor,
-                     ( off.x + lineX + radius ) / m_scaleFactor,
-                     ( -off.y - lineY ) / m_scaleFactor, ( off.x + lineX ) / m_scaleFactor,
-                     ( -off.y - lineY ) / m_scaleFactor );
+                     ( off.x + lineX + radius ) / m_scaleFactor, ( -off.y - lineY ) / m_scaleFactor,
+                     ( off.x + lineX ) / m_scaleFactor, ( -off.y - lineY ) / m_scaleFactor );
 
             // right line
             if( lineY > 0 )
             {
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         ( off.x + lineX + radius ) / m_scaleFactor,
+                fprintf( m_file, "LINE %g %g %g %g\n", ( off.x + lineX + radius ) / m_scaleFactor,
                          ( -off.y + lineY ) / m_scaleFactor,
                          ( off.x + lineX + radius ) / m_scaleFactor,
                          ( -off.y - lineY ) / m_scaleFactor );
             }
 
             // top right arc
-            fprintf( m_file, "ARC %g %g %g %g %g %g\n",
-                     ( off.x + lineX + radius ) / m_scaleFactor,
+            fprintf( m_file, "ARC %g %g %g %g %g %g\n", ( off.x + lineX + radius ) / m_scaleFactor,
                      ( -off.y + lineY ) / m_scaleFactor, ( off.x + lineX ) / m_scaleFactor,
-                     ( -off.y + lineY + radius ) / m_scaleFactor,
-                     ( off.x + lineX ) / m_scaleFactor, ( -off.y + lineY ) / m_scaleFactor );
+                     ( -off.y + lineY + radius ) / m_scaleFactor, ( off.x + lineX ) / m_scaleFactor,
+                     ( -off.y + lineY ) / m_scaleFactor );
 
             // top line
             if( lineX > 0 )
             {
-                fprintf( m_file, "LINE %g %g %g %g\n"
-                         , ( off.x - lineX ) / m_scaleFactor,
+                fprintf( m_file, "LINE %g %g %g %g\n", ( off.x - lineX ) / m_scaleFactor,
                          ( -off.y + lineY + radius ) / m_scaleFactor,
                          ( off.x + lineX ) / m_scaleFactor,
                          ( -off.y + lineY + radius ) / m_scaleFactor );
             }
 
             // top left arc
-            fprintf( m_file, "ARC %g %g %g %g %g %g\n",
-                     ( off.x - lineX ) / m_scaleFactor,
+            fprintf( m_file, "ARC %g %g %g %g %g %g\n", ( off.x - lineX ) / m_scaleFactor,
                      ( -off.y + lineY + radius ) / m_scaleFactor,
-                     ( off.x - lineX - radius ) / m_scaleFactor,
-                     ( -off.y + lineY ) / m_scaleFactor, ( off.x - lineX ) / m_scaleFactor,
-                     ( -off.y + lineY ) / m_scaleFactor );
+                     ( off.x - lineX - radius ) / m_scaleFactor, ( -off.y + lineY ) / m_scaleFactor,
+                     ( off.x - lineX ) / m_scaleFactor, ( -off.y + lineY ) / m_scaleFactor );
 
             // left line
             if( lineY > 0 )
             {
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         ( off.x - lineX - radius ) / m_scaleFactor,
+                fprintf( m_file, "LINE %g %g %g %g\n", ( off.x - lineX - radius ) / m_scaleFactor,
                          ( -off.y - lineY ) / m_scaleFactor,
                          ( off.x - lineX - radius ) / m_scaleFactor,
                          ( -off.y + lineY ) / m_scaleFactor );
@@ -496,8 +479,7 @@ void GENCAD_EXPORTER::CreatePadsShapesSection()
             for( int cur = 0; cur < 4; ++cur )
             {
                 int next = ( cur + 1 ) % 4;
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         ( off.x + poly[cur].x ) / m_scaleFactor,
+                fprintf( m_file, "LINE %g %g %g %g\n", ( off.x + poly[cur].x ) / m_scaleFactor,
                          ( -off.y - poly[cur].y ) / m_scaleFactor,
                          ( off.x + poly[next].x ) / m_scaleFactor,
                          ( -off.y - poly[next].y ) / m_scaleFactor );
@@ -529,8 +511,7 @@ void GENCAD_EXPORTER::CreatePadsShapesSection()
                 for( int ii = 0; ii < pointCount; ii++ )
                 {
                     int next = ( ii + 1 ) % pointCount;
-                    fprintf( m_file, "LINE %g %g %g %g\n",
-                             poly.CPoint( ii ).x / m_scaleFactor,
+                    fprintf( m_file, "LINE %g %g %g %g\n", poly.CPoint( ii ).x / m_scaleFactor,
                              -poly.CPoint( ii ).y / m_scaleFactor,
                              poly.CPoint( next ).x / m_scaleFactor,
                              -poly.CPoint( next ).y / m_scaleFactor );
@@ -580,10 +561,8 @@ void GENCAD_EXPORTER::CreatePadsShapesSection()
 
         LSET mask = via->GetLayerSet() & master_layermask;
 
-        fprintf( m_file, "PADSTACK VIA%d.%d.%s %g\n",
-                 via->GetWidth(), via->GetDrillValue(),
-                 fmt_mask( mask ).c_str(),
-                 via->GetDrillValue() / m_scaleFactor );
+        fprintf( m_file, "PADSTACK VIA%d.%d.%s %g\n", via->GetWidth(), via->GetDrillValue(),
+                 fmt_mask( mask ).c_str(), via->GetDrillValue() / m_scaleFactor );
 
         for( LSEQ seq = mask.Seq( gc_seq, arrayDim( gc_seq ) );  seq;  ++seq )
         {
@@ -761,13 +740,13 @@ void GENCAD_EXPORTER::CreateShapesSection()
             VECTOR2I padPos = pad->GetFPRelativePosition();
 
             // Bottom side footprints use the flipped padstack
-            fprintf( m_file, ( m_flipBottomPads && footprint->GetFlag() ) ?
-                     "PIN \"%s\" PAD%dF %g %g %s %g %s\n" :
-                     "PIN \"%s\" PAD%d %g %g %s %g %s\n",
+            fprintf( m_file,
+                     ( m_flipBottomPads && footprint->GetFlag() )
+                             ? "PIN \"%s\" PAD%dF %g %g %s %g %s\n"
+                             : "PIN \"%s\" PAD%d %g %g %s %g %s\n",
                      TO_UTF8( escapeString( pinname ) ), pad->GetSubRatsnest(),
-                     padPos.x / m_scaleFactor,
-                     -padPos.y / m_scaleFactor,
-                     layer, orient.AsDegrees(), mirror );
+                     padPos.x / m_scaleFactor, -padPos.y / m_scaleFactor, layer, orient.AsDegrees(),
+                     mirror );
         }
     }
 
@@ -827,17 +806,13 @@ void GENCAD_EXPORTER::CreateComponentsSection()
 
             fprintf( m_file, "TEXT %g %g %g %g %s %s \"%s\"",
                      textItem->GetFPRelativePosition().x / m_scaleFactor,
-                    -textItem->GetFPRelativePosition().y / m_scaleFactor,
-                     textItem->GetTextWidth() / m_scaleFactor,
-                     textItem->GetTextAngle().AsDegrees(),
-                     mirror,
-                     layer.c_str(),
-                     TO_UTF8( escapeString( textItem->GetText() ) ) );
+                     -textItem->GetFPRelativePosition().y / m_scaleFactor,
+                     textItem->GetTextWidth() / m_scaleFactor, textItem->GetTextAngle().AsDegrees(),
+                     mirror, layer.c_str(), TO_UTF8( escapeString( textItem->GetText() ) ) );
 
             BOX2I textBox = textItem->GetTextBox();
 
-            fprintf( m_file, " 0 0 %g %g\n",
-                     textBox.GetWidth() / m_scaleFactor,
+            fprintf( m_file, " 0 0 %g %g\n", textBox.GetWidth() / m_scaleFactor,
                      textBox.GetHeight() / m_scaleFactor );
         }
 
@@ -922,7 +897,7 @@ bool GENCAD_EXPORTER::CreateHeaderInfoData()
     msg = wxT( "REVISION \"" ) + rev + wxT( " " ) + date + wxT( "\"\n" );
 
     fputs( TO_UTF8( msg ), m_file );
-    if(m_unitsInchStandard)
+    if( m_unitsInchStandard )
         fputs( "UNITS INCH\n", m_file );
     else
         fputs( "UNITS MM\n", m_file );
@@ -1019,11 +994,9 @@ void GENCAD_EXPORTER::CreateRoutesSection()
 
             LSET vset = via->GetLayerSet() & master_layermask;
 
-            fprintf( m_file, "VIA VIA%d.%d.%s %g %g ALL %g via%d\n",
-                     via->GetWidth(), via->GetDrillValue(),
-                     fmt_mask( vset ).c_str(),
-                     MapXTo( via->GetStart().x ), MapYTo( via->GetStart().y ),
-                     via->GetDrillValue() / m_scaleFactor, vianum++ );
+            fprintf( m_file, "VIA VIA%d.%d.%s %g %g ALL %g via%d\n", via->GetWidth(),
+                     via->GetDrillValue(), fmt_mask( vset ).c_str(), MapXTo( via->GetStart().x ),
+                     MapYTo( via->GetStart().y ), via->GetDrillValue() / m_scaleFactor, vianum++ );
         }
     }
 
@@ -1163,33 +1136,19 @@ void GENCAD_EXPORTER::FootprintWriteShape( FOOTPRINT* aFootprint, const wxString
             switch( shape->GetShape() )
             {
             case SHAPE_T::SEGMENT:
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         start.x / m_scaleFactor,
-                         -start.y / m_scaleFactor,
-                         end.x / m_scaleFactor,
-                         -end.y / m_scaleFactor );
+                fprintf( m_file, "LINE %g %g %g %g\n", start.x / m_scaleFactor,
+                         -start.y / m_scaleFactor, end.x / m_scaleFactor, -end.y / m_scaleFactor );
                 break;
 
             case SHAPE_T::RECTANGLE:
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         start.x / m_scaleFactor,
-                         -start.y / m_scaleFactor,
-                         end.x / m_scaleFactor,
-                         -end.y / m_scaleFactor );
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         end.x / m_scaleFactor,
-                         -start.y / m_scaleFactor,
-                         end.x / m_scaleFactor,
-                         -end.y / m_scaleFactor );
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         end.x / m_scaleFactor,
-                         -end.y / m_scaleFactor,
-                         start.x / m_scaleFactor,
-                         -end.y / m_scaleFactor );
-                fprintf( m_file, "LINE %g %g %g %g\n",
-                         start.x / m_scaleFactor,
-                         -end.y / m_scaleFactor,
-                         start.x / m_scaleFactor,
+                fprintf( m_file, "LINE %g %g %g %g\n", start.x / m_scaleFactor,
+                         -start.y / m_scaleFactor, end.x / m_scaleFactor, -end.y / m_scaleFactor );
+                fprintf( m_file, "LINE %g %g %g %g\n", end.x / m_scaleFactor,
+                         -start.y / m_scaleFactor, end.x / m_scaleFactor, -end.y / m_scaleFactor );
+                fprintf( m_file, "LINE %g %g %g %g\n", end.x / m_scaleFactor,
+                         -end.y / m_scaleFactor, start.x / m_scaleFactor, -end.y / m_scaleFactor );
+                fprintf( m_file, "LINE %g %g %g %g\n", start.x / m_scaleFactor,
+                         -end.y / m_scaleFactor, start.x / m_scaleFactor,
                          -start.y / m_scaleFactor );
                 break;
 
@@ -1197,10 +1156,8 @@ void GENCAD_EXPORTER::FootprintWriteShape( FOOTPRINT* aFootprint, const wxString
             {
                 int radius = KiROUND( GetLineLength( end, start ) );
 
-                fprintf( m_file, "CIRCLE %g %g %g\n",
-                         start.x / m_scaleFactor,
-                         -start.y / m_scaleFactor,
-                         radius / m_scaleFactor );
+                fprintf( m_file, "CIRCLE %g %g %g\n", start.x / m_scaleFactor,
+                         -start.y / m_scaleFactor, radius / m_scaleFactor );
                 break;
             }
 
@@ -1208,13 +1165,9 @@ void GENCAD_EXPORTER::FootprintWriteShape( FOOTPRINT* aFootprint, const wxString
                 if( shape->GetArcAngle() > ANGLE_0 )
                     std::swap( start, end );
 
-                fprintf( m_file, "ARC %g %g %g %g %g %g\n",
-                         start.x / m_scaleFactor,
-                         -start.y / m_scaleFactor,
-                         end.x / m_scaleFactor,
-                         -end.y / m_scaleFactor,
-                         center.x / m_scaleFactor,
-                         -center.y / m_scaleFactor );
+                fprintf( m_file, "ARC %g %g %g %g %g %g\n", start.x / m_scaleFactor,
+                         -start.y / m_scaleFactor, end.x / m_scaleFactor, -end.y / m_scaleFactor,
+                         center.x / m_scaleFactor, -center.y / m_scaleFactor );
                 break;
 
             case SHAPE_T::POLY:
