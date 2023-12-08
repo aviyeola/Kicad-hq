@@ -28,11 +28,11 @@
 #define __DIALOG_GENCAD_EXPORT_OPTIONS_H__
 
 #include <dialog_shim.h>
-#include <wx/wx.h>
 
 class PCB_EDIT_FRAME;
 class wxFilePickerCtrl;
 class wxCheckBox;
+class wxRadioButton;
 
 ///< Settings for GenCAD exporter
 enum GENCAD_EXPORT_OPT
@@ -59,7 +59,7 @@ public:
     ///< Return all export settings.
     std::map<GENCAD_EXPORT_OPT, bool> GetAllOptions() const;
 
-    void SelectedUnits(wxCommandEvent& event);
+    void SelectedUnits( wxCommandEvent& event );
 
     ///< Return the selected file path.
     wxString GetFileName() const;
@@ -84,7 +84,7 @@ protected:
     wxStaticText*     m_unitsText;
     wxRadioButton*    m_unitsInch;
     wxRadioButton*    m_unitsMm;
-    
+
     bool m_unitsInchStandard;
 };
 

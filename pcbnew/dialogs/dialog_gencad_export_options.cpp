@@ -34,6 +34,8 @@
 #include <wx/checkbox.h>
 #include <wx/filepicker.h>
 #include <wx/statline.h>
+#include <wx/radiobut.h>
+#include <wx/stattext.h>
 
 
 DIALOG_GENCAD_EXPORT_OPTIONS::DIALOG_GENCAD_EXPORT_OPTIONS( PCB_EDIT_FRAME* aParent,
@@ -108,18 +110,12 @@ std::map<GENCAD_EXPORT_OPT, bool> DIALOG_GENCAD_EXPORT_OPTIONS::GetAllOptions() 
 
 void DIALOG_GENCAD_EXPORT_OPTIONS::SelectedUnits(wxCommandEvent& event)
 {
-    int selectedId = event.GetId();
-
-    if ( selectedId == wxID_UNITS_INCH )
-    {
+    if( m_unitsInch->GetValue() )
         //the selected units for "inches"
-        m_unitsInchStandard =true;
-    }
-    else if (selectedId == wxID_UNITS_MM)
-    {
+        m_unitsInchStandard = true;
+    else if( m_unitsMm->GetValue() )
         //the selected units for "mm"
         m_unitsInchStandard = false;
-    }
 }
 
 
