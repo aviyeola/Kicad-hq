@@ -79,7 +79,7 @@ class WX_EVENT_LOOP;
  * <br>
  * in the dialog window's properties.
  */
-class DIALOG_SHIM : public wxDialog, public KIWAY_HOLDER
+class DIALOG_SHIM : public wxDialog, public KIWAY_HOLDER, public JSON_SETTINGS
 {
 public:
     DIALOG_SHIM( wxWindow* aParent, wxWindowID id, const wxString& title,
@@ -118,6 +118,10 @@ public:
      * @param aNewPosition is the new forced position
      */
     void SetPosition( const wxPoint& aNewPosition );
+
+    void SaveDialogToFile(const char* hash_key);
+
+    void LoadDialogFromFile(const char* hash_key);
 
     EDA_UNITS GetUserUnits() const
     {

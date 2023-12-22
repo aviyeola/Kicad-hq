@@ -71,12 +71,14 @@ BEGIN_EVENT_TABLE( DIALOG_SHIM, wxDialog )
     EVT_CHAR_HOOK( DIALOG_SHIM::OnCharHook )
 END_EVENT_TABLE()
 
+const int dialogSchemaVersion = 1;
 
 DIALOG_SHIM::DIALOG_SHIM( wxWindow* aParent, wxWindowID id, const wxString& title,
                           const wxPoint& pos, const wxSize& size, long style,
                           const wxString& name ) :
             wxDialog( aParent, id, title, pos, size, style, name ),
             KIWAY_HOLDER( nullptr, KIWAY_HOLDER::DIALOG ),
+            JSON_SETTINGS( "dialog", SETTINGS_LOC::USER, dialogSchemaVersion ),
             m_units( EDA_UNITS::MILLIMETRES ),
             m_useCalculatedSize( false ),
             m_firstPaintEvent( true ),
@@ -219,6 +221,9 @@ int DIALOG_SHIM::vertPixelsFromDU( int y ) const
 #include <hashtables.h>
 #include <typeinfo>
 
+#include <paths.h>
+#include <nlohmann/json.hpp>
+
 static std::unordered_map<std::string, wxRect> class_map;
 
 
@@ -251,6 +256,56 @@ void DIALOG_SHIM::SetPosition( const wxPoint& aNewPosition )
 }
 
 
+void DIALOG_SHIM::SaveDialogToFile(const char* hash_key)
+{
+    // Use the methods from JSON_SETTINGS to handle the JSON file
+    wxString filePath = PATHS::GetUserSettingsPath() + wxFileName::GetPathSeparator();
+    
+    LoadFromFile(filePath);
+
+    auto it = class_map.find(hash_key);
+    if (it != class_map.end())
+    {
+        const std::string& hashKey = it->first;
+        const wxRect& rect = it->second;
+
+        Set("class_map." + hashKey + ".x", rect.GetX());
+        Set("class_map." + hashKey + ".y", rect.GetY());
+        Set("class_map." + hashKey + ".width", rect.GetWidth());
+        Set("class_map." + hashKey + ".height", rect.GetHeight());
+    }
+
+    SaveToFile(filePath, true);
+}
+
+
+void DIALOG_SHIM::LoadDialogFromFile(const char* hash_key)
+{
+    wxString filePath = PATHS::GetUserSettingsPath() + wxFileName::GetPathSeparator();
+    
+    if (!LoadFromFile(filePath))
+    {
+        return;
+    }
+
+    class_map.clear();
+
+    auto& classMap = At("class_map");
+
+    if (classMap.contains(std::string(hash_key)))
+    {
+        const auto& values = classMap[hash_key];
+        wxRect rect;
+        
+        rect.x = values["x"];
+        rect.y = values["y"];
+        rect.width = values["width"];
+        rect.height = values["height"];
+        class_map[hash_key] = rect;
+    }
+}
+
+
 bool DIALOG_SHIM::Show( bool show )
 {
     bool        ret;
@@ -274,6 +329,8 @@ bool DIALOG_SHIM::Show( bool show )
         wxDialog::Raise();  // Needed on OS X and some other window managers (i.e. Unity)
 #endif
         ret = wxDialog::Show( show );
+
+        LoadDialogFromFile(hash_key);
 
         // classname is key, returns a zeroed-out default wxRect if none existed before.
         wxRect savedDialogRect = class_map[ hash_key ];
@@ -317,6 +374,7 @@ bool DIALOG_SHIM::Show( bool show )
     {
         // Save the dialog's position & size before hiding, using classname as key
         class_map[ hash_key ] = wxRect( wxDialog::GetPosition(), wxDialog::GetSize() );
+        SaveDialogToFile(hash_key);
 
 #ifdef __WXMAC__
         if ( m_eventLoop )
