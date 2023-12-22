@@ -60,7 +60,7 @@ TOOL_ACTION EE_ACTIONS::checkSymbol( TOOL_ACTION_ARGS()
 TOOL_ACTION EE_ACTIONS::diffSymbol( TOOL_ACTION_ARGS()
         .Name( "eeschema.InspectionTool.diffSymbol" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Diff Symbol with Library" ) )
+        .FriendlyName( _( "Compare Symbol with Library" ) )
         .Tooltip( _( "Show differences between schematic symbol and its library equivalent" ) )
         .Icon( BITMAPS::library ) );
 
@@ -164,7 +164,7 @@ TOOL_ACTION EE_ACTIONS::saveLibraryAs( TOOL_ACTION_ARGS()
 TOOL_ACTION EE_ACTIONS::newSymbol( TOOL_ACTION_ARGS()
         .Name( "eeschema.SymbolLibraryControl.newSymbol" )
         .Scope( AS_GLOBAL )
-        .DefaultHotkey( 'N' )
+        .DefaultHotkey( MD_CTRL + 'N' )
         .FriendlyName( _( "New Symbol..." ) )
         .Tooltip( _( "Create a new symbol" ) )
         .Icon( BITMAPS::new_component ) );
@@ -172,7 +172,7 @@ TOOL_ACTION EE_ACTIONS::newSymbol( TOOL_ACTION_ARGS()
 TOOL_ACTION EE_ACTIONS::deriveFromExistingSymbol( TOOL_ACTION_ARGS()
         .Name( "eeschema.SymbolLibraryControl.deriveFromExistingSymbol" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Derive from existing symbol" ) )
+        .FriendlyName( _( "Derive from Existing Symbol" ) )
         .Tooltip( _( "Create a new symbol, derived from an existing symbol" ) )
         .Icon( BITMAPS::new_component ) );
 
@@ -379,13 +379,6 @@ TOOL_ACTION EE_ACTIONS::symbolImportGraphics( TOOL_ACTION_ARGS()
         .Icon( BITMAPS::import_vector )
         .Flags( AF_ACTIVATE ) );
 
-TOOL_ACTION EE_ACTIONS::finishDrawing( TOOL_ACTION_ARGS()
-        .Name( "eeschema.SymbolDrawing.finishDrawing" )
-        .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Finish Drawing" ) )
-        .Tooltip( _( "Finish drawing shape" ) )
-        .Icon( BITMAPS::checked_ok ) );
-
 // SYMBOL_EDITOR_PIN_TOOL
 //
 TOOL_ACTION EE_ACTIONS::pushPinLength( TOOL_ACTION_ARGS()
@@ -588,14 +581,6 @@ TOOL_ACTION EE_ACTIONS::schImportGraphics( TOOL_ACTION_ARGS()
         .Tooltip( _( "Import 2D drawing file" ) )
         .Icon( BITMAPS::import_vector )
         .Flags( AF_ACTIVATE ) );
-
-TOOL_ACTION EE_ACTIONS::finishSheet( TOOL_ACTION_ARGS()
-        .Name( "eeschema.InteractiveDrawing.finishSheet" )
-        .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Finish Sheet" ) )
-        .Tooltip( _( "Finish drawing sheet" ) )
-        .Icon( BITMAPS::checked_ok ) );
-
 
 // SCH_EDIT_TOOL
 //
@@ -900,73 +885,73 @@ TOOL_ACTION EE_ACTIONS::editWithLibEdit( TOOL_ACTION_ARGS()
 TOOL_ACTION EE_ACTIONS::setExcludeFromBOM( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.setExcludeFromBOM" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Exclude from bill of materials" ) )
+        .FriendlyName( _( "Exclude from Bill of Materials" ) )
         .Tooltip( _( "Set the exclude from bill of materials attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::unsetExcludeFromBOM( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.unsetExcludeFromBOM" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Include in bill of materials" ) )
+        .FriendlyName( _( "Include in Bill of Materials" ) )
         .Tooltip( _( "Clear the exclude from bill of materials attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::toggleExcludeFromBOM( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.toggleExcludeFromBOM" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Toggle Exclude from BOM" ) )
+        .FriendlyName( _( "Toggle Exclude from Bill of Materials" ) )
         .Tooltip( _( "Toggle the exclude from bill of materials attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::setExcludeFromSimulation( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.setExcludeFromSimulation" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Exclude from simulation" ) )
+        .FriendlyName( _( "Exclude from Simulation" ) )
         .Tooltip( _( "Set the exclude from simulation attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::unsetExcludeFromSimulation( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.unsetExcludeFromSimulation" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Include in simulation" ) )
+        .FriendlyName( _( "Include in Simulation" ) )
         .Tooltip( _( "Clear the exclude from simulation attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::toggleExcludeFromSimulation( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.toggleExcludeFromSimulation" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Toggle Exclude from simulation" ) )
+        .FriendlyName( _( "Toggle Exclude from Simulation" ) )
         .Tooltip( _( "Toggle the exclude from simulation attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::setExcludeFromBoard( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.setExcludeFromBoard" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Exclude from board" ) )
+        .FriendlyName( _( "Exclude from Board" ) )
         .Tooltip( _( "Set the exclude from board attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::unsetExcludeFromBoard( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.unsetExcludeFromBoard" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Include on board" ) )
+        .FriendlyName( _( "Include on Board" ) )
         .Tooltip( _( "Clear the exclude from board attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::toggleExcludeFromBoard( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.toggleExcludeFromBoard" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Toggle Exclude from board" ) )
+        .FriendlyName( _( "Toggle Exclude from Board" ) )
         .Tooltip( _( "Toggle the exclude from board attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::setDNP( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.setDNP" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Set do not populate" ) )
+        .FriendlyName( _( "Set Do Not Populate" ) )
         .Tooltip( _( "Set the do not populate attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::unsetDNP( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.unsetDNP" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Unset do not populate" ) )
+        .FriendlyName( _( "Unset Do Not Populate" ) )
         .Tooltip( _( "Clear the do not populate attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::toggleDNP( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.toggleDNP" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Toggle do not populate" ) )
+        .FriendlyName( _( "Toggle Do Not Populate" ) )
         .Tooltip( _( "Toggle the do not populate attribute" ) ) );
 
 TOOL_ACTION EE_ACTIONS::editLibSymbolWithLibEdit( TOOL_ACTION_ARGS()
@@ -1063,15 +1048,22 @@ TOOL_ACTION EE_ACTIONS::exportNetlist( TOOL_ACTION_ARGS()
 TOOL_ACTION EE_ACTIONS::generateBOM( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.generateBOM" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Generate BOM..." ) )
+        .FriendlyName( _( "Generate Bill of Materials..." ) )
         .Tooltip( _( "Generate a bill of materials for the current schematic" ) )
         .Icon( BITMAPS::post_bom ) );
 
 TOOL_ACTION EE_ACTIONS::generateBOMLegacy( TOOL_ACTION_ARGS()
         .Name( "eeschema.EditorControl.generateBOMLegacy" )
         .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Generate BOM (Legacy)..." ) )
+        .FriendlyName( _( "Generate Legacy Bill of Materials..." ) )
         .Tooltip( _( "Generate a bill of materials for the current schematic (Legacy Generator)" ) )
+        );
+
+TOOL_ACTION EE_ACTIONS::generateBOMExternal( TOOL_ACTION_ARGS()
+        .Name( "eeschema.EditorControl.generateBOMExternal" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Generate Bill of Materials (External)..." ) )
+        .Tooltip( _( "Generate a bill of materials for the current schematic using external generator" ) )
         );
 
 TOOL_ACTION EE_ACTIONS::exportSymbolsToLibrary( TOOL_ACTION_ARGS()
@@ -1341,41 +1333,6 @@ TOOL_ACTION EE_ACTIONS::switchSegmentPosture( TOOL_ACTION_ARGS()
         .Tooltip( _( "Switches posture of the current segment." ) )
         .Icon( BITMAPS::change_entry_orient )
         .Flags( AF_NONE ) );
-
-TOOL_ACTION EE_ACTIONS::finishLineWireOrBus( TOOL_ACTION_ARGS()
-        .Name( "eeschema.InteractiveDrawingLineWireBus.finish" )
-        .Scope( AS_GLOBAL )
-        .DefaultHotkey( 'K' )
-        .LegacyHotkeyName( "End Line Wire Bus" )
-        .FriendlyName( _( "Finish Wire or Bus" ) )
-        .Tooltip( _( "Complete drawing at current segment" ) )
-        .Icon( BITMAPS::checked_ok )
-        .Flags( AF_NONE ) );
-
-TOOL_ACTION EE_ACTIONS::finishWire( TOOL_ACTION_ARGS()
-        .Name( "eeschema.InteractiveDrawingLineWireBus.finishWire" )
-        .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Finish Wire" ) )
-        .Tooltip( _( "Complete wire with current segment" ) )
-        .Icon( BITMAPS::checked_ok )
-        .Flags( AF_NONE ) );
-
-TOOL_ACTION EE_ACTIONS::finishBus( TOOL_ACTION_ARGS()
-        .Name( "eeschema.InteractiveDrawingLineWireBus.finishBus" )
-        .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Finish Bus" ) )
-        .Tooltip( _( "Complete bus with current segment" ) )
-        .Icon( BITMAPS::checked_ok )
-        .Flags( AF_NONE ) );
-
-TOOL_ACTION EE_ACTIONS::finishLine( TOOL_ACTION_ARGS()
-        .Name( "eeschema.InteractiveDrawingLineWireBus.finishLine" )
-        .Scope( AS_GLOBAL )
-        .FriendlyName( _( "Finish Lines" ) )
-        .Tooltip( _( "Complete connected lines with current segment" ) )
-        .Icon( BITMAPS::checked_ok )
-        .Flags( AF_NONE ) );
-
 
 // SCH_MOVE_TOOL
 //

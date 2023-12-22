@@ -45,7 +45,7 @@ struct PRETTIFIER_TEST_FIXTURE
     SETTINGS_MANAGER       m_settingsManager;
 };
 
-
+#include <wx/log.h>
 BOOST_FIXTURE_TEST_CASE( FootprintPrettifier, PRETTIFIER_TEST_FIXTURE )
 {
     std::vector<wxString> footprints = {
@@ -91,6 +91,16 @@ BOOST_FIXTURE_TEST_CASE( FootprintPrettifier, PRETTIFIER_TEST_FIXTURE )
             std::string goldenPath = fmt::format( "{}prettifier/{}_formatted.kicad_mod",
                                                   KI_TEST::GetPcbnewTestDataDir(),
                                                   footprint.ToStdString() );
+            {
+
+            // Note also m_fileFormatVersionAtLoad could create an issue
+            // So warn the user if happens
+            if( converted->GetFileFormatVersionAtLoad() != original->GetFileFormatVersionAtLoad() )
+            {
+                wxLogWarning( "Golden file %s has a old version id %d and need update (now %d)",
+                    goldenPath.c_str(),
+                    original->GetFileFormatVersionAtLoad(),converted->GetFileFormatVersionAtLoad() );
+            }
 
             std::ifstream test( newPath );
             std::ifstream golden( goldenPath );
@@ -105,6 +115,7 @@ BOOST_FIXTURE_TEST_CASE( FootprintPrettifier, PRETTIFIER_TEST_FIXTURE )
                                                std::istreambuf_iterator<char>(),
                                                std::istreambuf_iterator<char>( golden.rdbuf() ) ),
                                    "Formatted footprints do not match!" );
+            }
 
             std::filesystem::remove( newPath );
         }

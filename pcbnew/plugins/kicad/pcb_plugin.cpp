@@ -1041,9 +1041,10 @@ void PCB_PLUGIN::format( const PCB_REFERENCE_IMAGE* aBitmap, int aNestLevel ) co
     formatLayer( aBitmap->GetLayer() );
 
     if( aBitmap->GetImage()->GetScale() != 1.0 )
-        m_out->Print( 0, " (scale %g)", aBitmap->GetImage()->GetScale() );
+        m_out->Print( 0, "(scale %g)", aBitmap->GetImage()->GetScale() );
 
-    m_out->Print( 0, "\n" );
+    if( const bool locked = aBitmap->IsLocked() )
+        KICAD_FORMAT::FormatBool( m_out, 0, "locked", locked );
 
     m_out->Print( aNestLevel + 1, "(data" );
 
@@ -1064,6 +1065,9 @@ void PCB_PLUGIN::format( const PCB_REFERENCE_IMAGE* aBitmap, int aNestLevel ) co
 
     m_out->Print( 0, "\n" );
     m_out->Print( aNestLevel + 1, ")\n" );  // Closes data token.
+
+    KICAD_FORMAT::FormatUuid( m_out, aBitmap->m_Uuid, 0 );
+
     m_out->Print( aNestLevel, ")\n" );      // Closes image token.
 }
 
@@ -1116,11 +1120,15 @@ void PCB_PLUGIN::format( const FOOTPRINT* aFootprint, int aNestLevel ) const
         m_out->Print( 0, " (version %d) (generator \"pcbnew\") (generator_version \"%s\")\n ",
                       SEXPR_BOARD_FILE_VERSION, GetMajorMinorVersion().c_str().AsChar() );
 
-    if( aFootprint->IsLocked() )
-        m_out->Print( 0, " locked" );
+    if( const bool locked = aFootprint->IsLocked() )
+    {
+        KICAD_FORMAT::FormatBool( m_out, 0, "locked", locked );
+    }
 
-    if( aFootprint->IsPlaced() )
-        m_out->Print( 0, " placed" );
+    if( const bool placed = aFootprint->IsPlaced() )
+    {
+        KICAD_FORMAT::FormatBool( m_out, 0, "placed", placed );
+    }
 
     formatLayer( aFootprint->GetLayer() );
 
@@ -1971,10 +1979,9 @@ void PCB_PLUGIN::format( const PCB_GENERATOR* aGenerator, int aNestLevel ) const
     m_out->Print( aNestLevel + 1, "(layer %s)",
                   m_out->Quotew( LSET::Name( aGenerator->GetLayer() ) ).c_str() );
 
-    if( aGenerator->IsLocked() )
-        m_out->Print( 0, " (locked yes)" );
-
-    m_out->Print( 0, "\n" );
+    if( const bool locked = aGenerator->IsLocked() ) {
+        KICAD_FORMAT::FormatBool( m_out, 0, "locked", locked );
+    }
 
     for( const auto& [key, value] : aGenerator->GetProperties() )
     {

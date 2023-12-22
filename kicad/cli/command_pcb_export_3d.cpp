@@ -126,30 +126,33 @@ CLI::PCB_EXPORT_3D_COMMAND::PCB_EXPORT_3D_COMMAND( const std::string&        aNa
     if( m_format == JOB_EXPORT_PCB_3D::FORMAT::STEP )
     {
         m_argParser.add_argument( ARG_NO_OPTIMIZE_STEP )
-                .help( UTF8STDSTR( _( "Do not optimize STEP file (enables writing parametric curves)" ) ) )
+                .help( UTF8STDSTR( _( "Do not optimize STEP file (enables writing parametric "
+                                      "curves)" ) ) )
                 .implicit_value( true )
                 .default_value( false );
     }
 
     m_argParser.add_argument( ARG_USER_ORIGIN )
             .default_value( std::string() )
-            .help( UTF8STDSTR( _( "User-specified output origin ex. 1x1in, 1x1inch, 25.4x25.4mm (default unit mm)" ) ) );
+            .help( UTF8STDSTR( _( "User-specified output origin ex. 1x1in, 1x1inch, 25.4x25.4mm "
+                                  "(default unit mm)" ) ) );
 
     if( m_format == JOB_EXPORT_PCB_3D::FORMAT::VRML )
     {
         m_argParser.add_argument( ARG_VRML_UNITS )
                 .default_value( std::string( "in" ) )
                 .help( UTF8STDSTR(
-                        _( "Output units; ascii or csv format only; valid options: mm, m, in, tenths" ) ) );
+                        _( "Output units; valid options: mm, m, in, tenths" ) ) );
 
         m_argParser.add_argument( ARG_VRML_MODELS_DIR )
                 .default_value( std::string( "" ) )
                 .help( UTF8STDSTR(
                         _( "Name of folder to create and store 3d models in, if not specified or "
-                           "empty, the models will be embedded in main exported vrml file" ) ) );
+                           "empty, the models will be embedded in main exported VRML file" ) ) );
 
         m_argParser.add_argument( ARG_VRML_MODELS_RELATIVE )
-                .help( UTF8STDSTR( _( "Used with --models-dir to output relative paths in the resulting file" ) ) )
+                .help( UTF8STDSTR( _( "Used with --models-dir to output relative paths in the "
+                                      "resulting file" ) ) )
                 .implicit_value( true )
                 .default_value( false );
     }

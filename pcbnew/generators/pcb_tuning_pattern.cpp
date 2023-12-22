@@ -129,8 +129,8 @@ public:
 
     void ViewGetLayers( int aLayers[], int& aCount ) const override
     {
-        aLayers[0] = LAYER_SELECT_OVERLAY;
-        aLayers[1] = LAYER_GP_OVERLAY;
+        aLayers[0] = LAYER_UI_START;
+        aLayers[1] = LAYER_UI_START + 1;
         aCount = 2;
     }
 
@@ -138,10 +138,10 @@ public:
     {
         KIGFX::GAL* gal = aView->GetGAL();
         bool        viewFlipped = gal->IsFlippedX();
-        bool        drawingDropShadows = ( aLayer == LAYER_GP_OVERLAY );
+        bool        drawingDropShadows = ( aLayer == LAYER_UI_START );
 
-        gal->PushDepth();
-        gal->SetLayerDepth( gal->GetMinDepth() );
+        gal->Save();
+        gal->Scale( { 1., 1. } );
 
         KIGFX::PREVIEW::TEXT_DIMS headerDims = KIGFX::PREVIEW::GetConstantGlyphHeight( gal, -2 );
         KIGFX::PREVIEW::TEXT_DIMS textDims = KIGFX::PREVIEW::GetConstantGlyphHeight( gal, -1 );
@@ -150,7 +150,7 @@ public:
         TEXT_ATTRIBUTES           textAttrs;
 
         int      glyphWidth = textDims.GlyphSize.x;
-        VECTOR2I margin( glyphWidth / 2, glyphWidth );
+        VECTOR2I margin( KiROUND( glyphWidth * 0.4 ), KiROUND( glyphWidth ) );
         VECTOR2I size( glyphWidth * 25 + margin.x * 2, headerDims.GlyphSize.y + textDims.GlyphSize.y );
         VECTOR2I offset( margin.x * 2, -( size.y + margin.y * 2 ) );
 
@@ -158,13 +158,14 @@ public:
         {
             gal->SetIsFill( true );
             gal->SetIsStroke( true );
-            gal->SetLineWidth( 1 );
+            gal->SetLineWidth( gal->GetScreenWorldMatrix().GetScale().x * 2 );
             gal->SetStrokeColor( wxSystemSettings::GetColour( wxSYS_COLOUR_BTNTEXT ) );
-            gal->SetFillColor( wxSystemSettings::GetColour( wxSYS_COLOUR_BTNFACE ) );
+            KIGFX::COLOR4D bgColor( wxSystemSettings::GetColour( wxSYS_COLOUR_BTNFACE ) );
+            gal->SetFillColor( bgColor.WithAlpha( 0.9 ) );
 
             gal->DrawRectangle( GetPosition() + offset - margin,
                                 GetPosition() + offset + size + margin );
-            gal->PopDepth();
+            gal->Restore();
             return;
         }
 
@@ -210,7 +211,7 @@ public:
         textAttrs.m_StrokeWidth = textDims.StrokeWidth;
 
         textPos = GetPosition() + offset;
-        textPos.y += KiROUND( headerDims.LinePitch * 1.2 );
+        textPos.y += KiROUND( headerDims.LinePitch * 1.3 );
         font->Draw( gal, m_currentText, textPos, textAttrs, KIFONT::METRICS::Default() );
 
         textPos.x += glyphWidth * 11 + margin.x;
@@ -221,7 +222,7 @@ public:
         gal->SetStrokeColor( m_current > m_max ? red : normal );
         font->Draw( gal, m_maxText, textPos, textAttrs, fontMetrics );
 
-        gal->PopDepth();
+        gal->Restore();
     }
 
 protected:
@@ -265,23 +266,18 @@ public:
 
     static PCB_TUNING_PATTERN* CreateNew( GENERATOR_TOOL* aTool, PCB_BASE_EDIT_FRAME* aFrame,
                                           BOARD_CONNECTED_ITEM* aStartItem,
-                                          LENGTH_TUNING_MODE aMode, bool aAllowGUI = true );
+                                          LENGTH_TUNING_MODE aMode );
 
-    void EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                    BOARD_COMMIT* aCommit ) override;
+    void EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit ) override;
 
-    bool Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                 BOARD_COMMIT* aCommit ) override;
+    bool Update( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit ) override;
 
-    void EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                   BOARD_COMMIT* aCommit, const wxString& aCommitMsg = wxEmptyString,
-                   int aCommitFlags = 0 ) override;
+    void EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit,
+                   const wxString& aCommitMsg = wxEmptyString, int aCommitFlags = 0 ) override;
 
-    void EditRevert( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                     BOARD_COMMIT* aCommit ) override;
+    void EditRevert( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit ) override;
 
-    void Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                 BOARD_COMMIT* aCommit ) override;
+    void Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit ) override;
 
     bool MakeEditPoints( std::shared_ptr<EDIT_POINTS> points ) const override;
 
@@ -361,6 +357,19 @@ public:
 
     LENGTH_TUNING_MODE GetTuningMode() const { return m_tuningMode; }
 
+    PNS::ROUTER_MODE GetPNSMode()
+    {
+        switch( m_tuningMode )
+        {
+        case LENGTH_TUNING_MODE::SINGLE:         return PNS::PNS_MODE_TUNE_SINGLE;
+        case LENGTH_TUNING_MODE::DIFF_PAIR:      return PNS::PNS_MODE_TUNE_DIFF_PAIR;
+        case LENGTH_TUNING_MODE::DIFF_PAIR_SKEW: return PNS::PNS_MODE_TUNE_DIFF_PAIR_SKEW;
+        default:                                 return PNS::PNS_MODE_TUNE_SINGLE;
+        }
+    }
+
+    PNS::MEANDER_SETTINGS& GetSettings() { return m_settings; }
+
     int  GetMinAmplitude() const { return m_settings.m_minAmplitude; }
     void SetMinAmplitude( int aValue ) { m_settings.m_minAmplitude = aValue; }
 
@@ -406,7 +415,7 @@ public:
     void ShowPropertiesDialog( PCB_BASE_EDIT_FRAME* aEditFrame ) override;
 
     std::vector<EDA_ITEM*> GetPreviewItems( GENERATOR_TOOL* aTool, PCB_BASE_EDIT_FRAME* aFrame,
-                                            bool aStatusOnly = false ) override;
+                                            bool aStatusItemsOnly = false ) override;
 
     void GetMsgPanelInfo( EDA_DRAW_FRAME* aFrame, std::vector<MSG_PANEL_ITEM>& aList ) override;
 
@@ -417,8 +426,6 @@ protected:
 
         std::swap( *this, *static_cast<PCB_TUNING_PATTERN*>( aImage ) );
     }
-
-    PNS::ROUTER_MODE toPNSMode();
 
     bool recoverBaseline( PNS::ROUTER* aRouter );
 
@@ -432,8 +439,8 @@ protected:
 
     bool removeToBaseline( PNS::ROUTER* aRouter, int aLayer, SHAPE_LINE_CHAIN& aBaseLine );
 
-    bool resetToBaseline( PNS::ROUTER* aRouter, int aLayer, PCB_BASE_EDIT_FRAME* aFrame,
-                          SHAPE_LINE_CHAIN& aBaseLine, bool aPrimary );
+    bool resetToBaseline( GENERATOR_TOOL* aTool, int aLayer, SHAPE_LINE_CHAIN& aBaseLine,
+                          bool aPrimary );
 
     SHAPE_LINE_CHAIN getRectShape() const;
 
@@ -455,9 +462,6 @@ protected:
     wxString              m_tuningInfo;
 
     PNS::MEANDER_PLACER_BASE::TUNING_STATUS m_tuningStatus;
-
-    // Temp storage during editing
-    std::set<BOARD_ITEM*> m_removedItems;
 };
 
 
@@ -620,7 +624,7 @@ bool PCB_TUNING_PATTERN::baselineValid()
 PCB_TUNING_PATTERN* PCB_TUNING_PATTERN::CreateNew( GENERATOR_TOOL* aTool,
                                                    PCB_BASE_EDIT_FRAME* aFrame,
                                                    BOARD_CONNECTED_ITEM* aStartItem,
-                                                   LENGTH_TUNING_MODE aMode, bool aAllowGUI )
+                                                   LENGTH_TUNING_MODE aMode )
 {
     BOARD*                       board = aStartItem->GetBoard();
     std::shared_ptr<DRC_ENGINE>& drcEngine = board->GetDesignSettings().m_DRCEngine;
@@ -634,50 +638,21 @@ PCB_TUNING_PATTERN* PCB_TUNING_PATTERN::CreateNew( GENERATOR_TOOL* aTool,
 
     constraint = drcEngine->EvalRules( LENGTH_CONSTRAINT, aStartItem, nullptr, layer );
 
-    if( aMode == DIFF_PAIR_SKEW )
+    if( !constraint.IsNull() )
     {
-        if( !constraint.IsNull() )
-        {
+        if( aMode == DIFF_PAIR_SKEW )
             pattern->m_settings.SetTargetSkew( constraint.GetValue() );
-            pattern->m_settings.m_overrideCustomRules = false;
-        }
-        else if( aAllowGUI )
-        {
-            WX_UNIT_ENTRY_DIALOG dlg( aFrame, _( "Tune Skew" ), _( "Target skew:" ), 0 );
-
-            if( dlg.ShowModal() != wxID_OK )
-                return nullptr;
-
-            pattern->m_settings.SetTargetSkew( dlg.GetValue() );
-            pattern->m_settings.m_overrideCustomRules = true;
-        }
         else
-        {
-            pattern->m_unconstrained = true;
-        }
+            pattern->m_settings.SetTargetLength( constraint.GetValue() );
+    }
+    else if( aMode == DIFF_PAIR_SKEW )
+    {
+        pattern->m_settings.SetTargetSkew( 0 );
     }
     else
     {
-        if( !constraint.IsNull() )
-        {
-            pattern->m_settings.SetTargetLength( constraint.GetValue() );
-            pattern->m_settings.m_overrideCustomRules = false;
-        }
-        else if( aAllowGUI )
-        {
-            WX_UNIT_ENTRY_DIALOG dlg( aFrame, _( "Tune Length" ), _( "Target length:" ),
-                                      100 * PCB_IU_PER_MM );
-
-            if( dlg.ShowModal() != wxID_OK )
-                return nullptr;
-
-            pattern->m_settings.SetTargetLength( dlg.GetValue() );
-            pattern->m_settings.m_overrideCustomRules = true;
-        }
-        else
-        {
-            pattern->m_unconstrained = true;
-        }
+        pattern->m_settings.SetTargetLength( std::numeric_limits<int>::max() );
+        pattern->m_unconstrained = true;
     }
 
     pattern->SetFlags( IS_NEW );
@@ -685,11 +660,8 @@ PCB_TUNING_PATTERN* PCB_TUNING_PATTERN::CreateNew( GENERATOR_TOOL* aTool,
     return pattern;
 }
 
-void PCB_TUNING_PATTERN::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard,
-                                    PCB_BASE_EDIT_FRAME* aFrame, BOARD_COMMIT* aCommit )
+void PCB_TUNING_PATTERN::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
-    m_removedItems.clear();
-
     if( aCommit )
     {
         if( IsNew() )
@@ -728,7 +700,7 @@ void PCB_TUNING_PATTERN::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard,
                                            &pnsItem, nullptr, layer, &constraint ) )
             {
                 m_settings.SetTargetLength( constraint.m_Value );
-                aFrame->GetToolManager()->PostEvent( EVENTS::SelectedItemsModified );
+                aTool->GetManager()->PostEvent( EVENTS::SelectedItemsModified );
             }
         }
         else
@@ -742,7 +714,7 @@ void PCB_TUNING_PATTERN::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard,
                                                &pnsItem, &coupledItem, layer, &constraint ) )
                 {
                     m_settings.SetTargetLength( constraint.m_Value );
-                    aFrame->GetToolManager()->PostEvent( EVENTS::SelectedItemsModified );
+                    aTool->GetManager()->PostEvent( EVENTS::SelectedItemsModified );
                 }
             }
             else
@@ -751,7 +723,7 @@ void PCB_TUNING_PATTERN::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard,
                                                &pnsItem, &coupledItem, layer, &constraint ) )
                 {
                     m_settings.m_targetSkew = constraint.m_Value;
-                    aFrame->GetToolManager()->PostEvent( EVENTS::SelectedItemsModified );
+                    aTool->GetManager()->PostEvent( EVENTS::SelectedItemsModified );
                 }
             }
         }
@@ -762,6 +734,8 @@ void PCB_TUNING_PATTERN::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard,
 static PNS::LINKED_ITEM* pickSegment( PNS::ROUTER* aRouter, const VECTOR2I& aWhere, int aLayer,
                                       VECTOR2I& aPointOut )
 {
+    int maxSlopRadius = aRouter->Sizes().Clearance() + aRouter->Sizes().TrackWidth() / 2;
+
     static const int  candidateCount = 2;
     PNS::LINKED_ITEM* prioritized[candidateCount];
     SEG::ecoord       dist[candidateCount];
@@ -785,9 +759,9 @@ static PNS::LINKED_ITEM* pickSegment( PNS::ROUTER* aRouter, const VECTOR2I& aWhe
                 return false;
             };
 
-    for( bool useClearance : { false, true } )
+    for( int slopRadius : { 0, maxSlopRadius } )
     {
-        PNS::ITEM_SET candidates = aRouter->QueryHoverItems( aWhere, useClearance );
+        PNS::ITEM_SET candidates = aRouter->QueryHoverItems( aWhere, slopRadius );
 
         for( PNS::ITEM* item : candidates.Items() )
         {
@@ -996,8 +970,7 @@ bool PCB_TUNING_PATTERN::removeToBaseline( PNS::ROUTER* aRouter, int aLayer,
 }
 
 
-void PCB_TUNING_PATTERN::Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                                 BOARD_COMMIT* aCommit )
+void PCB_TUNING_PATTERN::Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     SetFlags( IN_EDIT );
 
@@ -1005,21 +978,16 @@ void PCB_TUNING_PATTERN::Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_
 
     PNS::ROUTER* router = aTool->Router();
     int          layer = GetLayer();
-    int          undoFlags = 0;
 
     // Ungroup first so that undo works
     if( !GetItems().empty() )
     {
-        PCB_GENERATOR*    group = this;
-        PICKED_ITEMS_LIST undoList;
+        PCB_GENERATOR*  group = this;
 
         for( BOARD_ITEM* member : group->GetItems() )
-            undoList.PushItem( ITEM_PICKER( nullptr, member, UNDO_REDO::UNGROUP ) );
+            aCommit->Stage( member, CHT_UNGROUP );
 
-        group->RemoveAll();
-
-        aFrame->SaveCopyInUndoList( undoList, UNDO_REDO::UNGROUP );
-        undoFlags |= APPEND_UNDO;
+        group->GetItems().clear();
     }
 
     aCommit->Remove( this );
@@ -1057,26 +1025,10 @@ void PCB_TUNING_PATTERN::Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_
         }
 
         for( BOARD_ITEM* item : routerAddedItems )
-        {
             aCommit->Add( item );
-        }
-
-        aCommit->Push( "Remove Tuning Pattern", undoFlags );
-
-        undoFlags |= APPEND_UNDO;
     }
-}
 
-
-PNS::ROUTER_MODE PCB_TUNING_PATTERN::toPNSMode()
-{
-    switch( m_tuningMode )
-    {
-    case LENGTH_TUNING_MODE::SINGLE:         return PNS::PNS_MODE_TUNE_SINGLE;
-    case LENGTH_TUNING_MODE::DIFF_PAIR:      return PNS::PNS_MODE_TUNE_DIFF_PAIR;
-    case LENGTH_TUNING_MODE::DIFF_PAIR_SKEW: return PNS::PNS_MODE_TUNE_DIFF_PAIR_SKEW;
-    default:                                 return PNS::PNS_MODE_TUNE_SINGLE;
-    }
+    aCommit->Push( "Remove Tuning Pattern" );
 }
 
 
@@ -1124,18 +1076,24 @@ bool PCB_TUNING_PATTERN::recoverBaseline( PNS::ROUTER* aRouter )
 
     if( baselineValid() )
     {
-        PNS::LINE recoverLine;
+        NETINFO_ITEM* recoverNet = GetBoard()->FindNet( m_lastNetName );
+        PNS::LINE     recoverLine;
+
         recoverLine.SetLayer( m_layer );
         recoverLine.SetWidth( lineWidth );
         recoverLine.Line() = *m_baseLine;
+        recoverLine.SetNet( recoverNet );
         branch->Add( recoverLine, false );
 
         if( m_tuningMode == DIFF_PAIR || m_tuningMode == DIFF_PAIR_SKEW )
         {
+            NETINFO_ITEM* recoverCoupledNet = GetBoard()->DpCoupledNet( recoverNet );
             PNS::LINE recoverLineCoupled;
+
             recoverLineCoupled.SetLayer( m_layer );
             recoverLineCoupled.SetWidth( lineWidth );
             recoverLineCoupled.Line() = *m_baseLineCoupled;
+            recoverLineCoupled.SetNet( recoverCoupledNet );
             branch->Add( recoverLineCoupled, false );
         }
     }
@@ -1148,16 +1106,16 @@ bool PCB_TUNING_PATTERN::recoverBaseline( PNS::ROUTER* aRouter )
 }
 
 
-bool PCB_TUNING_PATTERN::resetToBaseline( PNS::ROUTER* aRouter, int aLayer,
-                                          PCB_BASE_EDIT_FRAME* aFrame, SHAPE_LINE_CHAIN& aBaseLine,
-                                          bool aPrimary )
+bool PCB_TUNING_PATTERN::resetToBaseline( GENERATOR_TOOL* aTool, int aLayer,
+                                          SHAPE_LINE_CHAIN& aBaseLine, bool aPrimary )
 {
-    PNS::NODE* world = aRouter->GetWorld();
-    VECTOR2I   startSnapPoint, endSnapPoint;
+    KIGFX::VIEW* view = aTool->GetManager()->GetView();
+    PNS::ROUTER* router = aTool->Router();
+    PNS::NODE*   world = router->GetWorld();
+    VECTOR2I     startSnapPoint, endSnapPoint;
 
-    std::optional<PNS::LINE> pnsLine = getPNSLine( aBaseLine.CPoint( 0 ),
-                                                   aBaseLine.CPoint( -1 ), aRouter, aLayer,
-                                                   startSnapPoint, endSnapPoint );
+    std::optional<PNS::LINE> pnsLine = getPNSLine( aBaseLine.CPoint( 0 ), aBaseLine.CPoint( -1 ),
+                                                   router, aLayer, startSnapPoint, endSnapPoint );
 
     if( !pnsLine )
     {
@@ -1179,12 +1137,12 @@ bool PCB_TUNING_PATTERN::resetToBaseline( PNS::ROUTER* aRouter, int aLayer,
         straightChain.Simplify();
     }
 
-    for( PNS::LINKED_ITEM* pnsItem : pnsLine->Links() )
+    if( view )
     {
-        if( BOARD_ITEM* item = pnsItem->Parent() )
+        for( PNS::LINKED_ITEM* pnsItem : pnsLine->Links() )
         {
-            aFrame->GetCanvas()->GetView()->Hide( item, true, true );
-            //m_removedItems.insert( item );
+            if( BOARD_ITEM* item = pnsItem->Parent() )
+                view->Hide( item, true, true );
         }
     }
 
@@ -1226,14 +1184,13 @@ bool PCB_TUNING_PATTERN::resetToBaseline( PNS::ROUTER* aRouter, int aLayer,
         }
     }
 
-    aRouter->CommitRouting( branch );
+    router->CommitRouting( branch );
 
     return true;
 }
 
 
-bool PCB_TUNING_PATTERN::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                                 BOARD_COMMIT* aCommit )
+bool PCB_TUNING_PATTERN::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     PNS::ROUTER*     router = aTool->Router();
     PNS_KICAD_IFACE* iface = aTool->GetInterface();
@@ -1252,7 +1209,7 @@ bool PCB_TUNING_PATTERN::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_
     }
     else
     {
-        if( resetToBaseline( router, layer, aFrame, *m_baseLine, true ) )
+        if( resetToBaseline( aTool, layer, *m_baseLine, true ) )
         {
             m_origin = m_baseLine->CPoint( 0 );
             m_end = m_baseLine->CPoint( -1 );
@@ -1265,7 +1222,7 @@ bool PCB_TUNING_PATTERN::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_
 
         if( m_tuningMode == DIFF_PAIR )
         {
-            if( !resetToBaseline( router, layer, aFrame, *m_baseLineCoupled, false ) )
+            if( !resetToBaseline( aTool, layer, *m_baseLineCoupled, false ) )
             {
                 initBaseLines( router, layer, aBoard );
                 return false;
@@ -1285,7 +1242,7 @@ bool PCB_TUNING_PATTERN::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_
     if( !startItem || !endItem )
         return false;
 
-    router->SetMode( toPNSMode() );
+    router->SetMode( GetPNSMode() );
 
     if( !router->StartRouting( startSnapPoint, startItem, layer ) )
     {
@@ -1325,23 +1282,29 @@ bool PCB_TUNING_PATTERN::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_
     default:                                  statusMessage = _( "unknown" );   break;
     }
 
-    m_tuningInfo.Printf( wxS( "%s (%s)" ),
-                         aFrame->MessageTextFromValue( (double) placer->TuningResult() ),
-                         statusMessage );
+    wxString  result;
+    EDA_UNITS userUnits = EDA_UNITS::MILLIMETRES;
+
+    if( aTool->GetManager()->GetSettings() )
+        userUnits = static_cast<EDA_UNITS>( aTool->GetManager()->GetSettings()->m_System.units );
+
+    result = EDA_UNIT_UTILS::UI::MessageTextFromValue( pcbIUScale, userUnits,
+                                                       (double) placer->TuningResult() );
+
+    m_tuningInfo.Printf( wxS( "%s (%s)" ), result, statusMessage );
 
     return true;
 }
 
 
-void PCB_TUNING_PATTERN::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard,
-                                   PCB_BASE_EDIT_FRAME* aFrame, BOARD_COMMIT* aCommit,
+void PCB_TUNING_PATTERN::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit,
                                    const wxString& aCommitMsg, int aCommitFlags )
 {
     ClearFlags( IN_EDIT );
 
+    KIGFX::VIEW*      view = aTool->GetManager()->GetView();
     PNS::ROUTER*      router = aTool->Router();
     SHAPE_LINE_CHAIN  bounds = getRectShape();
-    PICKED_ITEMS_LIST groupUndoList;
     int               epsilon = aBoard->GetDesignSettings().GetDRCEpsilon();
 
     if( router->RoutingInProgress() )
@@ -1349,14 +1312,6 @@ void PCB_TUNING_PATTERN::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard,
         router->FixRoute( m_end, nullptr, true );
         router->StopRouting();
     }
-
-    for( BOARD_ITEM* item : m_removedItems )
-    {
-        aFrame->GetCanvas()->GetView()->Hide( item, false );
-        aCommit->Remove( item );
-    }
-
-    m_removedItems.clear();
 
     const std::vector<GENERATOR_PNS_CHANGES>& pnsCommits = aTool->GetRouterChanges();
 
@@ -1371,6 +1326,9 @@ void PCB_TUNING_PATTERN::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard,
 
         for( BOARD_ITEM* item : routerRemovedItems )
         {
+            if( view )
+                view->Hide( item, false );
+
             aCommit->Remove( item );
         }
 
@@ -1382,34 +1340,33 @@ void PCB_TUNING_PATTERN::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard,
                     && bounds.PointInside( track->GetEnd(), epsilon ) )
                 {
                     AddItem( item );
-                    groupUndoList.PushItem( ITEM_PICKER( nullptr, item, UNDO_REDO::REGROUP ) );
+                    aCommit->Stage( item, CHT_GROUP );
                 }
             }
 
             aCommit->Add( item );
         }
-
-        if( aCommitMsg.IsEmpty() )
-            aCommit->Push( _( "Edit Tuning Pattern" ), aCommitFlags );
-        else
-            aCommit->Push( aCommitMsg, aCommitFlags );
-
-        aCommitFlags |= APPEND_UNDO;
     }
 
-    aFrame->AppendCopyToUndoList( groupUndoList, UNDO_REDO::REGROUP );
+    if( aCommitMsg.IsEmpty() )
+        aCommit->Push( _( "Edit Tuning Pattern" ), aCommitFlags );
+    else
+        aCommit->Push( aCommitMsg, aCommitFlags );
 }
 
 
-void PCB_TUNING_PATTERN::EditRevert( GENERATOR_TOOL* aTool, BOARD* aBoard,
-                                     PCB_BASE_EDIT_FRAME* aFrame, BOARD_COMMIT* aCommit )
+void PCB_TUNING_PATTERN::EditRevert( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     ClearFlags( IN_EDIT );
 
-    for( BOARD_ITEM* item : m_removedItems )
-        aFrame->GetCanvas()->GetView()->Hide( item, false );
-
-    m_removedItems.clear();
+    if( KIGFX::VIEW* view = aTool->GetManager()->GetView() )
+    {
+        for( const GENERATOR_PNS_CHANGES& pnsCommit : aTool->GetRouterChanges() )
+        {
+            for( BOARD_ITEM* item : pnsCommit.removedItems )
+                view->Hide( item, false );
+        }
+    }
 
     aTool->Router()->StopRouting();
 
@@ -1728,6 +1685,7 @@ const STRING_ANY_MAP PCB_TUNING_PATTERN::GetProperties() const
     props.set( "rounded", m_settings.m_cornerStyle == PNS::MEANDER_STYLE_ROUND );
 
     props.set_iu( "max_amplitude", m_settings.m_maxAmplitude );
+    props.set_iu( "min_amplitude", m_settings.m_minAmplitude );
     props.set_iu( "min_spacing", m_settings.m_spacing );
     props.set_iu( "target_length_min", m_settings.m_targetLength.Min() );
     props.set_iu( "target_length", m_settings.m_targetLength.Opt() );
@@ -1800,6 +1758,7 @@ void PCB_TUNING_PATTERN::SetProperties( const STRING_ANY_MAP& aProps )
         m_settings.m_targetSkew.SetMax( int_val );
 
     aProps.get_to_iu( "max_amplitude", m_settings.m_maxAmplitude );
+    aProps.get_to_iu( "min_amplitude", m_settings.m_minAmplitude );
     aProps.get_to_iu( "min_spacing", m_settings.m_spacing );
     aProps.get_to_iu( "last_track_width", m_trackWidth );
     aProps.get_to_iu( "last_diff_pair_gap", m_diffPairGap );
@@ -1832,35 +1791,37 @@ void PCB_TUNING_PATTERN::ShowPropertiesDialog( PCB_BASE_EDIT_FRAME* aEditFrame )
             settings.SetTargetLength( constraint.GetValue() );
     }
 
-    DIALOG_TUNING_PATTERN_PROPERTIES dlg( aEditFrame, settings, toPNSMode(), constraint );
+    DIALOG_TUNING_PATTERN_PROPERTIES dlg( aEditFrame, settings, GetPNSMode(), constraint );
 
     if( dlg.ShowModal() == wxID_OK )
     {
         BOARD_COMMIT commit( aEditFrame );
         commit.Modify( this );
         m_settings = settings;
-        commit.Push( _( "Edit Tuning Pattern" ) );
-    }
 
-    aEditFrame->GetToolManager()->PostAction<PCB_GENERATOR*>( PCB_ACTIONS::regenerateItem, this );
+        GENERATOR_TOOL* generatorTool = aEditFrame->GetToolManager()->GetTool<GENERATOR_TOOL>();
+        EditStart( generatorTool, GetBoard(), &commit );
+        Update( generatorTool, GetBoard(), &commit );
+        EditPush( generatorTool, GetBoard(), &commit );
+    }
 }
 
 
 std::vector<EDA_ITEM*> PCB_TUNING_PATTERN::GetPreviewItems( GENERATOR_TOOL* aTool,
                                                             PCB_BASE_EDIT_FRAME* aFrame,
-                                                            bool aStatusOnly )
+                                                            bool aStatusItemsOnly )
 {
     std::vector<EDA_ITEM*> previewItems;
     KIGFX::VIEW*           view = aFrame->GetCanvas()->GetView();
 
     if( auto* placer = dynamic_cast<PNS::MEANDER_PLACER_BASE*>( aTool->Router()->Placer() ) )
     {
-        if( !aStatusOnly )
+        if( !aStatusItemsOnly )
         {
             PNS::ITEM_SET items = placer->TunedPath();
 
             for( PNS::ITEM* item : items )
-                previewItems.push_back( new ROUTER_PREVIEW_ITEM( item, view, true ) );
+                previewItems.push_back( new ROUTER_PREVIEW_ITEM( item, view, PNS_HOVER_ITEM ) );
         }
 
         TUNING_STATUS_VIEW_ITEM* statusItem = new TUNING_STATUS_VIEW_ITEM( aFrame );
@@ -2056,13 +2017,15 @@ int DRAWING_TOOL::PlaceTuningPattern( const TOOL_EVENT& aEvent )
     m_frame->PushTool( aEvent );
     Activate();
 
-    LENGTH_TUNING_MODE       mode = fromPNSMode( aEvent.Parameter<PNS::ROUTER_MODE>() );
+    BOARD*                       board = m_frame->GetBoard();
+    std::shared_ptr<DRC_ENGINE>& drcEngine = board->GetDesignSettings().m_DRCEngine;
+    GENERATOR_TOOL*              generatorTool = m_toolMgr->GetTool<GENERATOR_TOOL>();
+    PNS::ROUTER*                 router = generatorTool->Router();
+    LENGTH_TUNING_MODE           mode = fromPNSMode( aEvent.Parameter<PNS::ROUTER_MODE>() );
+
     KIGFX::VIEW_CONTROLS*    controls = getViewControls();
-    BOARD*                   board = m_frame->GetBoard();
     PCB_SELECTION_TOOL*      selectionTool = m_toolMgr->GetTool<PCB_SELECTION_TOOL>();
     GENERAL_COLLECTORS_GUIDE guide = m_frame->GetCollectorsGuide();
-    GENERATOR_TOOL*          generatorTool = m_toolMgr->GetTool<GENERATOR_TOOL>();
-    PNS::ROUTER*             router = generatorTool->Router();
     SCOPED_DRAW_MODE         scopedDrawMode( m_mode, MODE::TUNING );
 
     m_pickerItem = nullptr;
@@ -2087,15 +2050,15 @@ int DRAWING_TOOL::PlaceTuningPattern( const TOOL_EVENT& aEvent )
                 if( m_pickerItem )
                 {
                     dummyPattern.reset( PCB_TUNING_PATTERN::CreateNew( generatorTool, m_frame,
-                                                                       m_pickerItem, mode, false ) );
-                    dummyPattern->SetPosition( m_pickerItem->GetPosition() );
-                    dummyPattern->SetEnd( m_pickerItem->GetPosition() );
+                                                                       m_pickerItem, mode ) );
+                    dummyPattern->SetPosition( m_pickerItem->GetFocusPosition() );
+                    dummyPattern->SetEnd( m_pickerItem->GetFocusPosition() );
                 }
 
                 if( dummyPattern )
                 {
-                    dummyPattern->EditStart( generatorTool, m_board, m_frame, nullptr );
-                    dummyPattern->Update( generatorTool, m_board, m_frame, nullptr );
+                    dummyPattern->EditStart( generatorTool, m_board, nullptr );
+                    dummyPattern->Update( generatorTool, m_board, nullptr );
 
                     m_preview.FreeItems();
 
@@ -2118,8 +2081,8 @@ int DRAWING_TOOL::PlaceTuningPattern( const TOOL_EVENT& aEvent )
             {
                 if( m_tuningPattern && m_tuningPattern->GetPosition() != m_tuningPattern->GetEnd() )
                 {
-                    m_tuningPattern->EditStart( generatorTool, m_board, m_frame, nullptr );
-                    m_tuningPattern->Update( generatorTool, m_board, m_frame, nullptr );
+                    m_tuningPattern->EditStart( generatorTool, m_board, nullptr );
+                    m_tuningPattern->Update( generatorTool, m_board, nullptr );
 
                     m_preview.FreeItems();
 
@@ -2146,7 +2109,7 @@ int DRAWING_TOOL::PlaceTuningPattern( const TOOL_EVENT& aEvent )
             if( m_tuningPattern )
             {
                 // First click already made; clean up tuning pattern preview
-                m_tuningPattern->EditRevert( generatorTool, m_board, m_frame, nullptr );
+                m_tuningPattern->EditRevert( generatorTool, m_board, nullptr );
 
                 delete m_tuningPattern;
                 m_tuningPattern = nullptr;
@@ -2200,32 +2163,29 @@ int DRAWING_TOOL::PlaceTuningPattern( const TOOL_EVENT& aEvent )
                 m_tuningPattern = PCB_TUNING_PATTERN::CreateNew( generatorTool, m_frame,
                                                                  m_pickerItem, mode );
 
-                if( m_tuningPattern )
+                int      dummyDist;
+                int      dummyClearance = std::numeric_limits<int>::max() / 2;
+                VECTOR2I closestPt;
+
+                // With an artificially-large clearance this can't *not* collide, but the
+                // if stmt keeps Coverity happy....
+                if( m_pickerItem->GetEffectiveShape()->Collide( cursorPos, dummyClearance,
+                                                                &dummyDist, &closestPt ) )
                 {
-                    int      dummyDist;
-                    int      dummyClearance = std::numeric_limits<int>::max() / 2;
-                    VECTOR2I closestPt;
-
-                    // With an artificially-large clearance this can't *not* collide, but the
-                    // if stmt keeps Coverity happy....
-                    if( m_pickerItem->GetEffectiveShape()->Collide( cursorPos, dummyClearance,
-                                                                    &dummyDist, &closestPt ) )
-                    {
-                        m_tuningPattern->SetPosition( closestPt );
-                        m_tuningPattern->SetEnd( closestPt );
-                    }
-
-                    m_preview.Add( m_tuningPattern->Clone() );
+                    m_tuningPattern->SetPosition( closestPt );
+                    m_tuningPattern->SetEnd( closestPt );
                 }
+
+                m_preview.Add( m_tuningPattern->Clone() );
             }
             else if( m_pickerItem && m_tuningPattern )
             {
                 // Second click; we're done
                 BOARD_COMMIT commit( m_frame );
 
-                m_tuningPattern->EditStart( generatorTool, m_board, m_frame, &commit );
-                m_tuningPattern->Update( generatorTool, m_board, m_frame, &commit );
-                m_tuningPattern->EditPush( generatorTool, m_board, m_frame, &commit, _( "Tune" ) );
+                m_tuningPattern->EditStart( generatorTool, m_board, &commit );
+                m_tuningPattern->Update( generatorTool, m_board, &commit );
+                m_tuningPattern->EditPush( generatorTool, m_board, &commit, _( "Tune" ) );
 
                 for( BOARD_ITEM* item : m_tuningPattern->GetItems() )
                     item->SetSelected();
@@ -2260,6 +2220,27 @@ int DRAWING_TOOL::PlaceTuningPattern( const TOOL_EVENT& aEvent )
                 placer->AmplitudeStep( evt->IsAction( &PCB_ACTIONS::amplIncrease ) ? 1 : -1 );
                 m_tuningPattern->SetMaxAmplitude( placer->MeanderSettings().m_maxAmplitude );
                 updateTuningPattern();
+            }
+        }
+        else if( evt->IsAction( &PCB_ACTIONS::properties ) )
+        {
+            if( m_tuningPattern )
+            {
+                DRC_CONSTRAINT constraint;
+
+                if( !m_tuningPattern->GetItems().empty() )
+                {
+                    BOARD_ITEM* startItem = *m_tuningPattern->GetItems().begin();
+
+                    constraint = drcEngine->EvalRules( LENGTH_CONSTRAINT, startItem, nullptr,
+                                                       startItem->GetLayer() );
+                }
+
+                DIALOG_TUNING_PATTERN_PROPERTIES dlg( m_frame, m_tuningPattern->GetSettings(),
+                                                      m_tuningPattern->GetPNSMode(), constraint );
+
+                if( dlg.ShowModal() == wxID_OK )
+                    updateTuningPattern();
             }
         }
         // TODO: It'd be nice to be able to say "don't allow any non-trivial editing actions",

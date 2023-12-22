@@ -120,6 +120,9 @@ public:
     bool IsNetTieExclusion( const PNS::ITEM* aItem, const VECTOR2I& aCollisionPos,
                             const PNS::ITEM* aCollidingItem ) override;
 
+    bool IsDrilledHole( const PNS::ITEM* aItem ) override;
+    bool IsNonPlatedSlot( const PNS::ITEM* aItem ) override;
+
     /**
      * @return true if \a aObstacle is a keepout.  Set \a aEnforce if said keepout's rules
      *         exclude \a aItem.
@@ -281,7 +284,18 @@ static bool isHole( const PNS::ITEM* aItem )
 }
 
 
-static bool isDrilledHole( const PNS::ITEM* aItem )
+static bool isEdge( const PNS::ITEM* aItem )
+{
+    if ( !aItem )
+        return false;
+
+    const PCB_SHAPE *parent = dynamic_cast<PCB_SHAPE*>( aItem->BoardItem() );
+
+    return parent && ( parent->IsOnLayer( Edge_Cuts ) || parent->IsOnLayer( Margin ) );
+}
+
+
+bool PNS_PCBNEW_RULE_RESOLVER::IsDrilledHole( const PNS::ITEM* aItem )
 {
     if( !isHole( aItem ) )
         return false;
@@ -295,28 +309,30 @@ static bool isDrilledHole( const PNS::ITEM* aItem )
 }
 
 
-static bool isNonPlatedSlot( const PNS::ITEM* aItem )
+bool PNS_PCBNEW_RULE_RESOLVER::IsNonPlatedSlot( const PNS::ITEM* aItem )
 {
     if( !isHole( aItem ) )
         return false;
 
-    if( PAD* pad = dynamic_cast<PAD*>( aItem->Parent() ) )
-        return pad->GetAttribute() == PAD_ATTRIB::NPTH && pad->GetDrillSizeX() != pad->GetDrillSizeY();
+    BOARD_ITEM* parent = aItem->Parent();
 
-    // Via holes are (currently) always round
+    if( !parent && aItem->ParentPadVia() )
+        parent = aItem->ParentPadVia()->Parent();
+
+    if( parent )
+    {
+        if( parent->Type() == PCB_PAD_T )
+        {
+            PAD* pad = static_cast<PAD*>( parent );
+
+            return pad->GetAttribute() == PAD_ATTRIB::NPTH
+                        && pad->GetDrillSizeX() != pad->GetDrillSizeY();
+        }
+
+        // Via holes are (currently) always round, and always plated
+    }
 
     return false;
-}
-
-
-static bool isEdge( const PNS::ITEM* aItem )
-{
-    if ( !aItem )
-        return false;
-
-    const PCB_SHAPE *parent = dynamic_cast<PCB_SHAPE*>( aItem->BoardItem() );
-
-    return parent && ( parent->IsOnLayer( Edge_Cuts ) || parent->IsOnLayer( Margin ) );
 }
 
 
@@ -503,7 +519,7 @@ int PNS_PCBNEW_RULE_RESOLVER::Clearance( const PNS::ITEM* aA, const PNS::ITEM* a
 
     for( int layer = layers.Start(); layer <= layers.End(); ++layer )
     {
-        if( isDrilledHole( aA ) && isDrilledHole( aB) )
+        if( IsDrilledHole( aA ) && IsDrilledHole( aB ) )
         {
             if( QueryConstraint( PNS::CONSTRAINT_TYPE::CT_HOLE_TO_HOLE, aA, aB, layer, &constraint ) )
             {
@@ -529,7 +545,7 @@ int PNS_PCBNEW_RULE_RESOLVER::Clearance( const PNS::ITEM* aA, const PNS::ITEM* a
         }
 
         // No 'else'; non-plated milled holes get both HOLE_CLEARANCE and EDGE_CLEARANCE
-        if( isEdge( aA ) || isNonPlatedSlot( aA ) || isEdge( aB ) || isNonPlatedSlot( aB ) )
+        if( isEdge( aA ) || IsNonPlatedSlot( aA ) || isEdge( aB ) || IsNonPlatedSlot( aB ) )
         {
             if( QueryConstraint( PNS::CONSTRAINT_TYPE::CT_EDGE_CLEARANCE, aA, aB, layer, &constraint ) )
             {
@@ -1626,12 +1642,18 @@ void PNS_KICAD_IFACE_BASE::SetDebugDecorator( PNS::DEBUG_DECORATOR *aDec )
 }
 
 
-void PNS_KICAD_IFACE::DisplayItem( const PNS::ITEM* aItem, int aClearance, bool aEdit, bool aIsHeadTrace )
+void PNS_KICAD_IFACE::DisplayItem( const PNS::ITEM* aItem, int aClearance, bool aEdit, int aFlags )
 {
     if( aItem->IsVirtual() )
         return;
 
-    ROUTER_PREVIEW_ITEM* pitem = new ROUTER_PREVIEW_ITEM( aItem, m_view );
+    if( ZONE* zone = dynamic_cast<ZONE*>( aItem->Parent() ) )
+    {
+        if( zone->GetIsRuleArea() )
+            aFlags |= PNS_SEMI_SOLID;
+    }
+
+    ROUTER_PREVIEW_ITEM* pitem = new ROUTER_PREVIEW_ITEM( aItem, m_view, aFlags );
 
     // Note: SEGMENT_T is used for placed tracks; LINE_T is used for the routing head
     static int tracks = PNS::ITEM::SEGMENT_T | PNS::ITEM::ARC_T | PNS::ITEM::LINE_T;
@@ -1664,12 +1686,6 @@ void PNS_KICAD_IFACE::DisplayItem( const PNS::ITEM* aItem, int aClearance, bool 
         }
     }
 
-    if( aIsHeadTrace )
-    {
-        pitem->SetIsHeadTrace( true );
-        pitem->Update( aItem );
-    }
-
     m_previewItems->Add( pitem );
     m_view->Update( m_previewItems );
 }
@@ -1678,7 +1694,7 @@ void PNS_KICAD_IFACE::DisplayItem( const PNS::ITEM* aItem, int aClearance, bool 
 void PNS_KICAD_IFACE::DisplayPathLine( const SHAPE_LINE_CHAIN& aLine, int aImportance )
 {
     ROUTER_PREVIEW_ITEM* pitem = new ROUTER_PREVIEW_ITEM( aLine, m_view );
-    pitem->SetDepth( ROUTER_PREVIEW_ITEM::PathOverlayDepth );
+    pitem->SetDepth( pitem->GetOriginDepth() - ROUTER_PREVIEW_ITEM::PathOverlayDepth );
 
     COLOR4D color;
 
@@ -1862,6 +1878,7 @@ void PNS_KICAD_IFACE_BASE::AddItem( PNS::ITEM* aItem )
 BOARD_CONNECTED_ITEM* PNS_KICAD_IFACE::createBoardItem( PNS::ITEM* aItem )
 {
     BOARD_CONNECTED_ITEM* newBI = nullptr;
+    auto net = static_cast<NETINFO_ITEM*>( aItem->Net() );
 
     switch( aItem->Kind() )
     {
@@ -1871,7 +1888,7 @@ BOARD_CONNECTED_ITEM* PNS_KICAD_IFACE::createBoardItem( PNS::ITEM* aItem )
         PCB_ARC*  new_arc = new PCB_ARC( m_board, static_cast<const SHAPE_ARC*>( arc->Shape() ) );
         new_arc->SetWidth( arc->Width() );
         new_arc->SetLayer( ToLAYER_ID( arc->Layers().Start() ) );
-        new_arc->SetNet( static_cast<NETINFO_ITEM*>( arc->Net() ) );
+        new_arc->SetNet( net );
         newBI = new_arc;
         break;
     }
@@ -1885,7 +1902,7 @@ BOARD_CONNECTED_ITEM* PNS_KICAD_IFACE::createBoardItem( PNS::ITEM* aItem )
         track->SetEnd( VECTOR2I( s.B.x, s.B.y ) );
         track->SetWidth( seg->Width() );
         track->SetLayer( ToLAYER_ID( seg->Layers().Start() ) );
-        track->SetNet( static_cast<NETINFO_ITEM*>( seg->Net() ) );
+        track->SetNet( net );
         newBI = track;
         break;
     }
@@ -1897,7 +1914,7 @@ BOARD_CONNECTED_ITEM* PNS_KICAD_IFACE::createBoardItem( PNS::ITEM* aItem )
         via_board->SetPosition( VECTOR2I( via->Pos().x, via->Pos().y ) );
         via_board->SetWidth( via->Diameter() );
         via_board->SetDrill( via->Drill() );
-        via_board->SetNet( static_cast<NETINFO_ITEM*>( via->Net() ) );
+        via_board->SetNet( net );
         via_board->SetViaType( via->ViaType() ); // MUST be before SetLayerPair()
         via_board->SetIsFree( via->IsFree() );
         via_board->SetLayerPair( ToLAYER_ID( via->Layers().Start() ),
@@ -1915,7 +1932,15 @@ BOARD_CONNECTED_ITEM* PNS_KICAD_IFACE::createBoardItem( PNS::ITEM* aItem )
         return nullptr;
     }
 
-    default: break;
+    default:
+        return nullptr;
+    }
+
+    if( net->GetNetCode() <= 0 )
+    {
+        NETINFO_ITEM* newNetInfo = newBI->GetNet();
+        newNetInfo->SetParent( m_board );
+        newNetInfo->SetNetClass( m_board->GetDesignSettings().m_NetSettings->m_DefaultNetClass );
     }
 
     return newBI;

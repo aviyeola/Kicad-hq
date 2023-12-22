@@ -147,6 +147,15 @@ TOOL_ACTION ACTIONS::cancelInteractive( TOOL_ACTION_ARGS()
         .Icon( BITMAPS::cancel )
         .Flags( AF_NONE ) );
 
+TOOL_ACTION ACTIONS::finishInteractive( TOOL_ACTION_ARGS()
+        .Name( "common.Interactive.finish" )
+        .Scope( AS_GLOBAL )
+        .DefaultHotkey( WXK_END )
+        .FriendlyName( _( "Finish" ) )
+        .Tooltip( _( "Finish current tool" ) )
+        .Icon( BITMAPS::checked_ok )
+        .Flags( AF_NONE ) );
+
 TOOL_ACTION ACTIONS::showContextMenu( TOOL_ACTION_ARGS()
         .Name( "common.Control.showContextMenu" )
         .Scope( AS_GLOBAL )
@@ -278,7 +287,7 @@ TOOL_ACTION ACTIONS::cycleArcEditMode( TOOL_ACTION_ARGS()
         .Name( "common.Interactive.cycleArcEditMode" )
         .Scope( AS_GLOBAL )
         .DefaultHotkey( MD_CTRL + ' ' )
-        .FriendlyName( _( "Cycle arc editing mode" ) )
+        .FriendlyName( _( "Cycle Arc Editing Mode" ) )
         .Tooltip( _( "Switch to a different method of editing arcs" ) ) );
 
 TOOL_ACTION ACTIONS::showSearch( TOOL_ACTION_ARGS()

@@ -384,6 +384,11 @@ public:
         Customize( wxCC_IFLAG_HAS_NONSTANDARD_BUTTON );
     }
 
+    void UpdateFileFilter( wxString* aFileFilter )
+    {
+        m_fileFilter = aFileFilter;
+    }
+
 protected:
     void DoSetPopupControl( wxComboPopup* popup ) override
     {
@@ -492,4 +497,28 @@ void GRID_CELL_PATH_EDITOR::Create( wxWindow* aParent, wxWindowID aId,
 #endif
 
     wxGridCellEditor::Create( aParent, aId, aEventHandler );
+}
+
+
+void GRID_CELL_PATH_EDITOR::UpdateFilterString( const wxString& aFilterString )
+{
+    if( m_fileFilterFn )
+    {
+        int row = m_grid->GetGridCursorRow();
+
+        // When closing the window, the cursor position could be negative if no rows were selected,
+        // so don't try to update a filter for a non-existent row
+        if( row >= 0 )
+            m_fileFilter = m_fileFilterFn( m_grid, row );
+    }
+    else
+    {
+        m_fileFilter = aFilterString;
+    }
+
+    // Ensure that the control switches between files and directories properly
+    TEXT_BUTTON_FILE_BROWSER* button = dynamic_cast<TEXT_BUTTON_FILE_BROWSER*>( m_control );
+
+    if( button )
+        button->UpdateFileFilter( m_fileFilter.IsEmpty() ? nullptr : &m_fileFilter );
 }

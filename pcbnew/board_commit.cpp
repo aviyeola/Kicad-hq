@@ -78,13 +78,16 @@ COMMIT& BOARD_COMMIT::Stage( EDA_ITEM* aItem, CHANGE_TYPE aChangeType, BASE_SCRE
 
     // Many operations (move, rotate, etc.) are applied directly to a group's children, so they
     // must be staged as well.
-    if( PCB_GROUP* group = dynamic_cast<PCB_GROUP*>( aItem ) )
+    if( aChangeType == CHT_MODIFY )
     {
-        group->RunOnChildren(
-                [&]( BOARD_ITEM* child )
-                {
-                    Stage( child, aChangeType );
-                } );
+        if( PCB_GROUP* group = dynamic_cast<PCB_GROUP*>( aItem ) )
+        {
+            group->RunOnChildren(
+                    [&]( BOARD_ITEM* child )
+                    {
+                        Stage( child, aChangeType );
+                    } );
+        }
     }
 
     return COMMIT::Stage( aItem, aChangeType );
@@ -159,6 +162,7 @@ void BOARD_COMMIT::Push( const wxString& aMessage, int aCommitFlags )
     bool                     autofillZones = false;
     std::vector<BOARD_ITEM*> staleTeardropPadsAndVias;
     std::set<PCB_TRACK*>     staleTeardropTracks;
+    PCB_GROUP*               addedGroup = nullptr;
 
     if( Empty() )
         return;
@@ -269,6 +273,9 @@ void BOARD_COMMIT::Push( const wxString& aMessage, int aCommitFlags )
                 }
             }
 
+            if( boardItem->Type() == PCB_GROUP_T )
+                addedGroup = static_cast<PCB_GROUP*>( boardItem );
+
             if( autofillZones && boardItem->Type() != PCB_MARKER_T )
                 dirtyIntersectingZones( boardItem, changeType );
 
@@ -377,6 +384,32 @@ void BOARD_COMMIT::Push( const wxString& aMessage, int aCommitFlags )
             break;
         }
 
+        case CHT_UNGROUP:
+            if( PCB_GROUP* group = boardItem->GetParentGroup() )
+            {
+                if( !( aCommitFlags & SKIP_UNDO ) )
+                {
+                    ITEM_PICKER itemWrapper( nullptr, boardItem, UNDO_REDO::UNGROUP );
+                    itemWrapper.SetLink( group->Clone() );
+                    undoList.PushItem( itemWrapper );
+                }
+
+                group->RemoveItem( boardItem );
+            }
+
+            break;
+
+        case CHT_GROUP:
+            if( addedGroup )
+            {
+                addedGroup->AddItem( boardItem );
+
+                if( !( aCommitFlags & SKIP_UNDO ) )
+                    undoList.PushItem( ITEM_PICKER( nullptr, boardItem, UNDO_REDO::REGROUP ) );
+            }
+
+            break;
+
         case CHT_MODIFY:
         {
             BOARD_ITEM* boardItemCopy = dynamic_cast<BOARD_ITEM*>( ent.m_copy );
@@ -421,6 +454,11 @@ void BOARD_COMMIT::Push( const wxString& aMessage, int aCommitFlags )
         }
 
         boardItem->ClearEditFlags();
+        boardItem->RunOnDescendants(
+                [&]( BOARD_ITEM* item )
+                {
+                    item->ClearEditFlags();
+                } );
     }
 
     if( bulkAddedItems.size() > 0 )

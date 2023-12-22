@@ -671,53 +671,54 @@ void SHAPE_POLY_SET::RebuildHolesFromContours()
 
     std::function<void( int, int, std::vector<int> )> process;
 
-    process = [&]( int myId, int parentOutlineId, std::vector<int> path )
-    {
-        std::set<int> relParents = childToParents[myId];
-
-        for( int pathId : path )
-        {
-            int erased = relParents.erase( pathId );
-            wxASSERT( erased > 0 );
-        }
-
-        wxASSERT( relParents.size() == 0 );
-
-        int myOutline = -1;
-
-        bool isOutline = path.size() % 2 == 0;
-
-        if( isOutline )
-        {
-            int outlineId = result.AddOutline( contours[myId] );
-            myOutline = outlineId;
-        }
-        else
-        {
-            wxASSERT( parentOutlineId != -1 );
-            result.AddHole( contours[myId], parentOutlineId );
-        }
-
-        auto it = parentToChildren.find( myId );
-        if( it != parentToChildren.end() )
-        {
-            std::vector<int> thisPath = path;
-            thisPath.emplace_back( myId );
-
-            std::set<int> thisPathSet;
-            thisPathSet.insert( thisPath.begin(), thisPath.end() );
-
-            for( int childId : it->second )
+    process =
+            [&]( int myId, int parentOutlineId, const std::vector<int>& path )
             {
-                const std::set<int>& childPathSet = childToParents[childId];
+                std::set<int> relParents = childToParents[myId];
 
-                if( thisPathSet != childPathSet )
-                    continue; // Only interested in immediate children
+                for( int pathId : path )
+                {
+                    int erased = relParents.erase( pathId );
+                    wxASSERT( erased > 0 );
+                }
 
-                process( childId, myOutline, thisPath );
-            }
-        }
-    };
+                wxASSERT( relParents.size() == 0 );
+
+                int myOutline = -1;
+
+                bool isOutline = path.size() % 2 == 0;
+
+                if( isOutline )
+                {
+                    int outlineId = result.AddOutline( contours[myId] );
+                    myOutline = outlineId;
+                }
+                else
+                {
+                    wxASSERT( parentOutlineId != -1 );
+                    result.AddHole( contours[myId], parentOutlineId );
+                }
+
+                auto it = parentToChildren.find( myId );
+                if( it != parentToChildren.end() )
+                {
+                    std::vector<int> thisPath = path;
+                    thisPath.emplace_back( myId );
+
+                    std::set<int> thisPathSet;
+                    thisPathSet.insert( thisPath.begin(), thisPath.end() );
+
+                    for( int childId : it->second )
+                    {
+                        const std::set<int>& childPathSet = childToParents[childId];
+
+                        if( thisPathSet != childPathSet )
+                            continue; // Only interested in immediate children
+
+                        process( childId, myOutline, thisPath );
+                    }
+                }
+            };
 
     for( int topParentId : topLevelParents )
     {
@@ -833,7 +834,7 @@ void SHAPE_POLY_SET::booleanOp( ClipperLib::ClipType aType, const SHAPE_POLY_SET
                 //@todo amend X,Y values to true intersection between arcs or arc and segment
             };
 
-    c.ZFillFunction( callback ); // register callback
+    c.ZFillFunction( std::move( callback ) ); // register callback
 
     c.Execute( aType, solution, ClipperLib::pftNonZero, ClipperLib::pftNonZero );
 
@@ -946,7 +947,7 @@ void SHAPE_POLY_SET::booleanOp( Clipper2Lib::ClipType aType, const SHAPE_POLY_SE
                 //@todo amend X,Y values to true intersection between arcs or arc and segment
             };
 
-    c.SetZCallback( callback ); // register callback
+    c.SetZCallback( std::move( callback ) ); // register callback
 
     c.Execute( aType, Clipper2Lib::FillRule::NonZero, solution );
 

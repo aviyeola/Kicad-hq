@@ -36,36 +36,32 @@ PCB_GENERATOR::~PCB_GENERATOR()
 }
 
 
-void PCB_GENERATOR::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                               BOARD_COMMIT* aCommit )
+void PCB_GENERATOR::EditStart( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     aCommit->Modify( this );
 }
 
 
-void PCB_GENERATOR::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                              BOARD_COMMIT* aCommit, const wxString& aCommitMsg, int aCommitFlags )
+void PCB_GENERATOR::EditPush( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit,
+                              const wxString& aCommitMsg, int aCommitFlags )
 {
     aCommit->Push( aCommitMsg, aCommitFlags );
 }
 
 
-void PCB_GENERATOR::EditRevert( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                                BOARD_COMMIT* aCommit )
+void PCB_GENERATOR::EditRevert( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     aCommit->Revert();
 }
 
 
-void PCB_GENERATOR::Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                            BOARD_COMMIT* aCommit )
+void PCB_GENERATOR::Remove( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     aCommit->Remove( this );
 }
 
 
-bool PCB_GENERATOR::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_FRAME* aFrame,
-                            BOARD_COMMIT* aCommit )
+bool PCB_GENERATOR::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, BOARD_COMMIT* aCommit )
 {
     return true;
 }
@@ -73,7 +69,7 @@ bool PCB_GENERATOR::Update( GENERATOR_TOOL* aTool, BOARD* aBoard, PCB_BASE_EDIT_
 
 std::vector<EDA_ITEM*> PCB_GENERATOR::GetPreviewItems( GENERATOR_TOOL* aTool,
                                                        PCB_BASE_EDIT_FRAME* aFrame,
-                                                       bool aStatusOnly )
+                                                       bool aStatusItemsOnly )
 {
     return std::vector<EDA_ITEM*>();
 }
@@ -86,7 +82,7 @@ bool PCB_GENERATOR::MakeEditPoints( std::shared_ptr<EDIT_POINTS> aEditPoints ) c
 
 
 bool PCB_GENERATOR::UpdateFromEditPoints( std::shared_ptr<EDIT_POINTS> aEditPoints,
-                                          BOARD_COMMIT*                aCommit )
+                                          BOARD_COMMIT* aCommit )
 {
     return true;
 }

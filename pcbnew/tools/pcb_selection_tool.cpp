@@ -74,6 +74,14 @@ using namespace std::placeholders;
 #include <math/vector2wx.h>
 
 
+struct LAYER_OPACITY_ITEM
+{
+    PCB_LAYER_ID      m_Layer;
+    double            m_Opacity;
+    const BOARD_ITEM* m_Item;;
+};
+
+
 class SELECT_MENU : public ACTION_MENU
 {
 public:
@@ -143,7 +151,8 @@ PCB_SELECTION_TOOL::~PCB_SELECTION_TOOL()
     getView()->Remove( &m_selection );
     getView()->Remove( &m_enteredGroupOverlay );
 
-    Disconnect( wxEVT_TIMER, wxTimerEventHandler( PCB_SELECTION_TOOL::onDisambiguationExpire ), nullptr, this );
+    Disconnect( wxEVT_TIMER, wxTimerEventHandler( PCB_SELECTION_TOOL::onDisambiguationExpire ),
+                nullptr, this );
 }
 
 
@@ -204,7 +213,8 @@ bool PCB_SELECTION_TOOL::Init()
         frame->AddStandardSubMenus( m_menu );
 
     m_disambiguateTimer.SetOwner( this );
-    Connect( wxEVT_TIMER, wxTimerEventHandler( PCB_SELECTION_TOOL::onDisambiguationExpire ), nullptr, this );
+    Connect( wxEVT_TIMER, wxTimerEventHandler( PCB_SELECTION_TOOL::onDisambiguationExpire ),
+             nullptr, this );
 
     return true;
 }
@@ -773,7 +783,7 @@ bool PCB_SELECTION_TOOL::selectPoint( const VECTOR2I& aWhere, bool aOnDrag,
         }
         catch( const std::exception& exc )
         {
-            wxLogWarning( wxS( "Exception \"%s\" occurred attemption to guess selection "
+            wxLogWarning( wxS( "Exception \"%s\" occurred attempting to guess selection "
                                "candidates." ), exc.what() );
             return false;
         }
@@ -870,7 +880,7 @@ const TOOL_ACTION* allowedActions[] = { &ACTIONS::panUp,          &ACTIONS::panD
 
 bool PCB_SELECTION_TOOL::selectMultiple()
 {
-    bool cancelled = false;     // Was the tool cancelled while it was running?
+    bool cancelled = false;     // Was the tool canceled while it was running?
     m_multiple = true;          // Multiple selection mode is active
     KIGFX::VIEW* view = getView();
 
@@ -1123,6 +1133,7 @@ int PCB_SELECTION_TOOL::SelectAll( const TOOL_EVENT& aEvent )
 
     return 0;
 }
+
 
 int PCB_SELECTION_TOOL::UnselectAll( const TOOL_EVENT& aEvent )
 {
@@ -1901,7 +1912,8 @@ void PCB_SELECTION_TOOL::selectConnections( const std::vector<BOARD_ITEM*>& aIte
 
     for( int netCode : netcodeList )
     {
-        for( BOARD_ITEM* item : conn->GetNetItems( netCode, { PCB_TRACE_T, PCB_ARC_T, PCB_VIA_T } ) )
+        for( BOARD_ITEM* item : conn->GetNetItems( netCode,
+                                                   { PCB_TRACE_T, PCB_ARC_T, PCB_VIA_T } ) )
             localConnectionList.insert( item );
     }
 
@@ -2021,7 +2033,8 @@ void PCB_SELECTION_TOOL::zoomFitSelection()
     BOX2I        selectionBox = m_selection.GetBoundingBox();
     KIGFX::VIEW* view = getView();
 
-    VECTOR2D     screenSize = view->ToWorld( ToVECTOR2D( m_frame->GetCanvas()->GetClientSize() ), false );
+    VECTOR2D     screenSize = view->ToWorld( ToVECTOR2D( m_frame->GetCanvas()->GetClientSize() ),
+                                             false );
     screenSize.x = std::max( 10.0, screenSize.x );
     screenSize.y = std::max( 10.0, screenSize.y );
 
@@ -2067,7 +2080,8 @@ void PCB_SELECTION_TOOL::ZoomFitCrossProbeBBox( const BOX2I& aBBox )
 
 #ifndef DEFAULT_PCBNEW_CODE // Do the scaled zoom
     auto bbSize = bbox.Inflate( KiROUND( bbox.GetWidth() * 0.2 ) ).GetSize();
-    VECTOR2D screenSize = view->ToWorld( ToVECTOR2D( m_frame->GetCanvas()->GetClientSize() ), false );
+    VECTOR2D screenSize = view->ToWorld( ToVECTOR2D( m_frame->GetCanvas()->GetClientSize() ),
+                                         false );
 
     // This code tries to come up with a zoom factor that doesn't simply zoom in
     // to the cross probed component, but instead shows a reasonable amount of the
@@ -2216,8 +2230,10 @@ void PCB_SELECTION_TOOL::FindItem( BOARD_ITEM* aItem )
 
             if( !screenRect.Contains( aItem->GetBoundingBox() ) )
             {
-                double scaleX = screenSize.x / static_cast<double>( aItem->GetBoundingBox().GetWidth() );
-                double scaleY = screenSize.y / static_cast<double>( aItem->GetBoundingBox().GetHeight() );
+                double scaleX = screenSize.x /
+                                static_cast<double>( aItem->GetBoundingBox().GetWidth() );
+                double scaleY = screenSize.y /
+                                static_cast<double>( aItem->GetBoundingBox().GetHeight() );
 
                 scaleX /= marginFactor;
                 scaleY /= marginFactor;
@@ -2548,6 +2564,7 @@ void PCB_SELECTION_TOOL::RebuildSelection()
 bool PCB_SELECTION_TOOL::Selectable( const BOARD_ITEM* aItem, bool checkVisibilityOnly ) const
 {
     const RENDER_SETTINGS* settings = getView()->GetPainter()->GetSettings();
+    const PCB_DISPLAY_OPTIONS& options = frame()->GetDisplayOptions();
 
     auto visibleLayers =
             [&]()
@@ -2652,7 +2669,7 @@ bool PCB_SELECTION_TOOL::Selectable( const BOARD_ITEM* aItem, bool checkVisibili
     switch( aItem->Type() )
     {
     case PCB_ZONE_T:
-        if( !board()->IsElementVisible( LAYER_ZONES ) )
+        if( !board()->IsElementVisible( LAYER_ZONES ) || ( options.m_ZoneOpacity == 0.00 ) )
             return false;
 
         zone = static_cast<const ZONE*>( aItem );
@@ -2679,7 +2696,7 @@ bool PCB_SELECTION_TOOL::Selectable( const BOARD_ITEM* aItem, bool checkVisibili
 
     case PCB_TRACE_T:
     case PCB_ARC_T:
-        if( !board()->IsElementVisible( LAYER_TRACKS ) )
+        if( !board()->IsElementVisible( LAYER_TRACKS ) || ( options.m_TrackOpacity == 0.00 ) )
             return false;
 
         if( m_isFootprintEditor )
@@ -2696,7 +2713,7 @@ bool PCB_SELECTION_TOOL::Selectable( const BOARD_ITEM* aItem, bool checkVisibili
         break;
 
     case PCB_VIA_T:
-        if( !board()->IsElementVisible( LAYER_VIAS ) )
+        if( !board()->IsElementVisible( LAYER_VIAS ) || ( options.m_ViaOpacity == 0.00 ) )
             return false;
 
         via = static_cast<const PCB_VIA*>( aItem );
@@ -2750,6 +2767,12 @@ bool PCB_SELECTION_TOOL::Selectable( const BOARD_ITEM* aItem, bool checkVisibili
 
         break;
 
+    case PCB_REFERENCE_IMAGE_T:
+        if( options.m_ImageOpacity == 0.00 )
+            return false;
+
+        KI_FALLTHROUGH;
+
     case PCB_SHAPE_T:
     case PCB_TEXTBOX_T:
         if( m_isFootprintEditor )
@@ -2792,6 +2815,9 @@ bool PCB_SELECTION_TOOL::Selectable( const BOARD_ITEM* aItem, bool checkVisibili
         break;
 
     case PCB_PAD_T:
+        if( options.m_PadOpacity == 0.00 )
+            return false;
+
         pad = static_cast<const PAD*>( aItem );
 
         if( pad->GetAttribute() == PAD_ATTRIB::PTH || pad->GetAttribute() == PAD_ATTRIB::NPTH )
@@ -2918,7 +2944,10 @@ void PCB_SELECTION_TOOL::unhighlightInternal( EDA_ITEM* aItem, int aMode, bool a
         aItem->ClearBrightened();
 
     if( aUsingOverlay && aMode != BRIGHTENED )
-        view()->Hide( aItem, false );   // // Restore original item visibility
+    {
+        view()->Hide( aItem, false );   // Restore original item visibility...
+        view()->Update( aItem );        // ... and make sure it's redrawn un-selected
+    }
 
     if( BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( aItem ) )
     {
@@ -3064,6 +3093,153 @@ int PCB_SELECTION_TOOL::hitTestDistance( const VECTOR2I& aWhere, BOARD_ITEM* aIt
 }
 
 
+void PCB_SELECTION_TOOL::pruneObscuredSelectionCandidates( GENERAL_COLLECTOR& aCollector ) const
+{
+    wxCHECK( m_frame, /* void */ );
+
+    if( aCollector.GetCount() < 2 )
+        return;
+
+    const RENDER_SETTINGS* settings = getView()->GetPainter()->GetSettings();
+
+    wxCHECK( settings, /* void */ );
+
+    PCB_LAYER_ID activeLayer = m_frame->GetActiveLayer();
+    LSET visibleLayers = m_frame->GetBoard()->GetVisibleLayers();
+    LSET enabledLayers = m_frame->GetBoard()->GetEnabledLayers();
+    LSEQ enabledLayerStack = enabledLayers.SeqStackupTop2Bottom( activeLayer );
+
+    wxCHECK( !enabledLayerStack.empty(), /* void */ );
+
+    auto isCopperPourKeepoutZone = []( const BOARD_ITEM* aItem ) -> bool
+                                   {
+                                       if( aItem->Type() == PCB_ZONE_T )
+                                       {
+                                           const ZONE* zone = static_cast<const ZONE*>( aItem );
+
+                                           wxCHECK( zone, false );
+
+                                           if( zone->GetIsRuleArea()
+                                             && zone->GetDoNotAllowCopperPour() )
+                                               return true;
+                                       }
+
+                                       return false;
+                                   };
+
+    std::vector<LAYER_OPACITY_ITEM> opacityStackup;
+
+    for( int i = 0; i < aCollector.GetCount(); i++ )
+    {
+        const BOARD_ITEM* item = aCollector[i];
+
+        LSET itemLayers = item->GetLayerSet() & enabledLayers & visibleLayers;
+        LSEQ itemLayerSeq = itemLayers.Seq( enabledLayerStack );
+
+        for( PCB_LAYER_ID layer : itemLayerSeq )
+        {
+            COLOR4D color = settings->GetColor( item, layer );
+
+            if( color.a == 0 )
+                continue;
+
+            LAYER_OPACITY_ITEM opacityItem;
+
+            opacityItem.m_Layer = layer;
+            opacityItem.m_Opacity = color.a;
+            opacityItem.m_Item = item;
+
+            if( isCopperPourKeepoutZone( item ) )
+                opacityItem.m_Opacity = 0.0;
+
+            opacityStackup.emplace_back( opacityItem );
+        }
+    }
+
+    std::sort( opacityStackup.begin(), opacityStackup.end(),
+               [&]( const LAYER_OPACITY_ITEM& aLhs, const LAYER_OPACITY_ITEM& aRhs ) -> bool
+               {
+                   int retv = enabledLayerStack.TestLayers( aLhs.m_Layer, aRhs.m_Layer );
+
+                   if( retv )
+                       return retv > 0;
+
+                   return aLhs.m_Opacity > aRhs.m_Opacity;
+               } );
+
+    std::set<const BOARD_ITEM*> visibleItems;
+    std::set<const BOARD_ITEM*> itemsToRemove;
+    double minAlphaLimit = ADVANCED_CFG::GetCfg().m_PcbSelectionVisibilityRatio;
+    double currentStackupOpacity = 0.0;
+    PCB_LAYER_ID lastVisibleLayer = PCB_LAYER_ID::UNDEFINED_LAYER;
+
+    for( const LAYER_OPACITY_ITEM& opacityItem : opacityStackup )
+    {
+        if( lastVisibleLayer == PCB_LAYER_ID::UNDEFINED_LAYER )
+        {
+            currentStackupOpacity = opacityItem.m_Opacity;
+            lastVisibleLayer = opacityItem.m_Layer;
+            visibleItems.emplace( opacityItem.m_Item );
+            continue;
+        }
+
+        // Objects to ignore and fallback to the old selection behavior.
+        auto ignoreItem = [&]()
+                          {
+                              const BOARD_ITEM* item = opacityItem.m_Item;
+
+                              wxCHECK( item, false );
+
+                              // Check items that span multiple layers for visibility.
+                              if( visibleItems.count( item ) )
+                                  return true;
+
+                              // Don't prune child items of a footprint that is already visible.
+                              if( item->GetParent()
+                                && ( item->GetParent()->Type() == PCB_FOOTPRINT_T )
+                                && visibleItems.count( item->GetParent() ) )
+                                  return true;
+
+                              // Keepout zones are transparent but for some reason,
+                              // PCB_PAINTER::GetColor() returns the color of the zone it
+                              // prevents from filling.
+                              if( isCopperPourKeepoutZone( item ) )
+                                  return true;
+
+                              return false;
+                          };
+
+        // Everything on the currently selected layer is visible;
+        if( opacityItem.m_Layer == enabledLayerStack[0] )
+        {
+            visibleItems.emplace( opacityItem.m_Item );
+        }
+        else
+        {
+            double itemVisibility = opacityItem.m_Opacity * ( 1.0 - currentStackupOpacity );
+
+            if( ( itemVisibility <= minAlphaLimit ) && !ignoreItem() )
+                itemsToRemove.emplace( opacityItem.m_Item );
+            else
+                visibleItems.emplace( opacityItem.m_Item );
+        }
+
+        if( opacityItem.m_Layer != lastVisibleLayer )
+        {
+            currentStackupOpacity += opacityItem.m_Opacity * ( 1.0 - currentStackupOpacity );
+            currentStackupOpacity = std::min( currentStackupOpacity, 1.0 );
+            lastVisibleLayer = opacityItem.m_Layer;
+        }
+    }
+
+    for( const BOARD_ITEM* itemToRemove : itemsToRemove )
+    {
+        wxCHECK( aCollector.GetCount() > 1, /* void */ );
+        aCollector.Remove( itemToRemove );
+    }
+}
+
+
 // The general idea here is that if the user clicks directly on a small item inside a larger
 // one, then they want the small item.  The quintessential case of this is clicking on a pad
 // within a footprint, but we also apply it for text within a footprint, footprints within
@@ -3083,6 +3259,12 @@ void PCB_SELECTION_TOOL::GuessSelectionCandidates( GENERAL_COLLECTOR& aCollector
     static const LSET silkLayers( 2, B_SilkS, F_SilkS );
     static const LSET courtyardLayers( 2, B_CrtYd, F_CrtYd );
 
+    if( ADVANCED_CFG::GetCfg().m_PcbSelectionVisibilityRatio != 1.0 )
+        pruneObscuredSelectionCandidates( aCollector );
+
+    if( aCollector.GetCount() == 1 )
+        return;
+
     std::set<BOARD_ITEM*>  preferred;
     std::set<BOARD_ITEM*>  rejected;
     VECTOR2I               where( aWhere.x, aWhere.y );
@@ -3095,7 +3277,8 @@ void PCB_SELECTION_TOOL::GuessSelectionCandidates( GENERAL_COLLECTOR& aCollector
         {
             BOARD_ITEM* item = aCollector[i];
 
-            if( item->IsType( { PCB_FIELD_T, PCB_TEXT_T, PCB_TEXTBOX_T, PCB_SHAPE_T, PCB_FOOTPRINT_T } )
+            if( item->IsType( { PCB_FIELD_T, PCB_TEXT_T, PCB_TEXTBOX_T, PCB_SHAPE_T,
+                                PCB_FOOTPRINT_T } )
                 && item->IsOnLayer( activeLayer ) )
             {
                 preferred.insert( item );
@@ -3296,7 +3479,8 @@ void PCB_SELECTION_TOOL::FilterCollectorForHierarchy( GENERAL_COLLECTOR& aCollec
 
         // If any element is a member of a group, replace those elements with the top containing
         // group.
-        if( PCB_GROUP* top = PCB_GROUP::TopLevelGroup( start, m_enteredGroup, m_isFootprintEditor ) )
+        if( PCB_GROUP* top = PCB_GROUP::TopLevelGroup( start, m_enteredGroup,
+                                                       m_isFootprintEditor ) )
         {
             if( top != item )
             {
@@ -3364,7 +3548,9 @@ void PCB_SELECTION_TOOL::FilterCollectorForMarkers( GENERAL_COLLECTOR& aCollecto
     }
 }
 
-void PCB_SELECTION_TOOL::FilterCollectorForFootprints( GENERAL_COLLECTOR& aCollector, const VECTOR2I& aWhere ) const
+
+void PCB_SELECTION_TOOL::FilterCollectorForFootprints( GENERAL_COLLECTOR& aCollector,
+                                                       const VECTOR2I& aWhere ) const
 {
     const RENDER_SETTINGS* settings = getView()->GetPainter()->GetSettings();
     BOX2D viewport = getView()->GetViewport();

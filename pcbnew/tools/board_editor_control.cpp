@@ -34,7 +34,7 @@
 #include <board.h>
 #include <board_commit.h>
 #include <board_design_settings.h>
-#include <pcb_group.h>
+#include <pcb_generator.h>
 #include <footprint.h>
 #include <pad.h>
 #include <pcb_target.h>
@@ -1246,28 +1246,32 @@ int BOARD_EDITOR_CONTROL::modifyLockSelected( MODIFY_MODE aMode )
         }
     }
 
-    bool modified = false;
-
     for( EDA_ITEM* item : selection )
     {
         BOARD_ITEM* board_item = dynamic_cast<BOARD_ITEM*>( item );
         wxCHECK2( board_item, continue );
 
+        PCB_GENERATOR* generator = dynamic_cast<PCB_GENERATOR*>( board_item->GetParentGroup() );
+
+        if( generator && commit.GetStatus( generator ) != CHT_MODIFY )
+        {
+            commit.Modify( generator );
+
+            if( aMode == ON )
+                generator->SetLocked( true );
+            else
+                generator->SetLocked( false );
+        }
+
         commit.Modify( board_item );
 
         if( aMode == ON )
-        {
-            modified |= !board_item->IsLocked();
             board_item->SetLocked( true );
-        }
         else
-        {
-            modified |= board_item->IsLocked();
             board_item->SetLocked( false );
-        }
     }
 
-    if( modified )
+    if( !commit.Empty() )
     {
         commit.Push( aMode == ON ? _( "Lock" ) : _( "Unlock" ) );
 

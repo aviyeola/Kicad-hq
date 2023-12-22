@@ -93,8 +93,6 @@ struct OBSTACLE
     int              m_distFirst;      ///< ... and the distance thereof
     int              m_maxFanoutWidth; ///< worst case (largest) width of the tracks connected to the item
 
-    CONSTRAINT_TYPE  m_violatingConstraint;
-
     bool operator==(const OBSTACLE& other) const
     {
         return m_head == other.m_head && m_item == other.m_item;
@@ -151,7 +149,10 @@ public:
 
     virtual bool IsInNetTie( const ITEM* aA ) = 0;
     virtual bool IsNetTieExclusion( const ITEM* aItem, const VECTOR2I& aCollisionPos,
-                                    const ITEM* aCollidingItem )= 0;
+                                    const ITEM* aCollidingItem ) = 0;
+
+    virtual bool IsDrilledHole( const PNS::ITEM* aItem ) = 0;
+    virtual bool IsNonPlatedSlot( const PNS::ITEM* aItem ) = 0;
 
     /**
      * @return true if \a aObstacle is a keepout.  Set \a aEnforce if said keepout's rules

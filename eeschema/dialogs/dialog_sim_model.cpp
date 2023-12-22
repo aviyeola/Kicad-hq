@@ -407,6 +407,32 @@ bool DIALOG_SIM_MODEL<T_symbol, T_field>::TransferDataFromWindow()
 template <typename T_symbol, typename T_field>
 void DIALOG_SIM_MODEL<T_symbol, T_field>::updateWidgets()
 {
+    // always enable the library browser button -- it makes for fewer clicks if the user has a
+    // whole bunch of inferred passives that they want to specify library models for
+    m_browseButton->Enable();
+
+    // if we're in an undetermined state then enable everything for faster access
+    bool undetermined = !m_rbLibraryModel->GetValue() && !m_rbBuiltinModel->GetValue();
+    bool enableLibCtrls = m_rbLibraryModel->GetValue() || undetermined;
+    bool enableBuiltinCtrls = m_rbBuiltinModel->GetValue() || undetermined;
+
+    m_pathLabel->Enable( enableLibCtrls );
+    m_libraryPathText->Enable( enableLibCtrls );
+    m_modelNameLabel->Enable( enableLibCtrls );
+    m_modelNameChoice->Enable( enableLibCtrls );
+    m_pinLabel->Enable( enableLibCtrls );
+    m_pinCombobox->Enable( enableLibCtrls );
+    m_differentialCheckbox->Enable( enableLibCtrls );
+    m_pinModelLabel->Enable( enableLibCtrls );
+    m_pinModelCombobox->Enable( enableLibCtrls );
+    m_waveformLabel->Enable( enableLibCtrls );
+    m_waveformChoice->Enable( enableLibCtrls );
+
+    m_deviceLabel->Enable( enableBuiltinCtrls );
+    m_deviceChoice->Enable( enableBuiltinCtrls );
+    m_deviceTypeLabel->Enable( enableBuiltinCtrls );
+    m_deviceTypeChoice->Enable( enableBuiltinCtrls );
+
     SIM_MODEL* model = &curModel();
 
     updateIbisWidgets( model );
@@ -481,7 +507,7 @@ void DIALOG_SIM_MODEL<T_symbol, T_field>::updateBuiltinModelWidgets( SIM_MODEL* 
         m_deviceChoice->Clear();
         m_deviceTypeChoice->Clear();
 
-        if( m_rbBuiltinModel->GetValue() )
+        if( !m_rbLibraryModel->GetValue() )
         {
             for( SIM_MODEL::DEVICE_T deviceType : SIM_MODEL::DEVICE_T_ITERATOR() )
             {
@@ -518,8 +544,6 @@ void DIALOG_SIM_MODEL<T_symbol, T_field>::updateBuiltinModelWidgets( SIM_MODEL* 
             }
         }
     }
-
-    m_deviceTypeChoice->Enable( !m_rbLibraryModel->GetValue() );
 
     if( dynamic_cast<SIM_MODEL_RAW_SPICE*>( aModel ) )
         m_modelNotebook->SetSelection( 1 );
@@ -1071,26 +1095,15 @@ int DIALOG_SIM_MODEL<T_symbol, T_field>::getModelPinIndex( const wxString& aMode
 template <typename T_symbol, typename T_field>
 void DIALOG_SIM_MODEL<T_symbol, T_field>::onRadioButton( wxCommandEvent& aEvent )
 {
-    bool fromLibrary = m_rbLibraryModel->GetValue();
-
-    m_pathLabel->Enable( fromLibrary );
-    m_libraryPathText->Enable( fromLibrary );
-    m_browseButton->Enable( fromLibrary );
-    m_modelNameLabel->Enable( fromLibrary );
-    m_modelNameChoice->Enable( fromLibrary );
-    m_pinLabel->Enable( fromLibrary );
-    m_pinCombobox->Enable( fromLibrary );
-    m_differentialCheckbox->Enable( fromLibrary );
-    m_pinModelLabel->Enable( fromLibrary );
-    m_pinModelCombobox->Enable( fromLibrary );
-    m_waveformLabel->Enable( fromLibrary );
-    m_waveformChoice->Enable( fromLibrary );
-
-    m_deviceLabel->Enable( !fromLibrary );
-    m_deviceChoice->Enable( !fromLibrary );
-    m_deviceTypeLabel->Enable( !fromLibrary );
-
     m_prevModel = nullptr;  // Ensure the Model panel will be rebuild after updating other params.
+    updateWidgets();
+}
+
+
+template <typename T_symbol, typename T_field>
+void DIALOG_SIM_MODEL<T_symbol, T_field>::onLibrarayPathText( wxCommandEvent& aEvent )
+{
+    m_rbLibraryModel->SetValue( true );
     updateWidgets();
 }
 
@@ -1144,6 +1157,8 @@ void DIALOG_SIM_MODEL<T_symbol, T_field>::onBrowseButtonClick( wxCommandEvent& a
     if( dlg.ShowModal() == wxID_CANCEL )
         return;
 
+    m_rbLibraryModel->SetValue( true );
+
     path = dlg.GetPath();
     wxFileName fn( path );
 
@@ -1176,6 +1191,7 @@ void DIALOG_SIM_MODEL<T_symbol, T_field>::onModelNameChoice( wxCommandEvent& aEv
         m_pinModelCombobox->Set( emptyArray );
     }
 
+    m_rbLibraryModel->SetValue( true );
     updateWidgets();
 }
 
@@ -1249,6 +1265,8 @@ void DIALOG_SIM_MODEL<T_symbol, T_field>::onDifferentialCheckbox( wxCommandEvent
 template <typename T_symbol, typename T_field>
 void DIALOG_SIM_MODEL<T_symbol, T_field>::onDeviceTypeChoice( wxCommandEvent& aEvent )
 {
+    m_rbBuiltinModel->SetValue( true );
+
     for( SIM_MODEL::DEVICE_T deviceType : SIM_MODEL::DEVICE_T_ITERATOR() )
     {
         if( SIM_MODEL::DeviceInfo( deviceType ).description == m_deviceChoice->GetStringSelection() )
