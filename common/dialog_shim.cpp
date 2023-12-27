@@ -41,6 +41,7 @@
 #include <wx/stc/stc.h>
 
 #include <algorithm>
+#include <settings/parameters.h>
 
 /// Toggle a window's "enable" status to disabled, then enabled on destruction.
 class WDO_ENABLE_DISABLE
@@ -71,14 +72,14 @@ BEGIN_EVENT_TABLE( DIALOG_SHIM, wxDialog )
     EVT_CHAR_HOOK( DIALOG_SHIM::OnCharHook )
 END_EVENT_TABLE()
 
-const int dialogSchemaVersion = 1;
+const int dialogSchemaVersion = 0;
 
 DIALOG_SHIM::DIALOG_SHIM( wxWindow* aParent, wxWindowID id, const wxString& title,
                           const wxPoint& pos, const wxSize& size, long style,
                           const wxString& name ) :
             wxDialog( aParent, id, title, pos, size, style, name ),
             KIWAY_HOLDER( nullptr, KIWAY_HOLDER::DIALOG ),
-            JSON_SETTINGS( "dialog", SETTINGS_LOC::USER, dialogSchemaVersion ),
+            JSON_SETTINGS( "kicad", SETTINGS_LOC::USER, dialogSchemaVersion ),
             m_units( EDA_UNITS::MILLIMETRES ),
             m_useCalculatedSize( false ),
             m_firstPaintEvent( true ),
@@ -256,52 +257,48 @@ void DIALOG_SHIM::SetPosition( const wxPoint& aNewPosition )
 }
 
 
-void DIALOG_SHIM::SaveDialogToFile(const char* hash_key)
+void DIALOG_SHIM::SaveDialogToFile( const char* hash_key, const wxString& dialogSavePath )
 {
-    // Use the methods from JSON_SETTINGS to handle the JSON file
-    wxString filePath = PATHS::GetUserSettingsPath() + wxFileName::GetPathSeparator();
-    
-    LoadFromFile(filePath);
+    LoadFromFile( dialogSavePath );
 
-    auto it = class_map.find(hash_key);
-    if (it != class_map.end())
+    auto it = class_map.find( hash_key );
+    if ( it != class_map.end() )
     {
         const std::string& hashKey = it->first;
         const wxRect& rect = it->second;
 
-        Set("class_map." + hashKey + ".x", rect.GetX());
-        Set("class_map." + hashKey + ".y", rect.GetY());
-        Set("class_map." + hashKey + ".width", rect.GetWidth());
-        Set("class_map." + hashKey + ".height", rect.GetHeight());
+        Set( "dialog_size."+ hashKey + ".width", rect.GetWidth() );
+        Set( "dialog_size."+ hashKey + ".height", rect.GetHeight() );
     }
 
-    SaveToFile(filePath, true);
+    SaveToFile( dialogSavePath, true );
 }
 
 
-void DIALOG_SHIM::LoadDialogFromFile(const char* hash_key)
+void DIALOG_SHIM::LoadDialogFromFile( const char* hash_key, const wxString& dialogSavePath )
 {
-    wxString filePath = PATHS::GetUserSettingsPath() + wxFileName::GetPathSeparator();
-    
-    if (!LoadFromFile(filePath))
+    if ( !LoadFromFile( dialogSavePath ) )
     {
         return;
     }
-
-    class_map.clear();
-
-    auto& classMap = At("class_map");
-
-    if (classMap.contains(std::string(hash_key)))
+    if ( Contains( "dialog_size" ) )
     {
-        const auto& values = classMap[hash_key];
-        wxRect rect;
         
-        rect.x = values["x"];
-        rect.y = values["y"];
-        rect.width = values["width"];
-        rect.height = values["height"];
-        class_map[hash_key] = rect;
+        auto& classMap = At( "dialog_size" );
+
+        if (classMap.contains( std::string( hash_key ) ))
+        {
+            const auto& values = classMap[ hash_key ];
+            wxSize rectSize;
+            
+            rectSize.SetWidth( values[ "width" ] );
+            rectSize.SetHeight( values[ "height" ] );
+            class_map[ hash_key ].SetSize( rectSize );
+        }
+    }
+    else 
+    {
+        return;
     }
 }
 
@@ -310,6 +307,8 @@ bool DIALOG_SHIM::Show( bool show )
 {
     bool        ret;
     const char* hash_key;
+    bool        flag = true;
+    wxString    dialogSavePath = PATHS::GetUserSettingsPath() + wxFileName::GetPathSeparator();
 
     if( m_hash_key.size() )
     {
@@ -329,11 +328,19 @@ bool DIALOG_SHIM::Show( bool show )
         wxDialog::Raise();  // Needed on OS X and some other window managers (i.e. Unity)
 #endif
         ret = wxDialog::Show( show );
+        
+        wxRect savedDialogRect;
 
-        LoadDialogFromFile(hash_key);
-
-        // classname is key, returns a zeroed-out default wxRect if none existed before.
-        wxRect savedDialogRect = class_map[ hash_key ];
+        if( class_map[ hash_key ].GetPosition().x == 0 && class_map[ hash_key ].GetPosition().y == 0 )
+        {
+            LoadDialogFromFile( hash_key, dialogSavePath );
+            savedDialogRect = class_map[ hash_key ];
+            flag = false;
+        }else{
+            // classname is key, returns a zeroed-out default wxRect if none existed before.
+            savedDialogRect = class_map[ hash_key ];
+            flag = true;
+        }
 
         if( savedDialogRect.GetSize().x != 0 && savedDialogRect.GetSize().y != 0 )
         {
@@ -344,10 +351,19 @@ bool DIALOG_SHIM::Show( bool show )
             }
             else
             {
-                SetSize( savedDialogRect.GetPosition().x, savedDialogRect.GetPosition().y,
-                         std::max( wxDialog::GetSize().x, savedDialogRect.GetSize().x ),
-                         std::max( wxDialog::GetSize().y, savedDialogRect.GetSize().y ),
-                         0 );
+                if( flag )
+                {
+                    SetSize( savedDialogRect.GetPosition().x, savedDialogRect.GetPosition().y,
+                            std::max( wxDialog::GetSize().x, savedDialogRect.GetSize().x ),
+                            std::max( wxDialog::GetSize().y, savedDialogRect.GetSize().y ),
+                            0 );
+                }
+                else
+                {
+                    SetSize( std::max( wxDialog::GetSize().x, savedDialogRect.GetSize().x ),
+                             std::max( wxDialog::GetSize().y, savedDialogRect.GetSize().y ) );
+                    Centre();
+                }
             }
 #ifdef __WXMAC__
             if( m_parent != nullptr )
@@ -374,7 +390,7 @@ bool DIALOG_SHIM::Show( bool show )
     {
         // Save the dialog's position & size before hiding, using classname as key
         class_map[ hash_key ] = wxRect( wxDialog::GetPosition(), wxDialog::GetSize() );
-        SaveDialogToFile(hash_key);
+        SaveDialogToFile( hash_key, dialogSavePath );
 
 #ifdef __WXMAC__
         if ( m_eventLoop )

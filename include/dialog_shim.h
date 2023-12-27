@@ -119,9 +119,9 @@ public:
      */
     void SetPosition( const wxPoint& aNewPosition );
 
-    void SaveDialogToFile(const char* hash_key);
+    void SaveDialogToFile( const char* hash_key, const wxString& dialogSavePath );
 
-    void LoadDialogFromFile(const char* hash_key);
+    void LoadDialogFromFile( const char* hash_key, const wxString& dialogSavePath );
 
     EDA_UNITS GetUserUnits() const
     {
