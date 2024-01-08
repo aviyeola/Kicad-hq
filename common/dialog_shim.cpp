@@ -261,7 +261,7 @@ void DIALOG_SHIM::SaveDialogToFile( const char* hash_key, const wxString& dialog
 {
     LoadFromFile( dialogSavePath );
 
-    auto it = class_map.find( hash_key );
+    std::unordered_map<std::string, wxRect>::iterator it = class_map.find( hash_key );
     if ( it != class_map.end() )
     {
         const std::string& hashKey = it->first;
@@ -284,11 +284,11 @@ void DIALOG_SHIM::LoadDialogFromFile( const char* hash_key, const wxString& dial
     if ( Contains( "dialog_size" ) )
     {
         
-        auto& classMap = At( "dialog_size" );
+        nlohmann::json& classMap = At( "dialog_size" );
 
         if (classMap.contains( std::string( hash_key ) ))
         {
-            const auto& values = classMap[ hash_key ];
+            const nlohmann::json& values = classMap[ hash_key ];
             wxSize rectSize;
             
             rectSize.SetWidth( values[ "width" ] );
