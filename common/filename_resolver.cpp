@@ -35,6 +35,7 @@
 #include <filename_resolver.h>
 #include <confirm.h>
 #include <wx_filename.h>
+#include <jobs/job_input_file_path.h>
 
 // configuration file version
 #define CFGFILE_VERSION 1
@@ -247,6 +248,9 @@ wxString FILENAME_RESOLVER::ResolvePath( const wxString& aFileName, const wxStri
 
     if( aFileName.empty() )
         return wxEmptyString;
+
+    if (auto fn = JOB_INPUT_FILE_PATH::GetInstance().MatchFile(aFileName.ToStdString()) ; !fn.empty())
+        return fn;
 
     if( m_paths.empty() )
         createPathList();
