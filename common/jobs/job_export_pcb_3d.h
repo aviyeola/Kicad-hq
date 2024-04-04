@@ -77,6 +77,7 @@ public:
     VRML_UNITS m_vrmlUnits;
     wxString   m_vrmlModelDir;
     bool       m_vrmlRelativePaths;
+    bool       m_vrmlMatchModelsInDir;
 };
 
 #endif

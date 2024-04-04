@@ -53,6 +53,7 @@
 #define ARG_VRML_UNITS "--units"
 #define ARG_VRML_MODELS_DIR "--models-dir"
 #define ARG_VRML_MODELS_RELATIVE "--models-relative"
+#define ARG_MATCH_VRML_IN_DIR "--match-vrml-in-dir"
 
 #define REGEX_QUANTITY "([\\s]*[+-]?[\\d]*[.]?[\\d]*)"
 #define REGEX_DELIMITER "(?:[\\s]*x)"
@@ -177,8 +178,7 @@ CLI::PCB_EXPORT_3D_COMMAND::PCB_EXPORT_3D_COMMAND( const std::string&        aNa
     {
         m_argParser.add_argument( ARG_VRML_UNITS )
                 .default_value( std::string( "in" ) )
-                .help( UTF8STDSTR(
-                        _( "Output units; valid options: mm, m, in, tenths" ) ) );
+                .help( UTF8STDSTR( _( "Output units; valid options: mm, m, in, tenths" ) ) );
 
         m_argParser.add_argument( ARG_VRML_MODELS_DIR )
                 .default_value( std::string( "" ) )
@@ -190,6 +190,13 @@ CLI::PCB_EXPORT_3D_COMMAND::PCB_EXPORT_3D_COMMAND( const std::string&        aNa
                 .help( UTF8STDSTR( _( "Used with --models-dir to output relative paths in the "
                                       "resulting file" ) ) )
                 .flag();
+
+        m_argParser.add_argument( ARG_MATCH_VRML_IN_DIR )
+                .help( UTF8STDSTR(
+                        _( "Automatically match the vrml files in the folder recursively where the "
+                           "current pcb file is located" ) ) )
+                .implicit_value( true )
+                .default_value( false );
     }
 }
 
@@ -267,14 +274,16 @@ int CLI::PCB_EXPORT_3D_COMMAND::doPerform( KIWAY& aKiway )
             return EXIT_CODES::ERR_ARGS;
         }
 
-        step->m_vrmlModelDir = From_UTF8( m_argParser.get<std::string>( ARG_VRML_MODELS_DIR ).c_str() );
+        step->m_vrmlModelDir =
+                From_UTF8( m_argParser.get<std::string>( ARG_VRML_MODELS_DIR ).c_str() );
 
         step->m_vrmlRelativePaths = m_argParser.get<bool>( ARG_VRML_MODELS_RELATIVE );
+        step->m_vrmlMatchModelsInDir = m_argParser.get<bool>( ARG_MATCH_VRML_IN_DIR );
     }
 
     wxString userOrigin = From_UTF8( m_argParser.get<std::string>( ARG_USER_ORIGIN ).c_str() );
 
-    LOCALE_IO dummy;    // Switch to "C" locale
+    LOCALE_IO dummy; // Switch to "C" locale
 
     if( !userOrigin.IsEmpty() )
     {
