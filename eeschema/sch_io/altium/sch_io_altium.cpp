@@ -364,7 +364,9 @@ SCH_SHEET* SCH_IO_ALTIUM::LoadSchematicFile( const wxString& aFileName, SCHEMATI
 
     /// @note No check is being done here to see if the existing symbol library exists so this
     ///       will overwrite the existing one.
-    if( !libTable->HasLibrary( getLibName() ) )
+    //FIXME - Disable create lib ,cause the project path is "" , while the lib cannot save with relative path
+    // if( !libTable->HasLibrary( getLibName() ) )
+    if( 0 )
     {
         // Create a new empty symbol library.
         m_pi->CreateLibrary( getLibFileName().GetFullPath() );
