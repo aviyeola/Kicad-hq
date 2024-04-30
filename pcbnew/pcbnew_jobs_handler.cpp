@@ -75,6 +75,7 @@
 #include <export_vrml.h>
 #include <wx/wfstream.h>
 #include <wx/zipstrm.h>
+#include <jobs/job_input_file_path.h>
 #include <pcb_io/altium/pcb_io_altium_circuit_maker.h>
 #include <pcb_io/altium/pcb_io_altium_circuit_studio.h>
 #include <pcb_io/altium/pcb_io_altium_designer.h>
@@ -125,6 +126,8 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
 
     if( aJob->IsCli() )
         m_reporter->Report( _( "Loading board\n" ), RPT_SEVERITY_INFO );
+
+    JOB_INPUT_FILE_PATH::GetInstance().SetJobInputFilePath(aStepJob->m_filename.ToStdString());
 
     BOARD* brd = LoadBoard( aStepJob->m_filename, true );
     brd->GetProject()->ApplyTextVars( aJob->GetVarOverrides() );
@@ -183,7 +186,7 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
                 brd->GetProject(), &messages, aStepJob->m_outputFile, scale,
                 aStepJob->m_includeUnspecified, aStepJob->m_includeDNP,
                 !aStepJob->m_vrmlModelDir.IsEmpty(), aStepJob->m_vrmlRelativePaths,
-                aStepJob->m_vrmlModelDir, originX, originY );
+                aStepJob->m_vrmlModelDir, originX, originY);
 
         if ( success )
         {
