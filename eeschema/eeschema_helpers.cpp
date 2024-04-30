@@ -122,6 +122,8 @@ SCHEMATIC* EESCHEMA_HELPERS::LoadSchematic( wxString& aFileName, SCH_IO_MGR::SCH
     if( !project )
         project = GetDefaultProject();
 
+    project->setProjectName(projectPath);
+
     IO_RELEASER<SCH_IO> pi( SCH_IO_MGR::FindPlugin( aFormat ) );
 
     SCHEMATIC* schematic = new SCHEMATIC( project );

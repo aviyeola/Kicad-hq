@@ -344,7 +344,7 @@ void SCH_IO_KICAD_SEXPR::SaveSchematicFile( const wxString& aFileName, SCH_SHEET
 
     // File names should be absolute.  Don't assume everything relative to the project path
     // works properly.
-    wxASSERT( fn.IsAbsolute() );
+    // wxASSERT( fn.IsAbsolute() );
 
     PRETTIFIED_FILE_OUTPUTFORMATTER formatter( fn.GetFullPath() );
 

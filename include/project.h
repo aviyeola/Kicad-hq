@@ -317,6 +317,11 @@ private:
      */
     const wxString libTableName( const wxString& aLibTableName ) const;
 
+public:
+    void setProjectName( const wxFileName& aProjectName ){
+        m_project_name = aProjectName;
+    }
+
 private:
     wxFileName      m_project_name;         ///< \<fullpath\>/\<basename\>.pro
     wxString        m_pro_date_and_time;
