@@ -61,6 +61,11 @@ public:
 
     std::vector<HTTP_LIB_CATEGORY> getCategories() const { return m_categories; }
 
+    std::string getCategoryDescription( const std::string& aCategoryName ) const
+    {
+        return m_categoryDescriptions.at( aCategoryName );
+    }
+
     auto getCachedParts() { return m_cache; }
 
 protected:
@@ -69,7 +74,6 @@ protected:
     // at this point we can't use smart pointers as there is a problem with the order of how things are deleted/freed
     virtual std::unique_ptr<KICAD_CURL_EASY> createCurlEasyObject()
     {
-
         std::unique_ptr<KICAD_CURL_EASY> aCurl( new KICAD_CURL_EASY() );
 
         // prepare curl
@@ -101,7 +105,8 @@ protected:
 
     std::string m_lastError;
 
-    std::vector<HTTP_LIB_CATEGORY> m_categories;
+    std::vector<HTTP_LIB_CATEGORY>     m_categories;
+    std::map<std::string, std::string> m_categoryDescriptions;
 
     std::map<std::string, std::string> m_parts;
 
@@ -109,7 +114,6 @@ protected:
     const std::string http_endpoint_parts = "parts";
     const std::string http_endpoint_settings = "settings";
     const std::string http_endpoint_auth = "authentication";
-
 };
 
 #endif //KICAD_HTTP_LIB_CONNECTION_H
