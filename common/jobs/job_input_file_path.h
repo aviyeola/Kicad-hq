@@ -30,23 +30,19 @@
 #include <filesystem>
 #include <vector>
 #include <map>
-#include <iostream>
-#include <algorithm>
+
 
 namespace fs = std::filesystem;
-
 
 class JOB_INPUT_FILE_PATH
 {
 public:
     auto GetJobInputDir() const { return getDirectoryFromPath( _job_input_file_path ); }
 
-
     void SetJobInputFilePath( const std::string& aJobInputFilePath )
     {
         _job_input_file_path = aJobInputFilePath;
-        _vrml_map =
-                getFilesWithExtensions( fs::path( GetJobInputDir() ), {  ".step", ".wrl",".stp" } );
+        _vrml_map = findFiles( fs::path( GetJobInputDir() ), ".wrl" );
     }
 
 
@@ -57,58 +53,22 @@ public:
         {
             return it->second;
         }
-        return {};
+        return  {};
     }
 
     auto GetJobInputFilePath() const { return _job_input_file_path; }
 
-
-    std::map<std::string, std::string>
-    getFilesWithExtensions( const fs::path& directory, const std::vector<std::string>& extensions )
+    static std::map<std::string, std::string> findFiles( const fs::path&    directory,
+                                                         const std::string& extension )
     {
         std::map<std::string, std::string> fileMap;
-
-        static auto to_lowercase = []( const std::string& str )
+        for( const auto& entry : fs::recursive_directory_iterator( directory ) )
         {
-            std::string lower_str;
-            std::transform( str.begin(), str.end(), std::back_inserter( lower_str ),
-                            []( unsigned char c )
-                            {
-                                return std::tolower( c );
-                            } );
-            return lower_str;
-        };
-
-        // Convert all extensions to lowercase
-        std::vector<std::string> lower_extensions;
-        std::transform( extensions.begin(), extensions.end(),
-                        std::back_inserter( lower_extensions ), to_lowercase );
-
-        try
-        {
-            for( const auto& entry : fs::recursive_directory_iterator( directory ) )
+            if( fs::is_regular_file( entry ) && entry.path().extension() == extension )
             {
-                if( fs::is_regular_file( entry ) )
-                {
-                    std::string file_extension = to_lowercase( entry.path().extension().string() );
-                    if( std::find( lower_extensions.begin(), lower_extensions.end(),
-                                   file_extension )
-                        != lower_extensions.end() )
-                    {
-                        fileMap[entry.path().filename().string()] = entry.path().string();
-                    }
-                }
+                fileMap[entry.path().filename().string()] = entry.path().string();
             }
         }
-        catch( const fs::filesystem_error& e )
-        {
-            std::cerr << "Filesystem error: " << e.what() << '\n';
-        }
-        catch( const std::exception& e )
-        {
-            std::cerr << "General error: " << e.what() << '\n';
-        }
-
         return fileMap;
     }
 

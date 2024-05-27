@@ -333,16 +333,8 @@ bool EXPORTER_STEP::buildFootprint3DShapes( FOOTPRINT* aFootprint, VECTOR2D aOri
             continue;
 
         std::vector<wxString> searchedPaths;
-        wxString mname;
+        wxString mname = m_resolver->ResolvePath( fp_model.m_Filename, footprintBasePath );
 
-        try
-        {
-            // FIXME assertion thrown from stp
-            mname = m_resolver->ResolvePath( fp_model.m_Filename, footprintBasePath );
-        }
-        catch(...){
-
-        }
 
         if( mname.empty() || !wxFileName::FileExists( mname ) )
         {
