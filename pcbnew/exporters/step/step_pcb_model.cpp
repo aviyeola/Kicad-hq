@@ -2497,7 +2497,8 @@ bool STEP_PCB_MODEL::getModelLabel( const std::string& aFileNameUTF8, VECTOR3D a
          * If a valid replacement file is found, the label for THAT file will be associated with
          * the .wrl file
          */
-        if( aSubstituteModels )
+        //  This branch is meant to export glb only
+        if( true )
         {
             wxFileName wrlName( fileName );
 
