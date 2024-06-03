@@ -45,18 +45,21 @@ public:
     void SetJobInputFilePath( const std::string& aJobInputFilePath )
     {
         _job_input_file_path = aJobInputFilePath;
-        _vrml_map =
-                getFilesWithExtensions( fs::path( GetJobInputDir() ), {  ".step", ".wrl",".stp" } );
+        _vrml_map = getFilesWithExtensions( fs::path( GetJobInputDir() ), { ".wrl" } );
+        _stp_map = getFilesWithExtensions( fs::path( GetJobInputDir() ), { ".step", ".stp" } );
     }
 
 
     auto MatchFile( const std::string& aFileName ) const -> std::string
     {
         auto fn = extractFilename( aFileName );
-        if( auto it = _vrml_map.find( fn ); it != _vrml_map.end() )
-        {
-            return it->second;
-        }
+
+        for( const auto& mp : { _vrml_map, _stp_map } )
+
+            if( auto it = mp.find( fn ); it != mp.end() )
+            {
+                return it->second;
+            }
         return {};
     }
 
@@ -146,6 +149,7 @@ public:
 private:
     std::string                        _job_input_file_path;
     std::map<std::string, std::string> _vrml_map;
+    std::map<std::string, std::string> _stp_map;
 };
 
 #endif
