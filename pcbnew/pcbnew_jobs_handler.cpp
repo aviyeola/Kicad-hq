@@ -203,8 +203,15 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
     else
     {
         EXPORTER_STEP_PARAMS params;
-        params.m_exportTracks = aStepJob->m_exportTracks;
+        params.m_exportBoardBody = aStepJob->m_exportBoardBody;
+        params.m_exportComponents = aStepJob->m_exportComponents;
+        params.m_exportTracksVias = aStepJob->m_exportTracks;
+        params.m_exportPads = aStepJob->m_exportPads;
         params.m_exportZones = aStepJob->m_exportZones;
+        params.m_exportInnerCopper = aStepJob->m_exportInnerCopper;
+        params.m_exportSilkscreen = aStepJob->m_exportSilkscreen;
+        params.m_exportSoldermask = aStepJob->m_exportSoldermask;
+        params.m_fuseShapes = aStepJob->m_fuseShapes;
         params.m_includeUnspecified = aStepJob->m_includeUnspecified;
         params.m_includeDNP = aStepJob->m_includeDNP;
         params.m_BoardOutlinesChainingEpsilon = aStepJob->m_BoardOutlinesChainingEpsilon;
@@ -215,25 +222,31 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
         params.m_useGridOrigin = aStepJob->m_useGridOrigin;
         params.m_boardOnly = aStepJob->m_boardOnly;
         params.m_optimizeStep = aStepJob->m_optimizeStep;
+        params.m_netFilter = aStepJob->m_netFilter;
 
         switch( aStepJob->m_format )
         {
         case JOB_EXPORT_PCB_3D::FORMAT::STEP:
             params.m_format = EXPORTER_STEP_PARAMS::FORMAT::STEP;
             break;
+        case JOB_EXPORT_PCB_3D::FORMAT::BREP:
+            params.m_format = EXPORTER_STEP_PARAMS::FORMAT::BREP;
+            break;
+        case JOB_EXPORT_PCB_3D::FORMAT::XAO:
+            params.m_format = EXPORTER_STEP_PARAMS::FORMAT::XAO;
+            break;
         case JOB_EXPORT_PCB_3D::FORMAT::GLB:
             params.m_format = EXPORTER_STEP_PARAMS::FORMAT::GLB;
             break;
-        default: return CLI::EXIT_CODES::ERR_UNKNOWN; // shouldnt have gotten here
+        default:
+            return CLI::EXIT_CODES::ERR_UNKNOWN; // shouldnt have gotten here
         }
 
         EXPORTER_STEP stepExporter( brd, params );
         stepExporter.m_outputFile = aStepJob->m_outputFile;
 
         if( !stepExporter.Export() )
-        {
             return CLI::EXIT_CODES::ERR_UNKNOWN;
-        }
     }
 
     return CLI::EXIT_CODES::OK;
