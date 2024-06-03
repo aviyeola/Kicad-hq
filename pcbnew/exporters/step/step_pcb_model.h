@@ -31,14 +31,17 @@
 #include <utility>
 #include <vector>
 
-#include <Standard_Handle.hxx>
-#include <TDF_Label.hxx>
+#include <Standard_Version.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <TDocStd_Document.hxx>
+#include <XCAFApp_Application.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopoDS_Edge.hxx>
 
 #include <math/vector2d.h>
 #include <math/vector3.h>
 #include <geometry/shape_poly_set.h>
-#include <board_stackup_manager/board_stackup.h>
 
 /**
  * Default distance between points to treat them as separate ones (mm)
@@ -66,10 +69,6 @@ static constexpr double ARC_TO_SEGMENT_MAX_ERROR_MM = 0.005;
 
 class PAD;
 
-class TDocStd_Document;
-class XCAFApp_Application;
-class XCAFDoc_ShapeTool;
-
 typedef std::pair< std::string, TDF_Label > MODEL_DATUM;
 typedef std::map< std::string, TDF_Label > MODEL_MAP;
 
@@ -81,35 +80,35 @@ public:
     STEP_PCB_MODEL( const wxString& aPcbName );
     virtual ~STEP_PCB_MODEL();
 
-    // add a pad shape (must be in final position)
-    bool AddPadShape( const PAD* aPad, const VECTOR2D& aOrigin, bool aVia );
-
     // add a pad hole or slot (must be in final position)
-    bool AddHole( const SHAPE_SEGMENT& aShape, int aPlatingThickness, PCB_LAYER_ID aLayerTop,
-                  PCB_LAYER_ID aLayerBot, bool aVia, const VECTOR2D& aOrigin );
+    bool AddPadHole( const PAD* aPad, const VECTOR2D& aOrigin );
 
-    // add a plated hole shape (without the hole)
-    bool AddBarrel( const SHAPE_SEGMENT& aShape, PCB_LAYER_ID aLayerTop, PCB_LAYER_ID aLayerBot,
-                    bool aVia, const VECTOR2D& aOrigin );
+    // add a pad shape (must be in final position)
+    bool AddPadShape( const PAD* aPad, const VECTOR2D& aOrigin );
 
-    // add a set of polygons (must be in final position)
-    bool AddPolygonShapes( const SHAPE_POLY_SET* aPolyShapes, PCB_LAYER_ID aLayer,
-                           const VECTOR2D& aOrigin );
+    // add a via shape
+    bool AddViaShape( const PCB_VIA* aVia, const VECTOR2D& aOrigin );
+
+    // add a track segment shape (do not use it for track arcs)
+    bool AddTrackSegment( const PCB_TRACK* aTrack, const VECTOR2D& aOrigin );
+
+    // add a set of polygons (must be in final position) on top or bottom of the board as copper
+    bool AddCopperPolygonShapes( const SHAPE_POLY_SET* aPolyShapes, bool aOnTop,
+                                 const VECTOR2D& aOrigin, bool aTrack );
 
     // add a component at the given position and orientation
     bool AddComponent( const std::string& aFileName, const std::string& aRefDes, bool aBottom,
                        VECTOR2D aPosition, double aRotation, VECTOR3D aOffset,
                        VECTOR3D aOrientation, VECTOR3D aScale, bool aSubstituteModels = true );
 
+    void SetBoardColor( double r, double g, double b );
     void SetCopperColor( double r, double g, double b );
-    void SetPadColor( double r, double g, double b );
 
-    void SetEnabledLayers( const LSET& aLayers );
-    void SetFuseShapes( bool aValue );
-    void SetSimplifyShapes( bool aValue );
-    void SetAddVisMaterials( bool aValue );
-    void SetStackup( const BOARD_STACKUP& aStackup );
-    void SetNetFilter( const wxString& aFilter );
+    // set the thickness of the PCB (mm); the top of the PCB shall be at Z = aThickness
+    // aThickness < 0.0 == use default thickness
+    // aThickness <= THICKNESS_MIN == use THICKNESS_MIN
+    // aThickness > THICKNESS_MIN == use aThickness
+    void SetPCBThickness( double aThickness );
 
     // Set the max distance (in mm) to consider 2 points have the same coordinates
     // and can be merged
@@ -118,29 +117,41 @@ public:
     void SetMaxError( int aMaxError ) { m_maxError = aMaxError; }
 
     // create the PCB model using the current outlines and drill holes
-    bool CreatePCB( SHAPE_POLY_SET& aOutline, VECTOR2D aOrigin, bool aPushBoardBody );
+    bool CreatePCB( SHAPE_POLY_SET& aOutline, VECTOR2D aOrigin );
 
     /**
-     * Convert a SHAPE_POLY_SET to TopoDS_Shape's (polygonal vertical prisms, or flat faces)
+     * Convert a SHAPE_POLY_SET to TopoDS_Shape's (polygonal vertical prisms)
      * @param aShapes is the TopoDS_Shape list to append to
      * @param aPolySet is a polygon set
-     * @param aConvertToArcs set to approximate with arcs
-     * @param aThickness is the height of the created prism, or 0.0: flat face pointing up, -0.0: down.
+     * @param aThickness is the height of the created prism
      * @param aOrigin is the origin of the coordinates
      * @return true if success
      */
     bool MakeShapes( std::vector<TopoDS_Shape>& aShapes, const SHAPE_POLY_SET& aPolySet,
-                     bool aConvertToArcs, double aThickness, double aZposition,
-                     const VECTOR2D& aOrigin );
+                     double aThickness, double aZposition, const VECTOR2D& aOrigin );
 
     /**
-     * Make a segment shape based on start and end point. If they're too close, make a cylinder.
-     * It is a specialized version of MakeShape()
+     * Convert a SHAPE_LINE_CHAIN containing only one 360 deg arc to a TopoDS_Shape
+     * ( vertical cylinder)
+     * it is a specialized version of MakeShape()
+     * @param aShape is the TopoDS_Shape to initialize (must be empty)
+     * @param aChain is a closed SHAPE_LINE_CHAIN, image of a circle: containing one 360 deg arc
+     * @param aThickness is the height of the created cylinder
+     * @param aOrigin is the origin of the coordinates
+     * @return true if success
+     */
+    bool MakeShapeAsCylinder( TopoDS_Shape& aShape, const SHAPE_LINE_CHAIN& aChain,
+                              double aThickness, double aZposition, const VECTOR2D& aOrigin );
+
+    /**
+     * Convert a SHAPE_LINE_CHAIN containing only one 360 deg arc to a TopoDS_Shape
+     * ( vertical cylinder)
+     * it is a specialized version of MakeShape()
      * @param aShape is the TopoDS_Shape to initialize (must be empty)
      * @param aStartPoint is the start point of the segment
      * @param aEndPoint is the end point of the segment
      * @param aWidth is the width of the segment
-     * @param aThickness is the height of the created segment, or 0.0: flat face pointing up, -0.0: down.
+     * @param aThickness is the height of the created cylinder
      * @param aOrigin is the origin of the coordinates
      * @return true if success
      */
@@ -156,12 +167,6 @@ public:
 
     // write the assembly model in STEP format
     bool WriteSTEP( const wxString& aFileName, bool aOptimize );
-
-    // write the assembly in BREP format
-    bool WriteBREP( const wxString& aFileName );
-
-    // write the assembly in XAO format with pad faces as groups
-    bool WriteXAO( const wxString& aFileName );
 
     /**
      * Write the assembly in binary GLTF Format
@@ -185,11 +190,12 @@ private:
      */
     bool isBoardOutlineValid();
 
-    void getLayerZPlacement( const PCB_LAYER_ID aLayer, double& aZPos, double& aThickness );
-
-    void getCopperLayerZPlacement( const PCB_LAYER_ID aLayer, double& aZPos, double& aThickness );
-
-    void getBoardBodyZPlacement( double& aZPos, double& aThickness );
+    /** create one solid board using current outline and drill holes set
+     * @param aIdx is the main outline index
+     * @param aOutline is the set of outlines with holes
+     * @param aOrigin is the coordinate origin for 3 view
+     */
+    bool createOneBoard( int aIdx, SHAPE_POLY_SET& aOutline, VECTOR2D aOrigin );
 
     /**
      * Load a 3D model data.
@@ -209,9 +215,8 @@ private:
     bool getModelLocation( bool aBottom, VECTOR2D aPosition, double aRotation, VECTOR3D aOffset,
                            VECTOR3D aOrientation, TopLoc_Location& aLocation );
 
-    bool readIGES( Handle( TDocStd_Document ) & aDoc, const char* aFname );
-    bool readSTEP( Handle( TDocStd_Document ) & aDoc, const char* aFname );
-    bool readVRML( Handle( TDocStd_Document ) & aDoc, const char* aFname );
+    bool readIGES( Handle( TDocStd_Document )& m_doc, const char* fname );
+    bool readSTEP( Handle( TDocStd_Document )& m_doc, const char* fname );
 
     TDF_Label transferModel( Handle( TDocStd_Document )& source, Handle( TDocStd_Document ) & dest,
                              VECTOR3D aScale );
@@ -221,18 +226,15 @@ private:
     Handle( XCAFDoc_ShapeTool )     m_assy;
     TDF_Label                       m_assy_label;
     bool                            m_hasPCB;           // set true if CreatePCB() has been invoked
-    bool                            m_simplifyShapes;   // convert parts of outlines to arcs where possible
-    bool                            m_fuseShapes;       // fuse geometry together
     std::vector<TDF_Label>          m_pcb_labels;       // labels for the PCB model (one by main outline)
     MODEL_MAP                       m_models;           // map of file names to model labels
     int                             m_components;       // number of successfully loaded components;
     double                          m_precision;        // model (length unit) numeric precision
     double                          m_angleprec;        // angle numeric precision
+    double                          m_boardColor[3];    // board body, RGB values
     double                          m_copperColor[3];   // copper, RGB values
-    double                          m_padColor[3];      // pads, RGB values
-    BOARD_STACKUP                   m_stackup;          // board stackup
-    LSET                            m_enabledLayers;    // a set of layers enabled for export
-    wxString                        m_netFilter;        // remove nets not matching this wildcard
+    double                          m_boardThickness;   // PCB thickness, mm
+    double                          m_copperThickness;  // copper thickness, mm
 
     double                          m_minx;             // leftmost curve point
     double                          m_mergeOCCMaxDist;  // minimum distance (mm) below which two
@@ -244,15 +246,9 @@ private:
 
     // Main outlines (more than one board)
     std::vector<TopoDS_Shape> m_board_outlines;
-    std::vector<TopoDS_Shape> m_board_copper;
+    std::vector<TopoDS_Shape> m_board_copper_zones;
+    std::vector<TopoDS_Shape> m_board_copper_tracks;
     std::vector<TopoDS_Shape> m_board_copper_pads;
-    std::vector<TopoDS_Shape> m_board_copper_vias;
-    std::vector<TopoDS_Shape> m_board_copper_fused;
-    std::vector<TopoDS_Shape> m_board_silkscreen;
-    std::vector<TopoDS_Shape> m_board_soldermask;
-
-    // Data for pads
-    std::map<wxString, std::pair<gp_Pnt, TopoDS_Shape>> m_pad_points;
 
     /// Name of the PCB, which will most likely be the file name of the path.
     wxString                        m_pcbName;
