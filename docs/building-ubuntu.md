@@ -55,7 +55,7 @@ cmake \
  -G Ninja \
  -B build \
  -S . \
- -DKICAD_SCRIPTING_WXPYTHON=ON \
+ -DKICAD_SCRIPTING_WXPYTHON=OFF \
  -DKICAD_USE_OCC=ON \
  -DKICAD_SPICE=ON \
  -DKICAD_BUILD_I18N=ON \
@@ -126,3 +126,13 @@ cmake --build build
 cmake --install build --prefix=$INSTALL_PREFIX
 
 popd
+
+
+## running env
+
+export INSTALL_PREFIX=~/kicad-dev-bin
+export LD_LIBRARY_PATH=~/kicad-dev-bin/lib/
+export KICAD6_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/ >> /etc/profile
+export KICAD7_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/ >> /etc/profile
+export KICAD8_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/ >> /etc/profile
+export PATH=$PATH:$INSTALL_PREFIX/bin

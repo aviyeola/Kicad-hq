@@ -60,9 +60,9 @@
 #endif
 
 template<class T>
-inline auto is_on_f_cu_or_b_cu( const T* it )
+inline auto is_on_f_cu_or_b_cu(  T it )
 {
-    const auto l_s = it->GetLayerSet();
+    auto l_s = it->GetLayerSet();
     return l_s.Contains( F_Cu ) || l_s.Contains( B_Cu);
 }
 
