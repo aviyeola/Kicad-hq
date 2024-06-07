@@ -132,7 +132,16 @@ popd
 
 export INSTALL_PREFIX=~/kicad-dev-bin
 export LD_LIBRARY_PATH=~/kicad-dev-bin/lib/
-export KICAD6_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/ >> /etc/profile
-export KICAD7_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/ >> /etc/profile
-export KICAD8_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/ >> /etc/profile
+export KICAD6_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/
+export KICAD7_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/
+export KICAD8_3DMODEL_DIR=~/kicad-dev-bin/share/kicad/3dmodels/
 export PATH=$PATH:$INSTALL_PREFIX/bin
+
+## Update occt
+
+<!-- Add to /etc/apt/sources.list -->
+
+deb http://ftp.de.debian.org/debian sid main
+apt update
+apt install -y libocct-modeling-algorithms-dev libocct-modeling-data-dev libocct-data-exchange-dev libocct-visualization-dev libocct-foundation-dev libocct-ocaf-dev
+
