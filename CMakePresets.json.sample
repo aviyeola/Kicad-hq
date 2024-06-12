@@ -51,6 +51,22 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
       }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "linux Release",
+      "description": "Build for linux",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "KICAD_SCRIPTING_WXPYTHON": "ON",
+        "KICAD_USE_OCC" : "ON",
+        "KICAD_SPICE" : "ON",
+        "KICAD_BUILD_I18N" : "ON",
+        "CMAKE_INSTALL_PREFIX" : "/usr",
+        "KICAD_USE_CMAKE_FINDPROTOBUF" : "ON"
+      }
     }
   ]
 }
