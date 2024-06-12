@@ -61,8 +61,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "KICAD_SCRIPTING_WXPYTHON": "ON",
-        "KICAD_USE_OCC" : "ON",
-        "KICAD_SPICE" : "ON",
         "KICAD_BUILD_I18N" : "ON",
         "CMAKE_INSTALL_PREFIX" : "/usr",
         "KICAD_USE_CMAKE_FINDPROTOBUF" : "ON"
