@@ -4,7 +4,7 @@
 
 1. kicad-cli
 
-git clone -b cli --depth 1   https://gitlab.com/Liangtie/kicad.git
+git clone -b kicad-cli --depth 1   https://gitlab.com/Liangtie/kicad.git
 
 2. gltfpack
 
