@@ -2843,8 +2843,8 @@ bool STEP_PCB_MODEL::WriteGLTF( const wxString& aFileName )
         // These deflection values basically affect the accuracy of the mesh generated, a tighter
         // deflection will result in larger meshes
         // We could make this a tunable parameter, but for now fix it
-        const Standard_Real      linearDeflection = 0.14;
-        const Standard_Real      angularDeflection = DEG2RAD( 30.0 );
+        const Standard_Real      linearDeflection = 0.8;
+        const Standard_Real      angularDeflection = DEG2RAD( 60.0 );
         BRepMesh_IncrementalMesh mesh( shape, linearDeflection, Standard_False, angularDeflection,
                                        Standard_True );
     }

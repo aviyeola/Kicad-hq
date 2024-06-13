@@ -85,7 +85,7 @@ pcbnew/Info.plist
 *.gch
 *.orig
 *.patch
-
+*.log
 # These CMake files are wanted
 !cmake/**/*.cmake
 
