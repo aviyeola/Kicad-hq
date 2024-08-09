@@ -24,6 +24,7 @@
 
 #include "odb_attribute.h"
 #include "pad.h"
+#include "convert_basic_shapes_to_polygon.h"
 #include "footprint.h"
 #include <list>
 #include "math/vector2d.h"
@@ -129,14 +130,32 @@ private:
         return GetSymbolIndex( m_ovalSymMap, sym );
     }
 
-    inline uint32_t AddRoundRectSymbol( const wxString& aRoundRectDim )
+    uint32_t AddRoundRectSymbol( const wxString& aWidth, const wxString& aHeight, const wxString& aRadius )
     {
-        return GetSymbolIndex( m_roundRectSymMap, "rect" + aRoundRectDim );
+        wxString sym = "rect" + aWidth + ODB_DIM_X + aHeight + ODB_DIM_X + ODB_DIM_R + aRadius;
+        return GetSymbolIndex( m_roundRectSymMap, sym );
     }
 
-    inline uint32_t AddChamferRectSymbol( const wxString& aChamferRectDim )
+    uint32_t AddChamferRectSymbol(  const wxString& aWidth, const wxString& aHeight,
+                             const wxString& aRadius, int aPositions )
     {
-        return GetSymbolIndex( m_chamRectSymMap, "rect" + aChamferRectDim );
+        wxString sym = "rect" + aWidth + ODB_DIM_X + aHeight + ODB_DIM_X +
+                       ODB_DIM_C + aRadius;
+        
+        if( aPositions != RECT_CHAMFER_ALL )
+        {
+            sym += ODB_DIM_X;
+            if( aPositions & RECT_CHAMFER_TOP_RIGHT )
+                sym += "1";
+            if( aPositions & RECT_CHAMFER_TOP_LEFT )
+                sym += "2";
+            if( aPositions & RECT_CHAMFER_BOTTOM_LEFT )
+                sym += "3";
+            if( aPositions & RECT_CHAMFER_BOTTOM_RIGHT )
+                sym += "4";
+        }
+
+        return GetSymbolIndex( m_chamRectSymMap, sym );
     }
     
 

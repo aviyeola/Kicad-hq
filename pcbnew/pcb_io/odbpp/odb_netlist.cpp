@@ -127,7 +127,7 @@ void ODB_NET_LIST::InitPadNetPoints( BOARD *aBoard, std::map<size_t, std::vector
                 // if( net_point.rotation < 0 )
                 //     net_point.rotation += 360;
 
-                // always output Net end point as net test point
+                // always output NET end point as net test point
                 net_point.epoint = "e";
 
                 // the value indicates which sides are *not* accessible
@@ -242,17 +242,17 @@ void ODB_NET_LIST::WriteNetPointRecords( std::map<size_t, std::vector<ODB_NET_RE
         {
             aStream << key << " " ;
             if( net_point.hole )
-                aStream << ODB::Float2StrVal( m_ODBScale * net_point.drill_radius );
+                aStream << ODB::Double2String( m_ODBScale * net_point.drill_radius );
             else
                 aStream << 0;
 
-            aStream << " " << ODB::Float2StrVal( m_ODBScale * net_point.x_location ) << " "
-                    << ODB::Float2StrVal( m_ODBScale * net_point.y_location ) << " "
+            aStream << " " << ODB::Double2String( m_ODBScale * net_point.x_location ) << " "
+                    << ODB::Double2String( m_ODBScale * net_point.y_location ) << " "
                     << net_point.side << " ";
             
             if( !net_point.hole )
-                aStream << ODB::Float2StrVal( m_ODBScale * net_point.x_size ) << " "
-                        << ODB::Float2StrVal( m_ODBScale * net_point.y_size ) << " ";
+                aStream << ODB::Double2String( m_ODBScale * net_point.x_size ) << " "
+                        << ODB::Double2String( m_ODBScale * net_point.y_size ) << " ";
             
             std::string exp;
             if( net_point.soldermask == 3 )

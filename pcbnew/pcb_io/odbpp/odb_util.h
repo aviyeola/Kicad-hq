@@ -83,7 +83,7 @@ namespace ODB
 
     wxString GenLegalEntityName( const wxString& aStr );
 
-    wxString Float2StrVal( double aVal );
+    wxString Double2String( double aVal );
 
     std::pair<wxString, wxString> AddXY( const VECTOR2I& aVec );
 
@@ -194,8 +194,7 @@ public:
 
     virtual ~ODB_FILE_WRITER()
     {
-        if( m_ostream.is_open() )
-            m_ostream.close();
+        CloseFile();
     }
 
     ODB_FILE_WRITER( ODB_FILE_WRITER && ) = delete;
@@ -269,12 +268,12 @@ public:
     ODB_TEXT_WRITER( std::ostream& aStream ) : m_ostream( aStream ) {}
     virtual ~ODB_TEXT_WRITER() {}
 
-    // void write_line( const std::string &var, const std::string &value );
-    void write_line( const std::string &var, int value );
-    void write_line(const wxString &var, const wxString &value);
+    // void WriteEquationLine( const std::string &var, const std::string &value );
+    void WriteEquationLine( const std::string &var, int value );
+    void WriteEquationLine(const wxString &var, const wxString &value);
     template <typename T> void write_line_enum(const std::string &var, const T &value)
     {
-        write_line(var, ODB::Enum2String(value));
+        WriteEquationLine(var, ODB::Enum2String(value));
     }
 
     class ArrayProxy {
@@ -301,7 +300,7 @@ public:
     }
 
 private:
-    void write_indent();
+    void WriteIndent();
     void begin_array(const std::string &a);
     void end_array();
     std::ostream& m_ostream;
@@ -359,7 +358,7 @@ public:
         m_tools.push_back( tool );
     }
 
-    bool GenerateFile( std::ostream& aStream );
+    void GenerateFile( std::ostream& aStream );
 
     wxString m_units = wxT( "MM" );
     wxString m_thickness;

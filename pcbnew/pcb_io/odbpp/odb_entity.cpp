@@ -97,27 +97,16 @@ ODB_MISC_ENTITY::ODB_MISC_ENTITY( const std::vector<wxString>& aValue )
 
 }
 
-bool ODB_MISC_ENTITY::GenerateInfoFile( ODB_TREE_WRITER& writer )
+
+void ODB_MISC_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "info" );
     
     ODB_TEXT_WRITER twriter( fileproxy.GetStream() );
     for( auto& info : m_info )
     {
-        twriter.write_line( info.first, info.second );
+        twriter.WriteEquationLine( info.first, info.second );
     }
-    
-    return fileproxy.CloseFile();
-}
-
-bool ODB_MISC_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
-{
-    if( !GenerateInfoFile( writer ) )
-    {
-        return false;
-    }
-
-    return true;
 }
 
 
@@ -380,7 +369,7 @@ void ODB_MATRIX_ENTITY::AddCOMPMatrixLayer()
 
 
 
-bool ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
+void ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "matrix" );
     
@@ -389,14 +378,14 @@ bool ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
     for ( const auto &[step_name, column] : m_matrixSteps )
     {
         const auto array_proxy = twriter.make_array_proxy( "STEP" );
-        twriter.write_line( "COL", column );
-        twriter.write_line( "NAME", step_name );
+        twriter.WriteEquationLine( "COL", column );
+        twriter.WriteEquationLine( "NAME", step_name );
     }
 
     for ( const auto &layer : m_matrixLayers )
     {
         const auto array_proxy = twriter.make_array_proxy( "LAYER" );
-        twriter.write_line( "ROW", layer.m_rowNumber );
+        twriter.WriteEquationLine( "ROW", layer.m_rowNumber );
         twriter.write_line_enum( "CONTEXT", layer.m_context );
         twriter.write_line_enum( "TYPE", layer.m_type );
 
@@ -405,8 +394,8 @@ bool ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
             twriter.write_line_enum( "ADD_TYPE", layer.m_addType.value() );
         }
 
-        twriter.write_line( "NAME", layer.m_layerName.Upper() );
-        twriter.write_line( "OLD_NAME", wxEmptyString );
+        twriter.WriteEquationLine( "NAME", layer.m_layerName.Upper() );
+        twriter.WriteEquationLine( "OLD_NAME", wxEmptyString );
         twriter.write_line_enum( "POLARITY", layer.m_polarity );
 
         if ( layer.m_diType.has_value() )
@@ -414,24 +403,22 @@ bool ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
             twriter.write_line_enum( "DIELECTRIC_TYPE", layer.m_diType.value() );
         }
 
-        twriter.write_line( "DIELECTRIC_NAME", wxEmptyString );
-        twriter.write_line( "CU_TOP", wxEmptyString );
-        twriter.write_line( "CU_BOTTOM", wxEmptyString );
-        twriter.write_line( "REF", wxEmptyString );
+        twriter.WriteEquationLine( "DIELECTRIC_NAME", wxEmptyString );
+        twriter.WriteEquationLine( "CU_TOP", wxEmptyString );
+        twriter.WriteEquationLine( "CU_BOTTOM", wxEmptyString );
+        twriter.WriteEquationLine( "REF", wxEmptyString );
         if ( layer.m_span.has_value() )
         {
-            twriter.write_line( "START_NAME", layer.m_span->first.Upper() );
-            twriter.write_line( "END_NAME", layer.m_span->second.Upper() );
+            twriter.WriteEquationLine( "START_NAME", layer.m_span->first.Upper() );
+            twriter.WriteEquationLine( "END_NAME", layer.m_span->second.Upper() );
         }
         else
         {
-            twriter.write_line( "START_NAME", wxEmptyString );
-            twriter.write_line( "END_NAME", wxEmptyString );
+            twriter.WriteEquationLine( "START_NAME", wxEmptyString );
+            twriter.WriteEquationLine( "END_NAME", wxEmptyString );
         }
-        twriter.write_line( "COLOR", wxEmptyString );
+        twriter.WriteEquationLine( "COLOR", wxEmptyString );
     }
-
-    return fileproxy.CloseFile();
 
 }
 
@@ -491,7 +478,7 @@ void ODB_LAYER_ENTITY::InitFeatureData()
 }
 
 
-ODB_COMPONENT& ODB_LAYER_ENTITY::InitComponentData( const FOOTPRINT* aFp, const EDAData::Package& aPkg )
+ODB_COMPONENT& ODB_LAYER_ENTITY::InitComponentData( const FOOTPRINT* aFp, const EDA_DATA::PACKAGE& aPkg )
 {   
     if( m_matrixLayerName == "COMP_+_BOT" )
     {
@@ -559,7 +546,7 @@ void ODB_LAYER_ENTITY::InitDrillData()
 
                     m_tools.value().AddDrillTools(
                         pad->GetAttribute() == PAD_ATTRIB::PTH ? "PLATED" : "NON_PLATED",
-                        ODB::Float2StrVal( m_ODBSymbolScale * std::min( pad->GetDrillSizeX(), pad->GetDrillSizeY() ) ) );
+                        ODB::Double2String( m_ODBSymbolScale * std::min( pad->GetDrillSizeX(), pad->GetDrillSizeY() ) ) );
                     
                     // for drill features
                     m_layerItems[pad->GetNetCode()].push_back( item );
@@ -588,7 +575,7 @@ void ODB_LAYER_ENTITY::InitDrillData()
 
                     m_tools.value().AddDrillTools(
                         "VIA",
-                        ODB::Float2StrVal( m_ODBSymbolScale * via->GetDrillValue() ) );
+                        ODB::Double2String( m_ODBSymbolScale * via->GetDrillValue() ) );
 
                     // for drill features
                     m_layerItems[via->GetNetCode()].push_back( item );
@@ -604,7 +591,7 @@ void ODB_LAYER_ENTITY::InitDrillData()
 
                     m_tools.value().AddDrillTools(
                         pad->GetAttribute() == PAD_ATTRIB::PTH ? "PLATED" : "NON_PLATED",
-                        ODB::Float2StrVal( m_ODBSymbolScale * pad->GetDrillSizeX() ) );
+                        ODB::Double2String( m_ODBSymbolScale * pad->GetDrillSizeX() ) );
                     
                     // for drill features
                     m_layerItems[pad->GetNetCode()].push_back( item );
@@ -635,34 +622,25 @@ void ODB_STEP_ENTITY::InitPackage()
 }
 
 
-bool ODB_LAYER_ENTITY::GenerateFiles( ODB_TREE_WRITER &writer )
+void ODB_LAYER_ENTITY::GenerateFiles( ODB_TREE_WRITER &writer )
 {
-    //TODO
-    if ( !GenAttrList() )
-    {
-        /* code */
-    }
-    
-    if ( m_compTop.has_value() || m_compBot.has_value() )
+    GenAttrList( writer );
+
+    GenFeatures( writer );
+
+    if( m_compTop.has_value() || m_compBot.has_value() )
     {
         GenComponents( writer );
     }
     
-    if ( !GenFeatures( writer ) )
-    {
-        /* code */
-    }
-
-    if ( m_tools.has_value() )
+    if( m_tools.has_value() )
     {
         GenTools( writer );
     }
-    
-    return true;
 
 }
 
-bool ODB_LAYER_ENTITY::GenComponents( ODB_TREE_WRITER &writer )
+void ODB_LAYER_ENTITY::GenComponents( ODB_TREE_WRITER &writer )
 {
     auto fileproxy = writer.CreateFileProxy( "components" );
     
@@ -675,22 +653,27 @@ bool ODB_LAYER_ENTITY::GenComponents( ODB_TREE_WRITER &writer )
         m_compBot->Write( fileproxy.GetStream() );
     }
 
-    return true;
 }
 
-bool ODB_LAYER_ENTITY::GenFeatures( ODB_TREE_WRITER &writer )
+void ODB_LAYER_ENTITY::GenFeatures( ODB_TREE_WRITER &writer )
 {
     auto fileproxy = writer.CreateFileProxy( "features" );
     
     m_featuresMgr->GenerateFeatureFile( fileproxy.GetStream() );
-    return true;
+
 }
 
-bool ODB_LAYER_ENTITY::GenTools( ODB_TREE_WRITER &writer )
+void ODB_LAYER_ENTITY::GenAttrList( ODB_TREE_WRITER &writer )
+{
+    auto fileproxy = writer.CreateFileProxy( "attrlist" );
+
+}
+
+void ODB_LAYER_ENTITY::GenTools( ODB_TREE_WRITER &writer )
 {
     auto fileproxy = writer.CreateFileProxy( "tools" );
 
-    return m_tools.value().GenerateFile( fileproxy.GetStream() );
+    m_tools.value().GenerateFile( fileproxy.GetStream() );
 
 }
 
@@ -721,12 +704,12 @@ void ODB_STEP_ENTITY::InitEdaData()
             return;
         }
 
-        // ODBPP only need unique Package in PKG record in eda/data file.
+        // ODBPP only need unique PACKAGE in PKG record in eda/data file.
         // the PKG index can repeat to be ref in CMP record in component file.
         std::shared_ptr<FOOTPRINT> fp_pkg = m_edaData.GetEdaFootprints().at( j );
         ++j;
 
-        const EDAData::Package& eda_pkg = m_edaData.GetPackage( 
+        const EDA_DATA::PACKAGE& eda_pkg = m_edaData.GetPackage( 
             hash_fp_item( fp_pkg.get(), HASH_POS | REL_COORD ) );
 
         ODB_COMPONENT& comp = iter->second->InitComponentData( fp, eda_pkg );
@@ -736,16 +719,16 @@ void ODB_STEP_ENTITY::InitEdaData()
             PAD* pad = fp->Pads()[i];
             auto& eda_net = m_edaData.GetNet( pad->GetNetCode() );
 
-            auto& subnet = eda_net.AddSubnet<EDAData::SubnetToeprint>(
+            auto& subnet = eda_net.AddSubnet<EDA_DATA::SubnetToeprint>(
                     &m_edaData,
-                    fp->IsFlipped() ? EDAData::SubnetToeprint::Side::BOTTOM 
-                                    : EDAData::SubnetToeprint::Side::TOP,
+                    fp->IsFlipped() ? EDA_DATA::SubnetToeprint::Side::BOTTOM 
+                                    : EDA_DATA::SubnetToeprint::Side::TOP,
                     comp.m_index, comp.toeprints.size() );
             
             m_plugin->GetPadSubnetMap().emplace( pad, &subnet );
 
-            const std::shared_ptr<EDAData::Pin> pin = eda_pkg.GetEdaPkgPin( i );
-            const EDAData::Pin& pin_ref = *pin;
+            const std::shared_ptr<EDA_DATA::PIN> pin = eda_pkg.GetEdaPkgPin( i );
+            const EDA_DATA::PIN& pin_ref = *pin;
             auto& toep = comp.toeprints.emplace_back( pin_ref );
 
             toep.m_net_num = eda_net.index;
@@ -753,7 +736,7 @@ void ODB_STEP_ENTITY::InitEdaData()
 
             toep.m_center = ODB::AddXY( pad->GetPosition() );
 
-            toep.m_rot = ODB::Float2StrVal( ( ANGLE_360 - pad->GetOrientation() ).Normalize().AsDegrees() );
+            toep.m_rot = ODB::Double2String( ( ANGLE_360 - pad->GetOrientation() ).Normalize().AsDegrees() );
 
             if( pad->IsFlipped() )
                 toep.m_mirror = wxT( "M" );
@@ -765,11 +748,11 @@ void ODB_STEP_ENTITY::InitEdaData()
     for( PCB_TRACK* track : m_board->Tracks() )
     {
         auto& eda_net = m_edaData.GetNet( track->GetNetCode() );
-        EDAData::Subnet* subnet = nullptr;
+        EDA_DATA::SUB_NET* subnet = nullptr;
         if( track->Type() == PCB_VIA_T )
-            subnet = &( eda_net.AddSubnet<EDAData::SubnetVia>( &m_edaData ) );
+            subnet = &( eda_net.AddSubnet<EDA_DATA::SUB_NET_VIA>( &m_edaData ) );
         else
-            subnet = &( eda_net.AddSubnet<EDAData::SubnetTrace>( &m_edaData ) );
+            subnet = &( eda_net.AddSubnet<EDA_DATA::SUB_NET_TRACE>( &m_edaData ) );
 
         m_plugin->GetViaTraceSubnetMap().emplace( track, subnet );
     }
@@ -779,10 +762,10 @@ void ODB_STEP_ENTITY::InitEdaData()
         for( PCB_LAYER_ID layer : zone->GetLayerSet().Seq() )
         {
             auto& eda_net = m_edaData.GetNet( zone->GetNetCode() );
-            auto& subnet = eda_net.AddSubnet<EDAData::SubnetPlane>(
+            auto& subnet = eda_net.AddSubnet<EDA_DATA::SubnetPlane>(
                 &m_edaData,
-                EDAData::SubnetPlane::FillType::SOLID,
-                EDAData::SubnetPlane::CutoutType::EXACT,
+                EDA_DATA::SubnetPlane::FillType::SOLID,
+                EDA_DATA::SubnetPlane::CutoutType::EXACT,
                 0 );
             m_plugin->GetPlaneSubnetMap().emplace( std::piecewise_construct,
                     std::forward_as_tuple( layer, zone ),
@@ -793,54 +776,31 @@ void ODB_STEP_ENTITY::InitEdaData()
 }
 
 
-bool ODB_STEP_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
+void ODB_STEP_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 {
     wxString step_root = writer.GetCurrentPath();
 
     writer.CreateEntityDirectory( step_root, "layers" );
-    if( !GenerateLayerFiles( writer ) )
-    {
-        return false;
-    }
+    GenerateLayerFiles( writer );
 
     writer.CreateEntityDirectory( step_root, "eda" );
-    if( !GenerateEdaFiles( writer ) )
-    {
-        return false;
-    }
+    GenerateEdaFiles( writer );
 
     writer.CreateEntityDirectory( step_root, "netlists/cadnet" );
-    if( !GenerateNetlistsFiles( writer ) )
-    {
-        return false;
-    }
+    GenerateNetlistsFiles( writer );
 
     writer.SetCurrentPath( step_root );
-    if( !GenerateProfileFile( writer ) )
-    {
-        return false;
-    }
+    GenerateProfileFile( writer );
 
-    if( !GenerateStepHeaderFile( writer ) )
-    {
-        return false;
-    }
+    GenerateStepHeaderFile( writer );
 
-    if( !GenerateAttrListFile( writer ) )
-    {
-        return false;
-    }
+    // GenerateAttrListFile( writer );
 
-
-    return true;
 }
 
-bool ODB_STEP_ENTITY::GenerateProfileFile( ODB_TREE_WRITER& writer )
+void ODB_STEP_ENTITY::GenerateProfileFile( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "profile" );
-        
-    // std::map<PCB_LAYER_ID, std::map<int, std::vector<BOARD_ITEM*>>>&
-    //             layerElementMap = m_plugin->GetLayerElementsMap();
 
     m_profile = std::make_unique<FEATURES_MANAGER>( m_board, m_plugin, wxEmptyString );
 
@@ -849,22 +809,19 @@ bool ODB_STEP_ENTITY::GenerateProfileFile( ODB_TREE_WRITER& writer )
     if( !m_board->GetBoardPolygonOutlines( board_outline ) )
     {
         wxLogError( "Failed to get board outline" );
-        return false;
     }
 
     if( !m_profile->AddContour( board_outline, 0 ) )
     {
-        wxLogDebug( "Failed to add polygon to profile" );
-        return false;
+        wxLogError( "Failed to add polygon to profile" );
     }
 
     m_profile->GenerateProfileFeatures( fileproxy.GetStream() );
     
-    return fileproxy.CloseFile();
 }
 
 
-bool ODB_STEP_ENTITY::GenerateStepHeaderFile( ODB_TREE_WRITER& writer )
+void ODB_STEP_ENTITY::GenerateStepHeaderFile( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "stephdr" );
 
@@ -887,15 +844,14 @@ bool ODB_STEP_ENTITY::GenerateStepHeaderFile( ODB_TREE_WRITER& writer )
 
     for( const auto &[key, value] : m_stephdr )
     {
-        twriter.write_line( key, value );
+        twriter.WriteEquationLine( key, value );
     }
 
-    return fileproxy.CloseFile();
 }
 
 
 
-bool ODB_STEP_ENTITY::GenerateLayerFiles( ODB_TREE_WRITER& writer )
+void ODB_STEP_ENTITY::GenerateLayerFiles( ODB_TREE_WRITER& writer )
 {
     wxString layers_root = writer.GetCurrentPath();
 
@@ -903,29 +859,25 @@ bool ODB_STEP_ENTITY::GenerateLayerFiles( ODB_TREE_WRITER& writer )
     {
         writer.CreateEntityDirectory( layers_root, layerName );
 
-        if( !layerEntity->GenerateFiles( writer ) )
-        {
-            return false;
-        }
+        layerEntity->GenerateFiles( writer );
     }
 
-    return true;
 }
 
-bool ODB_STEP_ENTITY::GenerateEdaFiles( ODB_TREE_WRITER& writer )
+void ODB_STEP_ENTITY::GenerateEdaFiles( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "data" );
     
     m_edaData.Write( fileproxy.GetStream() );
-    return true;
+
 }
 
-bool ODB_STEP_ENTITY::GenerateNetlistsFiles( ODB_TREE_WRITER& writer )
+void ODB_STEP_ENTITY::GenerateNetlistsFiles( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "netlist" );
     
     m_netlist.Write( fileproxy.GetStream() );
-    return true;
+
 }
 
 ODB_STEP_ENTITY::ODB_STEP_ENTITY( BOARD* aBoard, PCB_IO_ODBPP* aPlugin )
@@ -1005,9 +957,6 @@ void ODB_STEP_ENTITY::MakeLayerEntity()
     {
         // std::shared_ptr<FOOTPRINT> fp( static_cast<FOOTPRINT*>( it_fp->Clone() ) );
     
-        // if( fp->GetLayer() != F_Cu )
-        //     fp->Flip( fp->GetPosition(), false );
-
         for( PCB_FIELD* field : fp->GetFields() )
             elements[field->GetLayer()][0].push_back( field );
 
@@ -1020,9 +969,6 @@ void ODB_STEP_ENTITY::MakeLayerEntity()
 
             for( PCB_LAYER_ID layer : pad_layers )
             {
-                if( fp->IsFlipped() )
-                    layer = FlipLayer( layer );
-
                 if( pad->FlashLayer( layer ) )
                     elements[layer][pad->GetNetCode()].push_back( pad );
             }

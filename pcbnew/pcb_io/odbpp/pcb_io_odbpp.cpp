@@ -65,11 +65,16 @@ bool PCB_IO_ODBPP::GenerateFiles( ODB_TREE_WRITER &writer )
             return false;
         }
 
-        if( !entity->GenerateFiles( writer ) )
+        try
         {
-            throw std::runtime_error( "Failed in generate files process" );
+            entity->GenerateFiles( writer );
+        }
+        catch( const std::exception& e )
+        {
+            throw std::runtime_error( "Failed in generate files process.\n" + std::string( e.what() ) );
             return false;
         }
+        
     }
     return true;
 
@@ -155,7 +160,7 @@ void PCB_IO_ODBPP::SaveBoard( const wxString& aFileName, BOARD* aBoard,
 
     // if( m_progress_reporter )
     //     {
-    //         m_progress_reporter->Report( wxString::Format( _( "Exporting Entity %s, Net %s" ),
+    //         m_progress_reporter->Report( wxString::Format( _( "Exporting Entity %s, NET %s" ),
     //                                                         m_board->GetLayerName( layer ),
     //                                                         net->GetNetname() ) );
     //         m_progress_reporter->AdvanceProgress();

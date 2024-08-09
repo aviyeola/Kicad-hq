@@ -23,12 +23,12 @@
 #include <iomanip>
 
 
-std::string ATTR_MANAGER::double_to_string(double v, unsigned int n)
-{
-    std::ostringstream oss;
-    oss << std::fixed << std::setprecision(n) << v;
-    return oss.str();
-}
+// std::string ATTR_MANAGER::Double2String( double aValue, unsigned int aDigits )
+// {
+//     std::ostringstream oss;
+//     oss << std::fixed << std::setprecision( aDigits ) << aValue;
+//     return oss.str();
+// }
 
 
 size_t ATTR_MANAGER::GetTextIndex( std::unordered_map<std::string, size_t>& aMap,
@@ -57,17 +57,17 @@ size_t ATTR_MANAGER::GetAttrTextNumber( const wxString& aText )
     return GetTextIndex( m_attrTexts, m_attrTextVec, aText.Upper().ToStdString() );
 }
 
-void ATTR_RECORD_WRITER::write_attributes(std::ostream &ost) const
+void ATTR_RECORD_WRITER::WriteAttributes( std::ostream &ost ) const
 {
     Once once;
-    for(const auto &attr : attributes)
+    for( const auto &attr : attributes )
     {
-        if (once())
+        if( once() )
             ost << ";";
         else
             ost << ",";
         ost << attr.first;
-        if (attr.second.size())
+        if( attr.second.size() )
             ost << "=" << attr.second;
     }
     ost << ";";
@@ -89,7 +89,7 @@ void ATTR_MANAGER::WriteAttributesText(std::ostream &ost, const std::string &pre
     }
 }
 
-void ATTR_MANAGER::write_attributes(std::ostream &ost, const std::string &prefix) const
+void ATTR_MANAGER::WriteAttributes(std::ostream &ost, const std::string &prefix) const
 {
     ost << std::endl << "#\n#Feature attribute names\n#" << std::endl;
     WriteAttributesName( ost );

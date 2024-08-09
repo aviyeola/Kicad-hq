@@ -113,7 +113,7 @@ namespace ODB
     }
 
 
-    wxString Float2StrVal( double aVal )
+    wxString Double2String( double aVal )
     {
         // We don't want to output -0.0 as this value is just 0 for fabs
         if( aVal == -0.0 )
@@ -128,11 +128,22 @@ namespace ODB
         return str;
     }
 
+    std::string Double2String( double aVal, int32_t aDigits )
+    {
+        // We don't want to output -0.0 as this value is just 0 for fabs
+        if( aVal == -0.0 )
+            aVal = 0.0;
+
+        wxString str = wxString::FromCDouble( aVal, aDigits );
+
+        return str.ToStdString();
+    }
+
     std::pair<wxString, wxString> AddXY( const VECTOR2I& aVec )
     {
         std::pair<wxString, wxString> xy = std::pair<wxString, wxString>(
-                                     Float2StrVal( m_ODBScale * aVec.x ),
-                                     Float2StrVal( -m_ODBScale * aVec.y ) );
+                                     Double2String( m_ODBScale * aVec.x ),
+                                     Double2String( -m_ODBScale * aVec.y ) );
 
         return xy;
     }
@@ -243,28 +254,28 @@ bool ODB_FILE_WRITER::CloseFile()
 
 
 
-void ODB_TEXT_WRITER::write_line(const std::string &var, int value)
+void ODB_TEXT_WRITER::WriteEquationLine(const std::string &var, int value)
 {
-    write_indent();
+    WriteIndent();
     m_ostream << var << "=" << value << std::endl;
 }
 
-void ODB_TEXT_WRITER::write_line(const wxString &var, const wxString &value)
+void ODB_TEXT_WRITER::WriteEquationLine(const wxString &var, const wxString &value)
 {
-    write_indent();
+    WriteIndent();
     m_ostream << var << "=" << value << std::endl;
 }
 
 
-void ODB_TEXT_WRITER::write_indent()
+void ODB_TEXT_WRITER::WriteIndent()
 {
-    if (in_array)
+    if( in_array )
         m_ostream << "    ";
 }
 
 void ODB_TEXT_WRITER::begin_array(const std::string &a)
 {
-    if (in_array)
+    if( in_array )
         throw std::runtime_error("already in array");
     in_array = true;
     m_ostream << a << " {" << std::endl;
@@ -294,28 +305,26 @@ ODB_DRILL_TOOLS::ODB_DRILL_TOOLS( const wxString& aUnits,
 {
 }
 
-bool ODB_DRILL_TOOLS::GenerateFile( std::ostream& aStream )
+void ODB_DRILL_TOOLS::GenerateFile( std::ostream& aStream )
 {   
     ODB_TEXT_WRITER twriter( aStream );
 
-    twriter.write_line( "UNITS", m_units );
-    twriter.write_line( "THICKNESS", m_thickness );
-    twriter.write_line( "USER_PARAMS", m_userParams );
+    twriter.WriteEquationLine( "UNITS", m_units );
+    twriter.WriteEquationLine( "THICKNESS", m_thickness );
+    twriter.WriteEquationLine( "USER_PARAMS", m_userParams );
 
     for ( const auto& tool : m_tools )
     {
         const auto array_proxy = twriter.make_array_proxy( "TOOLS" );
-        twriter.write_line( "NUM", tool.m_num );
-        twriter.write_line( "TYPE", tool.m_type );
-        twriter.write_line( "TYPE2", tool.m_type2 );
-        twriter.write_line( "MIN_TOL", tool.m_minTol );
-        twriter.write_line( "MAX_TOL", tool.m_maxTol );
-        twriter.write_line( "BIT", tool.m_bit );
-        twriter.write_line( "FINISH_SIZE", tool.m_finishSize );
-        twriter.write_line( "DRILL_SIZE", tool.m_drillSize );
+        twriter.WriteEquationLine( "NUM", tool.m_num );
+        twriter.WriteEquationLine( "TYPE", tool.m_type );
+        twriter.WriteEquationLine( "TYPE2", tool.m_type2 );
+        twriter.WriteEquationLine( "MIN_TOL", tool.m_minTol );
+        twriter.WriteEquationLine( "MAX_TOL", tool.m_maxTol );
+        twriter.WriteEquationLine( "BIT", tool.m_bit );
+        twriter.WriteEquationLine( "FINISH_SIZE", tool.m_finishSize );
+        twriter.WriteEquationLine( "DRILL_SIZE", tool.m_drillSize );
     }
-
-    return true;
 }
 
 

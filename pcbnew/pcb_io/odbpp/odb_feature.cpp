@@ -22,7 +22,6 @@
 #include <sstream>
 #include "pcb_shape.h"
 #include "odb_defines.h"
-#include "convert_basic_shapes_to_polygon.h"
 #include <math/util.h>    // for KiROUND
 #include "pcb_track.h"
 #include "pcb_textbox.h"
@@ -44,7 +43,7 @@ void FEATURES_MANAGER::AddFeatureLine( const VECTOR2I& aStart,
 {
     AddFeature<ODB_LINE>( ODB::AddXY( aStart ),
                           ODB::AddXY( aEnd ),
-                          AddCircleSymbol( ODB::Float2StrVal( m_ODBSymbolScale * aWidth ) ) );
+                          AddCircleSymbol( ODB::Double2String( m_ODBSymbolScale * aWidth ) ) );
 }
 
 void FEATURES_MANAGER::AddFeatureArc( const VECTOR2I& aStart,
@@ -56,7 +55,7 @@ void FEATURES_MANAGER::AddFeatureArc( const VECTOR2I& aStart,
     AddFeature<ODB_ARC>( ODB::AddXY( aStart ),
                          ODB::AddXY( aEnd ),
                          ODB::AddXY( aCenter ),
-                         AddCircleSymbol( ODB::Float2StrVal( m_ODBSymbolScale * aWidth ) ),
+                         AddCircleSymbol( ODB::Double2String( m_ODBSymbolScale * aWidth ) ),
                          aDirection );
 }
 
@@ -67,7 +66,7 @@ void FEATURES_MANAGER::AddPadCircle( const VECTOR2I& aCenter,
                                      bool aMirror, double aResize /*= 1.0 */ )
 {
     AddFeature<ODB_PAD>( ODB::AddXY( aCenter ),
-                         AddCircleSymbol( ODB::Float2StrVal( m_ODBSymbolScale * aDiameter ) ),
+                         AddCircleSymbol( ODB::Double2String( m_ODBSymbolScale * aDiameter ) ),
                          aAngle, aMirror, aResize );
 }
 
@@ -123,13 +122,10 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
             height += stroke_width;
         }
 
-        wxString rad = ODB::Float2StrVal( m_ODBSymbolScale * ( stroke_width / 2.0 ) );
-        wxString dim = ODB::Float2StrVal( m_ODBSymbolScale * width ) + ODB_DIM_X
-                     + ODB::Float2StrVal( m_ODBSymbolScale * height ) + ODB_DIM_X
-                     + ODB_DIM_R + rad;
-                       
+        wxString rad = ODB::Double2String( m_ODBSymbolScale * ( stroke_width / 2.0 ) );
 
-        AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundRectSymbol( dim ) );
+        AddFeature<ODB_PAD>( ODB::AddXY( center ),
+                        AddRoundRectSymbol( std::to_string( width ), std::to_string( height ), rad ) );
 
         break;
     }
@@ -213,25 +209,29 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
     VECTOR2I expansion{ 0, 0 };
 
     // for drill, slot, component layers, as their layerID is UNDEFINED_LAYER.
-    if( aLayer != PCB_LAYER_ID::UNDEFINED_LAYER )
-    {
-        if( LSET( { F_Mask, B_Mask } ).Contains( aLayer ) )
-            expansion.x = expansion.y = 2 * aPad.GetSolderMaskExpansion();
+    if( LSET( { F_Mask, B_Mask } ).Contains( aLayer ) )
+        expansion.x = expansion.y = aPad.GetSolderMaskExpansion();
 
-        if( LSET( { F_Paste, B_Paste } ).Contains( aLayer ) )
-            expansion = 2 * aPad.GetSolderPasteMargin();
-    }
+    if( LSET( { F_Paste, B_Paste } ).Contains( aLayer ) )
+        expansion = aPad.GetSolderPasteMargin();
 
+    int mask_clearance = expansion.x;
+
+    VECTOR2I plotSize = aPad.GetSize() + 2 * expansion;
+    
     VECTOR2I center = aPad.GetPosition();
 
     if( aPad.GetOffset().x != 0 || aPad.GetOffset().y != 0 )
         center = aPad.ShapePos();
 
+    wxString width = ODB::Double2String( m_ODBSymbolScale * std::abs( plotSize.x ) );
+    wxString height = ODB::Double2String( m_ODBSymbolScale * std::abs( plotSize.y ) );
+
     switch( aPad.GetShape() )
     {
     case PAD_SHAPE::CIRCLE:
     {
-        wxString diam = ODB::Float2StrVal( m_ODBSymbolScale * ( expansion.x + aPad.GetSizeX() ) );
+        wxString diam = ODB::Double2String( m_ODBSymbolScale * plotSize.x );
 
         AddFeature<ODB_PAD>( ODB::AddXY( center ), AddCircleSymbol( diam ),
                              aPad.GetOrientation(), mirror ); 
@@ -241,37 +241,32 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
 
     case PAD_SHAPE::RECTANGLE:
     {
-        VECTOR2D pad_size = aPad.GetSize() + expansion;
-        wxString width = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.x ) );
-        wxString height = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.y ) );
+        if( mask_clearance > 0 )
+        {
+            wxString rad = ODB::Double2String( m_ODBSymbolScale * mask_clearance );
 
-        AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRectSymbol( width, height ),
+            AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundRectSymbol( width, height, rad ),
                              aPad.GetOrientation(), mirror );
+        }
+        else
+        {
+            AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRectSymbol( width, height ),
+                             aPad.GetOrientation(), mirror );
+        }
 
         break;
     }
     case PAD_SHAPE::OVAL:
     {
-        VECTOR2D pad_size = aPad.GetSize() + expansion;
-        wxString width = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.x ) );
-        wxString height = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.y ) );
-
         AddFeature<ODB_PAD>( ODB::AddXY( center ), AddOvalSymbol( width, height ),
                              aPad.GetOrientation(), mirror ); 
-
         break;
     }
-
     case PAD_SHAPE::ROUNDRECT:
     {
-        VECTOR2D pad_size = aPad.GetSize() + expansion;
-        wxString width = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.x ) );
-        wxString height = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.y ) );
-        wxString rad = ODB::Float2StrVal( m_ODBSymbolScale * aPad.GetRoundRectCornerRadius() );
-        wxString dim = width + ODB_DIM_X + height + ODB_DIM_X +
-                       ODB_DIM_R + rad;
+        wxString rad = ODB::Double2String( m_ODBSymbolScale * aPad.GetRoundRectCornerRadius() );
 
-        AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundRectSymbol( dim ),
+        AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundRectSymbol( width, height, rad ),
                              aPad.GetOrientation(), mirror );
 
         break;
@@ -279,30 +274,12 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
 
     case PAD_SHAPE::CHAMFERED_RECT:
     {
-        VECTOR2D pad_size = aPad.GetSize() + expansion;
-        wxString width = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.x ) );
-        wxString height = ODB::Float2StrVal( m_ODBSymbolScale * std::abs( pad_size.y ) );
-        int shorterSide = std::min( pad_size.x, pad_size.y );
+        int shorterSide = std::min( plotSize.x, plotSize.y );
         int chamfer = std::max( 0, KiROUND( aPad.GetChamferRectRatio() * shorterSide ) );
-        wxString rad = ODB::Float2StrVal( m_ODBSymbolScale * chamfer );
+        wxString rad = ODB::Double2String( m_ODBSymbolScale * chamfer );
         int positions = aPad.GetChamferPositions();
-        wxString dim = width + ODB_DIM_X + height + ODB_DIM_X +
-                       ODB_DIM_C + rad;
         
-        if( positions != RECT_CHAMFER_ALL )
-        {
-            dim += ODB_DIM_X;
-            if( positions & RECT_CHAMFER_TOP_RIGHT )
-                dim += "1";
-            if( positions & RECT_CHAMFER_TOP_LEFT )
-                dim += "2";
-            if( positions & RECT_CHAMFER_BOTTOM_LEFT )
-                dim += "3";
-            if( positions & RECT_CHAMFER_BOTTOM_RIGHT )
-                dim += "4";
-        }
-
-        AddFeature<ODB_PAD>( ODB::AddXY( center ), AddChamferRectSymbol( dim ),
+        AddFeature<ODB_PAD>( ODB::AddXY( center ), AddChamferRectSymbol( width, height, rad, positions ),
                              aPad.GetOrientation(), mirror );
 
         break;
@@ -315,7 +292,7 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
 
         // Shape polygon can have holes so use InflateWithLinkedHoles(), not Inflate()
         // which can create bad shapes if margin.x is < 0
-        if( expansion.x )
+        if( mask_clearance )
         {
             outline.InflateWithLinkedHoles( expansion.x, CORNER_STRATEGY::ROUND_ALL_CORNERS,
                                             maxError, SHAPE_POLY_SET::PM_FAST );
@@ -378,7 +355,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             shape.SetWidth( track->GetWidth() );
 
             AddShape( shape );
-            subnet->AddFeatureID( EDAData::FeatureID::Type::COPPER,
+            subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
         }
         else if( track->Type() == PCB_ARC_T )
@@ -389,7 +366,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             shape.SetWidth( arc->GetWidth() );
             AddShape( shape );
 
-            subnet->AddFeatureID( EDAData::FeatureID::Type::COPPER,
+            subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
         }
         else
@@ -401,7 +378,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             {
                 // to draw via copper shape on copper layer
                 AddVia( via, aLayer );
-                subnet->AddFeatureID( EDAData::FeatureID::Type::COPPER,
+                subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
 
                 AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::VIA );
@@ -413,7 +390,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 if( m_layerName.Contains( "drill" ) )
                 {
                     AddViaDrillHole( via, aLayer );
-                    subnet->AddFeatureID( EDAData::FeatureID::Type::HOLE,
+                    subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::HOLE,
                         m_layerName, m_featuresList.size() - 1 );
 
                     // TODO: confirm TOOLING_HOLE
@@ -445,7 +422,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 return;
             }
 
-            iter->second->AddFeatureID( EDAData::FeatureID::Type::COPPER,
+            iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
 
             if( zone->IsTeardropArea() )
@@ -519,22 +496,8 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                                 AddShape( shape );
                                 AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ aTextString.ToStdString() } );
                             }
-
-                            // SHAPE_LINE_CHAIN pts_chain( pts, false );
-
-                            // SHAPE_POLY_SET polyset;
-
-                            // polyset.AddOutline( pts_chain );
-
-                            // for( int ii = 0; ii < polyset.OutlineCount(); ++ii )
-                            // {
-                            //     AddContour( polyset, ii, FILL_T::FILLED_SHAPE );
-                            //     AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ aTextString.ToStdString() } );
-                            // }
-
                         }
 
-                        // addLineDesc( line_node, attrs.m_StrokeWidth, LINE_STYLE::SOLID );
                         pts.clear();
                     };
 
@@ -582,14 +545,10 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
 
                     } );
 
-            // if( !aFont )
-            //     aFont = KIFONT::FONT::GetFont();
-
             aFont->Draw( &callback_gal, aTextString, aPos, aAttributes, aFontMetrics );
 
             if( !pts.empty() )
                 push_pts();
-
         };
 
         bool isKnockout = false;
@@ -656,33 +615,6 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
         {
             plot_text( pos, shownText, attrs, font, fontMetrics );
         }
-
-        // int maxError = m_board->GetDesignSettings().m_MaxError;
-        // SHAPE_POLY_SET poly_set;
-        // wxString shown_text;
-        // // EDA_TEXT* text_item;
-        // // text_item = static_cast<EDA_TEXT*>( tmp_text );
-
-        // if( PCB_TEXT* tmp_text = dynamic_cast<PCB_TEXT*>( text ) )
-        // {
-        //     if( !tmp_text->IsVisible() || tmp_text->GetShownText( false ).empty() )
-        //         return;
-        //     tmp_text->TransformTextToPolySet( poly_set, 0, maxError, ERROR_INSIDE );
-        //     shown_text = tmp_text->GetShownText( false );
-        // }
-        // else if( PCB_TEXTBOX* textbox = dynamic_cast<PCB_TEXTBOX*>( text ) )
-        // {
-        //     if( !textbox->IsVisible() || textbox->GetShownText( false ).empty() )
-        //         return;
-        //     // border
-        //     textbox->PCB_SHAPE::TransformShapeToPolygon( poly_set, aLayer, 0, maxError,
-        //                                                  ERROR_INSIDE );
-
-        //     // text
-        //     textbox->TransformTextToPolySet( poly_set, 0, maxError, ERROR_INSIDE );
-        //     shown_text = textbox->GetShownText( false );
-        // }
-
     };
 
 
@@ -712,7 +644,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             else
                 AddPadShape( *pad, aLayer );
 
-            iter->second->AddFeatureID( EDAData::FeatureID::Type::COPPER, m_layerName, m_featuresList.size() - 1 );
+            iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER, m_layerName, m_featuresList.size() - 1 );
             
             AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::TOEPRINT );
             
@@ -739,7 +671,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 if( pad->GetAttribute() == PAD_ATTRIB::PTH )
                 {
                     // only plated holes link to subnet
-                    iter->second->AddFeatureID( EDAData::FeatureID::Type::HOLE,
+                    iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::HOLE,
                         m_layerName, m_featuresList.size() - 1 );
 
                     AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::PLATED );
@@ -868,7 +800,7 @@ void FEATURES_MANAGER::GenerateFeatureFile( std::ostream &ost ) const
         ost << "$" << n << " " << name << std::endl;
     }
 
-    write_attributes(ost);
+    WriteAttributes( ost );
 
     ost << "#\n#Layer features\n#" << std::endl;
     for( const auto &feat : m_featuresList )
@@ -879,7 +811,7 @@ void FEATURES_MANAGER::GenerateFeatureFile( std::ostream &ost ) const
 
 void ODB_FEATURE::WriteFeatures( std::ostream &ost )
 {
-    switch ( GetFeatureType() )
+    switch( GetFeatureType() )
     {
     case FEATURE_TYPE::LINE:
         ost << "L ";
@@ -910,7 +842,7 @@ void ODB_LINE::WriteRecordContent( std::ostream &ost )
     ost << m_start.first << " " << m_start.second << " " 
         << m_end.first << " " << m_end.second << " "
         << m_symIndex << " P 0";
-    write_attributes( ost );
+    WriteAttributes( ost );
 }
 
 void ODB_ARC::WriteRecordContent( std::ostream &ost )
@@ -920,7 +852,7 @@ void ODB_ARC::WriteRecordContent( std::ostream &ost )
         << m_center.first << " " << m_center.second << " "
         << m_symIndex << " P 0 " 
         << ( m_direction == ODB_DIRECTION::CW ? "Y" : "N" );
-    write_attributes( ost );
+    WriteAttributes( ost );
 }
 
 void ODB_PAD::WriteRecordContent( std::ostream &ost )
@@ -938,9 +870,9 @@ void ODB_PAD::WriteRecordContent( std::ostream &ost )
     else
         ost << "8";
 
-    ost << " " << ODB::Float2StrVal( ( ANGLE_360 - m_angle ).Normalize().AsDegrees() );
+    ost << " " << ODB::Double2String( ( ANGLE_360 - m_angle ).Normalize().AsDegrees() );
 
-    write_attributes( ost );
+    WriteAttributes( ost );
 }
 
 ODB_SURFACE::ODB_SURFACE( uint32_t aIndex, const SHAPE_POLY_SET::POLYGON& aPolygon,
@@ -966,7 +898,7 @@ ODB_SURFACE::ODB_SURFACE( uint32_t aIndex, const SHAPE_POLY_SET::POLYGON& aPolyg
 void ODB_SURFACE::WriteRecordContent( std::ostream &ost )
 {
     ost << "P 0";
-    write_attributes( ost );
+    WriteAttributes( ost );
     ost << std::endl;
     m_surfaces->WriteData( ost );
     ost << "SE";

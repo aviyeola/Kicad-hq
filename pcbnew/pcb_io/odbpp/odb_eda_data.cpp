@@ -25,7 +25,7 @@
 #include "base_units.h"
 
 
-EDAData::EDAData()
+EDA_DATA::EDA_DATA()
 {
     auto &x = nets_map.emplace( std::piecewise_construct, std::forward_as_tuple( 0 ),
                                std::forward_as_tuple( nets.size(), "$NONE$" ) )
@@ -33,22 +33,20 @@ EDAData::EDAData()
     nets.push_back( &x );
 }
 
-EDAData::Net::Net(unsigned int i, const wxString &n) : index( i ), name( n )
-{
-}
 
-void EDAData::Net::Write(std::ostream &ost) const
+void EDA_DATA::NET::Write(std::ostream &ost) const
 {
     ost << "NET " << name;
-    write_attributes(ost);
+    WriteAttributes( ost );
     ost << std::endl;
 
-    for (const auto &subnet : subnets) {
+    for (const auto &subnet : subnets)
+    {
         subnet->Write(ost);
     }
 }
 
-void EDAData::AddNET( const NETINFO_ITEM* aNet )
+void EDA_DATA::AddNET( const NETINFO_ITEM* aNet )
 {
     if( nets_map.end() == nets_map.find( aNet->GetNetCode() ) )
     {
@@ -64,10 +62,10 @@ void EDAData::AddNET( const NETINFO_ITEM* aNet )
 }
 
 
-void EDAData::Subnet::Write(std::ostream &ost) const
+void EDA_DATA::SUB_NET::Write(std::ostream &ost) const
 {
     ost << "SNT ";
-    write_subnet(ost);
+    WriteSubnet(ost);
     ost << std::endl;
     for (const auto &fid : feature_ids)
     {
@@ -75,7 +73,7 @@ void EDAData::Subnet::Write(std::ostream &ost) const
     }
 }
 
-void EDAData::FeatureID::Write( std::ostream &ost ) const
+void EDA_DATA::FEATURE_ID::Write( std::ostream &ost ) const
 {
     static const std::map<Type, std::string> type_map = {
             {Type::COPPER, "C"},
@@ -84,17 +82,17 @@ void EDAData::FeatureID::Write( std::ostream &ost ) const
     ost << "FID " << type_map.at( type ) << " " << layer << " " << feature_id << std::endl;
 }
 
-void EDAData::SubnetVia::write_subnet(std::ostream &ost) const
+void EDA_DATA::SUB_NET_VIA::WriteSubnet(std::ostream &ost) const
 {
     ost << "VIA";
 }
 
-void EDAData::SubnetTrace::write_subnet(std::ostream &ost) const
+void EDA_DATA::SUB_NET_TRACE::WriteSubnet(std::ostream &ost) const
 {
     ost << "TRC";
 }
 
-void EDAData::SubnetPlane::write_subnet(std::ostream &ost) const
+void EDA_DATA::SubnetPlane::WriteSubnet(std::ostream &ost) const
 {
     static const std::map<FillType, std::string> fill_type_map = 
     {
@@ -114,7 +112,7 @@ void EDAData::SubnetPlane::write_subnet(std::ostream &ost) const
         << cutout_type_map.at( cutout_type ) << " " << fill_size;
 }
 
-void EDAData::SubnetToeprint::write_subnet( std::ostream &ost ) const
+void EDA_DATA::SubnetToeprint::WriteSubnet( std::ostream &ost ) const
 {
     static const std::map<Side, std::string> side_map = {
             {Side::BOTTOM, "B"},
@@ -123,14 +121,14 @@ void EDAData::SubnetToeprint::write_subnet( std::ostream &ost ) const
     ost << "TOP " << side_map.at( side ) << " " << comp_num << " " << toep_num;
 }
 
-void EDAData::Subnet::AddFeatureID( FeatureID::Type type,
+void EDA_DATA::SUB_NET::AddFeatureID( FEATURE_ID::Type type,
                          const wxString& layer, unsigned int feature_id )
 {
     feature_ids.emplace_back( type, m_edadata->GetLyrIdx( layer ), feature_id );
 }
 
 
-unsigned int EDAData::GetLyrIdx( const wxString& l )
+unsigned int EDA_DATA::GetLyrIdx( const wxString& l )
 {
     if( layers_map.count( l ) )
     {
@@ -163,24 +161,24 @@ static std::unique_ptr<PKG_OUTLINE> InitOutlineByPolygon( const SHAPE_POLY_SET::
 
 void OUTLINE_SQUARE::Write( std::ostream &ost ) const
 {                                     
-    ost << "SQ " << ODB::Float2StrVal( m_ODBScale * m_center.x )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_center.y )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_halfSide ) << std::endl;
+    ost << "SQ " << ODB::Double2String( m_ODBScale * m_center.x )
+        << " " << ODB::Double2String( m_ODBScale * m_center.y )
+        << " " << ODB::Double2String( m_ODBScale * m_halfSide ) << std::endl;
 }
 
 void OUTLINE_CIRCLE::Write( std::ostream &ost ) const
 {
-    ost << "CR " << ODB::Float2StrVal( m_ODBScale * m_center.x )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_center.y )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_radius ) << std::endl;
+    ost << "CR " << ODB::Double2String( m_ODBScale * m_center.x )
+        << " " << ODB::Double2String( m_ODBScale * m_center.y )
+        << " " << ODB::Double2String( m_ODBScale * m_radius ) << std::endl;
 }
 
 void OUTLINE_RECT::Write( std::ostream &ost ) const
 {
-    ost << "RC " << ODB::Float2StrVal( m_ODBScale * m_lower_left.x )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_lower_left.y )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_width )
-        << " " << ODB::Float2StrVal( m_ODBScale * m_height ) << std::endl;
+    ost << "RC " << ODB::Double2String( m_ODBScale * m_lower_left.x )
+        << " " << ODB::Double2String( m_ODBScale * m_lower_left.y )
+        << " " << ODB::Double2String( m_ODBScale * m_width )
+        << " " << ODB::Double2String( m_ODBScale * m_height ) << std::endl;
 }
 
 void OUTLINE_CONTOUR::Write( std::ostream &ost ) const
@@ -191,9 +189,9 @@ void OUTLINE_CONTOUR::Write( std::ostream &ost ) const
 }
 
 
-void EDAData::AddPackage( const FOOTPRINT* aFp )
+void EDA_DATA::AddPackage( const FOOTPRINT* aFp )
 {
-    // ODBPP only need unique Package in PKG record in eda/data file.
+    // ODBPP only need unique PACKAGE in PKG record in eda/data file.
     // the PKG index can repeat to be ref in CMP record in component file.
     std::shared_ptr<FOOTPRINT> fp( static_cast<FOOTPRINT*>( aFp->Clone() ) );
     m_eda_footprints.emplace_back( fp );
@@ -209,13 +207,13 @@ void EDAData::AddPackage( const FOOTPRINT* aFp )
     size_t pkg_index = packages_map.size();
     wxString fp_name = fp->GetFPID().GetLibItemName().wx_str();
     
-    auto [ iter, success ] = packages_map.emplace( hash, Package( pkg_index, fp_name ) );
+    auto [ iter, success ] = packages_map.emplace( hash, PACKAGE( pkg_index, fp_name ) );
     if( !success )
     {
         return;
     }
 
-    Package* pkg = &( iter->second );
+    PACKAGE* pkg = &( iter->second );
 
     packages.push_back( pkg );
 
@@ -276,7 +274,7 @@ void EDAData::AddPackage( const FOOTPRINT* aFp )
 }
 
 
-void EDAData::Package::AddPin( const PAD* aPad, size_t aPinNum )
+void EDA_DATA::PACKAGE::AddPin( const PAD* aPad, size_t aPinNum )
 {
     wxString name = aPad->GetNumber();
 
@@ -288,7 +286,7 @@ void EDAData::Package::AddPin( const PAD* aPad, size_t aPinNum )
         name = wxString::Format( "PAD%zu", aPinNum );
 
     // // for SNT record, pad, net, pin
-    std::shared_ptr<Pin> pin = std::make_shared<Pin>( m_pinsVec.size(), name );
+    std::shared_ptr<PIN> pin = std::make_shared<PIN>( m_pinsVec.size(), name );
     m_pinsVec.push_back( pin );
 
     VECTOR2D relpos = aPad->GetFPRelativePosition();
@@ -301,36 +299,36 @@ void EDAData::Package::AddPin( const PAD* aPad, size_t aPinNum )
 
     if( aPad->HasHole() )
     {
-        pin->type = Pin::Type::THROUGH_HOLE;
+        pin->type = PIN::Type::THROUGH_HOLE;
     }
     else
     {
-        pin->type = Pin::Type::SURFACE;
+        pin->type = PIN::Type::SURFACE;
     }
 
     if( aPad->GetAttribute() == PAD_ATTRIB::NPTH )
-        pin->etype = Pin::ElectricalType::MECHANICAL;
+        pin->etype = PIN::ElectricalType::MECHANICAL;
     else if( aPad->IsOnCopperLayer() )
-        pin->etype = Pin::ElectricalType::ELECTRICAL;
+        pin->etype = PIN::ElectricalType::ELECTRICAL;
     else
-        pin->etype = Pin::ElectricalType::UNDEFINED;
+        pin->etype = PIN::ElectricalType::UNDEFINED;
 
 
     if( ( aPad->HasHole() && aPad->IsOnCopperLayer() ) || aPad->GetAttribute() == PAD_ATTRIB::PTH )
     {
-        pin->mtype = Pin::MountType::THROUGH_HOLE;
+        pin->mtype = PIN::MOUNT_TYPE::THROUGH_HOLE;
     }
     else if( aPad->HasHole() && aPad->GetAttribute() == PAD_ATTRIB::NPTH )
     {
-        pin->mtype = Pin::MountType::HOLE;
+        pin->mtype = PIN::MOUNT_TYPE::HOLE;
     }
     else if( aPad->GetAttribute() == PAD_ATTRIB::SMD )
     {
-        pin->mtype = Pin::MountType::SMT;
+        pin->mtype = PIN::MOUNT_TYPE::SMT;
     }
     else
     {
-        pin->mtype = Pin::MountType::UNDEFINED;
+        pin->mtype = PIN::MOUNT_TYPE::UNDEFINED;
     }
 
     // int maxError = m_board->GetDesignSettings().m_MaxError;
@@ -364,7 +362,7 @@ void EDAData::Package::AddPin( const PAD* aPad, size_t aPinNum )
 
 }
 
-void EDAData::Pin::Write( std::ostream &ost ) const
+void EDA_DATA::PIN::Write( std::ostream &ost ) const
 {
     static const std::map<Type, std::string> type_map =
     {
@@ -379,12 +377,12 @@ void EDAData::Pin::Write( std::ostream &ost ) const
             {ElectricalType::MECHANICAL, "M"},
             {ElectricalType::UNDEFINED, "U"},
     };
-    static const std::map<MountType, std::string> mtype_map =
+    static const std::map<MOUNT_TYPE, std::string> mtype_map =
     {
-            {MountType::THROUGH_HOLE, "T"},
-            {MountType::HOLE, "H"},
-            {MountType::SMT, "S"},
-            {MountType::UNDEFINED, "U"},
+            {MOUNT_TYPE::THROUGH_HOLE, "T"},
+            {MOUNT_TYPE::HOLE, "H"},
+            {MOUNT_TYPE::SMT, "S"},
+            {MOUNT_TYPE::UNDEFINED, "U"},
     };
 
     ost << "PIN " << m_name << " " << type_map.at( type ) << " "
@@ -399,14 +397,14 @@ void EDAData::Pin::Write( std::ostream &ost ) const
 }
 
 
-void EDAData::Package::Write( std::ostream &ost ) const
+void EDA_DATA::PACKAGE::Write( std::ostream &ost ) const
 {
     ost << "PKG " << m_name << " "
-        << ODB::Float2StrVal( m_ODBScale * m_pitch ) << " "
-        << ODB::Float2StrVal( m_ODBScale * m_xmin ) << " "
-        << ODB::Float2StrVal( m_ODBScale * m_ymin ) << " "
-        << ODB::Float2StrVal( m_ODBScale * m_xmax ) << " "
-        << ODB::Float2StrVal( m_ODBScale * m_ymax ) << std::endl;
+        << ODB::Double2String( m_ODBScale * m_pitch ) << " "
+        << ODB::Double2String( m_ODBScale * m_xmin ) << " "
+        << ODB::Double2String( m_ODBScale * m_ymin ) << " "
+        << ODB::Double2String( m_ODBScale * m_xmax ) << " "
+        << ODB::Double2String( m_ODBScale * m_ymax ) << std::endl;
 
     for( const auto& outline : m_pkgOutlines )
     {
@@ -419,7 +417,7 @@ void EDAData::Package::Write( std::ostream &ost ) const
     }
 }
 
-void EDAData::Write( std::ostream &ost ) const
+void EDA_DATA::Write( std::ostream &ost ) const
 {
     ost << "# " << wxDateTime::Now().FormatISOCombined() << std::endl;
     ost << "UNITS=MM" << std::endl;
@@ -432,7 +430,7 @@ void EDAData::Write( std::ostream &ost ) const
 
     ost << std::endl;
 
-    write_attributes(ost, "#");
+    WriteAttributes(ost, "#");
 
     for (const auto &net : nets)
     {

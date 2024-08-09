@@ -39,7 +39,7 @@ public:
         m_compList.clear();
     }
 
-    ODB_COMPONENT& AddComponent( const FOOTPRINT* aFp, const EDAData::Package& aPkg );
+    ODB_COMPONENT& AddComponent( const FOOTPRINT* aFp, const EDA_DATA::PACKAGE& aPkg );
 
     void Write(std::ostream &ost) const;
 private:
@@ -69,7 +69,7 @@ public:
     struct Toeprint
     {
     public:
-        Toeprint( const EDAData::Pin& pin )
+        Toeprint( const EDA_DATA::PIN& pin )
          : m_pin_num( pin.m_index ), m_toeprint_name( pin.m_name )
         {
         }

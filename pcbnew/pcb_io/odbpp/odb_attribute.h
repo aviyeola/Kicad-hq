@@ -44,7 +44,7 @@ struct AttributeBase {
 // Specialized attribute types
 template <typename T, unsigned int N>
 struct FloatAttribute : AttributeBase<double, Type::FLOAT> {
-    static constexpr unsigned int ndigits = N;
+    static constexpr unsigned int digits = N;
     using AttributeBase<double, Type::FLOAT>::AttributeBase;
 };
 
@@ -210,42 +210,38 @@ public:
 
     template <typename Tr, typename Ta> void AddFeatureAttribute( Tr &r, Ta v )
     {
-        // using Tc = typename Tr::template check_type<Ta>;
-        // static_assert(Tc::value);
         const auto id = GetAttrNameNumber( ODB_ATTR::AttributeName<Ta>::name );
 
         if constexpr ( std::is_enum_v<Ta> )
             r.attributes.emplace( id, std::to_string( static_cast<int>( v ) ) );
         else
-            r.attributes.emplace( id, attr_to_string( v ) );
+            r.attributes.emplace( id, AttrValue2String( v ) );
     } 
 
 protected:
     size_t GetAttrNameNumber( const wxString& name );
 
-    void write_attributes(std::ostream &ost, const std::string &prefix = "") const;
+    void WriteAttributes(std::ostream &ost, const std::string &prefix = "") const;
     void WriteAttributesName(std::ostream &ost, const std::string &prefix = "") const;
     void WriteAttributesText(std::ostream &ost, const std::string &prefix = "") const;
 
 
 private:
-    size_t GetAttrTextNumber( const wxString& name );
+    size_t GetAttrTextNumber( const wxString& aName );
     size_t GetTextIndex( std::unordered_map<std::string, size_t>& aMap,
                 std::vector<std::pair<size_t, std::string>>& aVec, const std::string& aText );
 
-    std::string double_to_string(double v, unsigned int n);
-
-    template <typename T, unsigned int n> std::string attr_to_string(ODB_ATTR::FloatAttribute<T, n> a)
+    template <typename T, unsigned int n> std::string AttrValue2String( ODB_ATTR::FloatAttribute<T, n> a )
     {
-        return double_to_string(a.value, a.ndigits);
+        return ODB::Double2String( a.value, a.digits );
     }
 
-    template <typename T> std::string attr_to_string(ODB_ATTR::BooleanAttribute<T> a)
+    template <typename T> std::string AttrValue2String( ODB_ATTR::BooleanAttribute<T> a )
     {
         return "";
     }
 
-    template <typename T> std::string attr_to_string(ODB_ATTR::TextAttribute<T> a)
+    template <typename T> std::string AttrValue2String( ODB_ATTR::TextAttribute<T> a )
     {
         return std::to_string( GetAttrTextNumber( a.value ) );
     }
@@ -265,7 +261,7 @@ public:
     ATTR_RECORD_WRITER() = default;
     virtual ~ATTR_RECORD_WRITER() = default;
 
-    void write_attributes(std::ostream &ost) const;
+    void WriteAttributes(std::ostream &ost) const;
 
 public:
     std::map<unsigned int, std::string> attributes;

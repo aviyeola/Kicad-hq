@@ -46,7 +46,7 @@ class PCB_VIA;
 class PROGRESS_REPORTER;
 class SHAPE_POLY_SET;
 class SHAPE_SEGMENT;
-class EDAData::Subnet;
+class EDA_DATA::SUB_NET;
 
 
 class PCB_IO_ODBPP : public PCB_IO
@@ -160,19 +160,19 @@ public:
         return m_slot_holes;
     }
 
-    inline std::map<const PAD*, EDAData::SubnetToeprint*>&
+    inline std::map<const PAD*, EDA_DATA::SubnetToeprint*>&
            GetPadSubnetMap()
     {
         return m_topeprint_subnets;
     }
 
-    inline std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDAData::SubnetPlane*>&
+    inline std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDA_DATA::SubnetPlane*>&
            GetPlaneSubnetMap()
     {
         return m_plane_subnets;
     }
 
-    inline std::map<PCB_TRACK*, EDAData::Subnet*>&
+    inline std::map<PCB_TRACK*, EDA_DATA::SUB_NET*>&
            GetViaTraceSubnetMap()
     {
         return m_via_trace_subnets;
@@ -242,13 +242,13 @@ private:
     std::map<PCB_LAYER_ID, std::map<int, std::vector<BOARD_ITEM*>>> 
             m_layer_elements; //<! Storage map of layer to element list
 
-    std::map<const PAD*, EDAData::SubnetToeprint*>
+    std::map<const PAD*, EDA_DATA::SubnetToeprint*>
             m_topeprint_subnets;
             
-    std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDAData::SubnetPlane*>
+    std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDA_DATA::SubnetPlane*>
             m_plane_subnets;
 
-    std::map<PCB_TRACK*, EDAData::Subnet*>
+    std::map<PCB_TRACK*, EDA_DATA::SUB_NET*>
             m_via_trace_subnets;
 
     std::vector<std::shared_ptr<ODB_ENTITY_BASE>> m_entities;

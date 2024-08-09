@@ -28,27 +28,20 @@
 #include "odb_attribute.h"
 #include "odb_feature.h"
 
-// namespace horizon {
-// class Net;
-// class Pad;
-// class Package;
-// } // namespace horizon
-
-// enum class ODB_FID_TYPE;
 
 class PKG_OUTLINE;
-class EDAData : public ATTR_MANAGER
+class EDA_DATA : public ATTR_MANAGER
 {
 public:
-    EDAData();
+    EDA_DATA();
 
     void Write(std::ostream &ost) const;
     unsigned int GetLyrIdx( const wxString& aLayerName );
     std::vector<std::shared_ptr<FOOTPRINT>> GetEdaFootprints() const { return m_eda_footprints; }
     
-    class FeatureID
+    class FEATURE_ID
     {
-        friend EDAData;
+        friend EDA_DATA;
 
     public:
         enum class Type
@@ -58,7 +51,7 @@ public:
             HOLE
         };
 
-        FeatureID(Type t, unsigned int l, unsigned int fid) : type(t), layer(l), feature_id(fid)
+        FEATURE_ID(Type t, unsigned int l, unsigned int fid) : type(t), layer(l), feature_id(fid)
         {
         }
 
@@ -69,55 +62,55 @@ public:
         void Write(std::ostream &ost) const;
     };
 
-    class Subnet
+    class SUB_NET
     {
     public:
-        Subnet(unsigned int i, EDAData *eda) : index(i), m_edadata( eda )
+        SUB_NET( unsigned int i, EDA_DATA* eda ) : index(i), m_edadata( eda )
         {
         }
         const unsigned int index;
         void Write(std::ostream &ost) const;
 
-        std::list<FeatureID> feature_ids;
-        void AddFeatureID( FeatureID::Type type,
+        std::list<FEATURE_ID> feature_ids;
+        void AddFeatureID( FEATURE_ID::Type type,
                            const wxString &layer,
                            unsigned int feature_id );
 
-        virtual ~Subnet()
+        virtual ~SUB_NET()
         {
         }
 
     protected:
-        virtual void write_subnet(std::ostream &ost) const = 0;
-        EDAData *m_edadata;
+        virtual void WriteSubnet(std::ostream &ost) const = 0;
+        EDA_DATA *m_edadata;
     };
 
-    class SubnetVia : public Subnet
+    class SUB_NET_VIA : public SUB_NET
     {
     public:
-        SubnetVia( unsigned int i, EDAData* aEda ) : Subnet( i, aEda )
+        SUB_NET_VIA( unsigned int i, EDA_DATA* aEda ) : SUB_NET( i, aEda )
         {
         }
-        void write_subnet(std::ostream &ost) const override;
+        void WriteSubnet(std::ostream &ost) const override;
     };
 
-    class SubnetTrace : public Subnet
+    class SUB_NET_TRACE : public SUB_NET
     {
     public:
-        SubnetTrace( unsigned int i,  EDAData* aEda ) : Subnet( i, aEda )
+        SUB_NET_TRACE( unsigned int i,  EDA_DATA* aEda ) : SUB_NET( i, aEda )
         {
         }
-        void write_subnet(std::ostream &ost) const override;
+        void WriteSubnet(std::ostream &ost) const override;
     };
 
-    class SubnetPlane : public Subnet
+    class SubnetPlane : public SUB_NET
     {
     public:
         enum class FillType { SOLID, OUTLINE };
         enum class CutoutType { CIRCLE, RECT, OCTAGON, EXACT };
 
-        SubnetPlane( unsigned int i, EDAData* aEda, FillType ft, CutoutType ct, size_t fs )
-            : Subnet( i, aEda ), fill_type(ft), cutout_type(ct), fill_size(fs)
+        SubnetPlane( unsigned int i, EDA_DATA* aEda, FillType ft, CutoutType ct, size_t fs )
+            : SUB_NET( i, aEda ), fill_type(ft), cutout_type(ct), fill_size(fs)
         {
         }
 
@@ -125,16 +118,16 @@ public:
         CutoutType cutout_type;
         size_t fill_size;
 
-        void write_subnet(std::ostream &ost) const override;
+        void WriteSubnet(std::ostream &ost) const override;
     };
 
-    class SubnetToeprint : public Subnet
+    class SubnetToeprint : public SUB_NET
     {
     public:
         enum class Side { TOP, BOTTOM };
 
-        SubnetToeprint(unsigned int i, EDAData* aEda, Side s, unsigned int c, unsigned int t)
-            : Subnet( i, aEda ), side(s), comp_num(c), toep_num(t)
+        SubnetToeprint(unsigned int i, EDA_DATA* aEda, Side s, unsigned int c, unsigned int t)
+            : SUB_NET( i, aEda ), side(s), comp_num(c), toep_num(t)
         {
         }
 
@@ -147,20 +140,18 @@ public:
         unsigned int comp_num;
         unsigned int toep_num;
 
-        void write_subnet(std::ostream &ost) const override;
+        void WriteSubnet(std::ostream &ost) const override;
     };
 
-    class Net : public ATTR_RECORD_WRITER
+    class NET : public ATTR_RECORD_WRITER
     {
     public:
-        // template <typename T> using check_type = attribute::is_net<T>;
 
-        Net(unsigned int index, const wxString &name);
+        NET( unsigned int index, const wxString& name ) : index( index ), name( name ){}
+        
         const unsigned int index;
-
         wxString name;
-
-        std::list<std::unique_ptr<Subnet>> subnets;
+        std::list<std::unique_ptr<SUB_NET>> subnets;
 
         template <typename T, typename... Args> T& AddSubnet( Args &&...args )
         {
@@ -174,16 +165,15 @@ public:
     };
 
     void AddNET( const NETINFO_ITEM* aNet );
-    Net& GetNet( size_t aNetcode )
+    NET& GetNet( size_t aNetcode )
     {
         return nets_map.at( aNetcode );
     }
 
-
-    class Pin
+    class PIN
     {
     public:
-        Pin( const size_t aIndex, const wxString& aName )
+        PIN( const size_t aIndex, const wxString& aName )
             : m_index( aIndex ), m_name( aName ) {}
             
         const size_t m_index;
@@ -197,7 +187,7 @@ public:
         enum class ElectricalType { ELECTRICAL, MECHANICAL, UNDEFINED };
         ElectricalType etype = ElectricalType::UNDEFINED;
 
-        enum class MountType
+        enum class MOUNT_TYPE
         {
             SMT,
             SMT_RECOMMENDED,
@@ -208,19 +198,19 @@ public:
             HOLE,
             UNDEFINED
         };
-        MountType mtype = MountType::UNDEFINED;
+        MOUNT_TYPE mtype = MOUNT_TYPE::UNDEFINED;
 
         std::list<std::unique_ptr<PKG_OUTLINE>> m_pinOutlines;
 
         void Write(std::ostream &ost) const;
     };
 
-    class Package : public ATTR_RECORD_WRITER
+    class PACKAGE : public ATTR_RECORD_WRITER
     {
     public:
         // template <typename T> using check_type = attribute::is_pkg<T>;
 
-        Package( const size_t aIndex, const wxString& afpName )
+        PACKAGE( const size_t aIndex, const wxString& afpName )
          : m_index( aIndex ), m_name( afpName ) {}
         
         const size_t m_index;   /// <! Reference number of the package to be used in CMP.
@@ -232,7 +222,7 @@ public:
         std::list<std::unique_ptr<PKG_OUTLINE>> m_pkgOutlines;
 
         void AddPin( const PAD* aPad, size_t aPinNum );
-        const std::shared_ptr<Pin> GetEdaPkgPin( size_t aPadIndex ) const
+        const std::shared_ptr<PIN> GetEdaPkgPin( size_t aPadIndex ) const
         {
             return m_pinsVec.at( aPadIndex );
         }
@@ -240,21 +230,21 @@ public:
         void Write(std::ostream &ost) const;
 
     private:
-        std::vector<std::shared_ptr<Pin>> m_pinsVec;
+        std::vector<std::shared_ptr<PIN>> m_pinsVec;
     };
 
     void AddPackage( const FOOTPRINT* aFp );
-    const Package& GetPackage( size_t aHash ) const
+    const PACKAGE& GetPackage( size_t aHash ) const
     {
         return packages_map.at( aHash );
     }
 
 private:
-    std::map<size_t, Net> nets_map;
-    std::list<const Net*> nets;
+    std::map<size_t, NET> nets_map;
+    std::list<const NET*> nets;
 
-    std::map<size_t, Package> packages_map;    //hash value, package
-    std::list<const Package*> packages;
+    std::map<size_t, PACKAGE> packages_map;    //hash value, package
+    std::list<const PACKAGE*> packages;
 
     std::map<wxString, unsigned int> layers_map;
     std::vector<wxString> layers;

@@ -48,20 +48,16 @@ public:
     ODB_ENTITY_BASE() : m_board( nullptr ), m_plugin( nullptr ) {}
 
 	virtual ~ODB_ENTITY_BASE() = default;
-    virtual bool GenerateFiles( ODB_TREE_WRITER& writer ) { return true; }
+    virtual void GenerateFiles( ODB_TREE_WRITER& writer ) {}
     virtual bool CreateDirectiryTree( ODB_TREE_WRITER& writer );
     virtual std::string GetEntityName() = 0;
     virtual void InitEntityData() {}
 
 
-//     ODB_GENERATE_INTERFACE* GetPluginInterface() const { return m_generator; }
-//     ODB_BOARD_MANAGER* GetBoardManager() const { return m_boardManager; }
 protected:
     BOARD*                        m_board;
-    // std::string                   m_entityName;
     std::vector<std::string>      m_fileName;
     PCB_IO_ODBPP*                   m_plugin;
-//     ODB_BOARD_MANAGER* m_boardManager;
 
 };
 
@@ -102,7 +98,7 @@ public:
         }
     };
 
-    virtual bool GenerateFiles( ODB_TREE_WRITER& writer );
+    virtual void GenerateFiles( ODB_TREE_WRITER& writer );
     virtual void InitEntityData();
     void InitMatrixLayerData();
 
@@ -131,11 +127,10 @@ public:
         return "misc";
     }
 
+    //TODO
     // bool AddAttrList();
     // bool AddSysAttrFiles();
-    virtual bool GenerateInfoFile( ODB_TREE_WRITER& writer );
-
-    virtual bool GenerateFiles( ODB_TREE_WRITER& writer );
+    virtual void GenerateFiles( ODB_TREE_WRITER& writer );
     
 private:
     std::map<wxString, wxString> m_info;
@@ -166,18 +161,17 @@ public:
     bool AddNetList();
     bool AddProfile();
     bool AddStepHeader();
-    // bool AddImpedanceFile();
-    // bool AddZonesFile();
+
     virtual bool CreateDirectiryTree( ODB_TREE_WRITER& writer );
     
     virtual void InitEntityData();
-    bool GenerateLayerFiles( ODB_TREE_WRITER& writer );
-    bool GenerateEdaFiles( ODB_TREE_WRITER& writer );
-    bool GenerateNetlistsFiles( ODB_TREE_WRITER& writer );
-    bool GenerateProfileFile( ODB_TREE_WRITER& writer );
-    bool GenerateStepHeaderFile( ODB_TREE_WRITER& writer );
-    bool GenerateAttrListFile( ODB_TREE_WRITER& writer ) { return true; }
-    virtual bool GenerateFiles( ODB_TREE_WRITER& writer );
+    void GenerateLayerFiles( ODB_TREE_WRITER& writer );
+    void GenerateEdaFiles( ODB_TREE_WRITER& writer );
+    void GenerateNetlistsFiles( ODB_TREE_WRITER& writer );
+    void GenerateProfileFile( ODB_TREE_WRITER& writer );
+    void GenerateStepHeaderFile( ODB_TREE_WRITER& writer );
+    
+    virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 
 private:
 
@@ -186,7 +180,7 @@ private:
     std::unique_ptr<FEATURES_MANAGER> m_profile;
     // std::optional<ODB_BOMS> m_boms;
 
-    EDAData m_edaData;
+    EDA_DATA m_edaData;
     std::unordered_map<wxString, wxString> m_stephdr;
     ODB_NET_LIST m_netlist;
 };
@@ -199,12 +193,6 @@ public:
     ODB_LAYER_ENTITY( BOARD* aBoard, PCB_IO_ODBPP* aPlugin,
                       std::map<int, std::vector<BOARD_ITEM*>>& aMap,
                       const PCB_LAYER_ID& aLayerID, const wxString& aLayerName );
-
-    // ODB_LAYER_ENTITY( BOARD* aBoard, PCB_IO_ODBPP* aPlugin )
-    //              : ODB_ENTITY_BASE( aBoard, aPlugin )
-    // {
-    //     m_featuresMgr = std::make_unique<FEATURES_MANAGER>( aBoard );
-    // }
                     
     virtual ~ODB_LAYER_ENTITY() = default;
 
@@ -214,19 +202,19 @@ public:
     }
     virtual void InitEntityData();
     void InitFeatureData();
-    ODB_COMPONENT& InitComponentData( const FOOTPRINT* aFp, const EDAData::Package& aPkg );
+    ODB_COMPONENT& InitComponentData( const FOOTPRINT* aFp, const EDA_DATA::PACKAGE& aPkg );
     void InitDrillData();
     
     void AddLayerFeatures();
 
 
-    bool GenAttrList() { return true; }
-    bool GenComponents( ODB_TREE_WRITER &writer );
-    bool GenTools( ODB_TREE_WRITER &writer );
+    void GenAttrList( ODB_TREE_WRITER &writer );
+    void GenComponents( ODB_TREE_WRITER &writer );
+    void GenTools( ODB_TREE_WRITER &writer );
 
-    bool GenFeatures( ODB_TREE_WRITER &writer );
+    void GenFeatures( ODB_TREE_WRITER &writer );
 
-    virtual bool GenerateFiles( ODB_TREE_WRITER& writer );
+    virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 
 private:
     std::map<int, std::vector<BOARD_ITEM*>> m_layerItems;
@@ -254,9 +242,8 @@ public:
     {
         return "symbols";
     }
-
-    // virtual bool GenerateFiles( ODB_TREE_WRITER& writer );
-
+    //TODO
+    // virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 
 };
 
@@ -270,7 +257,8 @@ public:
     {
         return "fonts";
     }
-    virtual bool GenerateFiles( ODB_TREE_WRITER& writer );
+
+    virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 
 };
 
@@ -285,9 +273,7 @@ public:
         return "wheels";
     }
 
-    // virtual bool GenerateFiles( ODB_TREE_WRITER& writer ) { return true; }
-
-
+    // virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 };
 
 class ODB_INPUT_ENTITY : public ODB_ENTITY_BASE
@@ -301,8 +287,7 @@ public:
         return "input";
     }
 
-    // virtual bool GenerateFiles( ODB_TREE_WRITER &writer ) { return true; }
-
+    // virtual void GenerateFiles( ODB_TREE_WRITER &writer );
 
 };
 
@@ -317,7 +302,7 @@ public:
         return "user";
     }
 
-    // virtual bool GenerateFiles( ODB_TREE_WRITER &writer ) { return true; }
+    // virtual void GenerateFiles( ODB_TREE_WRITER &writer );
 
 };
 

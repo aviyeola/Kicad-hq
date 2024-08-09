@@ -663,12 +663,11 @@ LINE 0.050000 0.100000 0.100000 0.150000 P R 0.012000
 ECHAR)";
 
 // just implementation here
-bool ODB_FONTS_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
+void ODB_FONTS_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "standard" );
 
     fileproxy.GetStream() << odb_fonts1 << odb_fonts2 << std::endl;
     
-    return true;
 }
 

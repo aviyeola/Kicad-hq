@@ -23,7 +23,7 @@
 #include "hash_eda.h"
 // #include "board/board_package.hpp"
 
-ODB_COMPONENT& COMPONENTS_MANAGER::AddComponent( const FOOTPRINT* aFp, const EDAData::Package& aPkg )
+ODB_COMPONENT& COMPONENTS_MANAGER::AddComponent( const FOOTPRINT* aFp, const EDA_DATA::PACKAGE& aPkg )
 {
     auto &comp = m_compList.emplace_back( m_compList.size(), aPkg.m_index );
 
@@ -33,7 +33,7 @@ ODB_COMPONENT& COMPONENTS_MANAGER::AddComponent( const FOOTPRINT* aFp, const EDA
     {
         // odb Rotation is expressed in degrees and is always clockwise.
         // while kicad EDA_ANGLE is anticlockwise.
-        comp.m_rot = ODB::Float2StrVal( ( ANGLE_360 - aFp->GetOrientation() ).Normalize().AsDegrees() );
+        comp.m_rot = ODB::Double2String( ( ANGLE_360 - aFp->GetOrientation() ).Normalize().AsDegrees() );
     }
 
     if( aFp->GetLayer() != F_Cu )
@@ -52,7 +52,7 @@ ODB_COMPONENT& COMPONENTS_MANAGER::AddComponent( const FOOTPRINT* aFp, const EDA
 void COMPONENTS_MANAGER::Write(std::ostream &ost) const
 {
     ost << "UNITS=MM" << std::endl;
-    write_attributes(ost);
+    WriteAttributes( ost );
     for (const auto &comp : m_compList) {
         comp.Write(ost);
     }
@@ -65,7 +65,7 @@ void ODB_COMPONENT::Write( std::ostream &ost ) const
         << m_center.second << " " << m_rot << " "
         << m_mirror << " " << m_comp_name << " " << m_part_name;
 
-    write_attributes(ost);
+    WriteAttributes( ost );
 
     ost << std::endl;
 
