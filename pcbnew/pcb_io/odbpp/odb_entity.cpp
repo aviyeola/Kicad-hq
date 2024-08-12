@@ -284,7 +284,6 @@ void ODB_MATRIX_ENTITY::AddDrillMatrixLayer()
 
         if( fp->IsFlipped() )
         {
-            // fp->Flip( fp->GetPosition(), false );
             m_hasBotComp = true;
         }
             
@@ -970,7 +969,9 @@ void ODB_STEP_ENTITY::MakeLayerEntity()
             for( PCB_LAYER_ID layer : pad_layers )
             {
                 if( pad->FlashLayer( layer ) )
+                {
                     elements[layer][pad->GetNetCode()].push_back( pad );
+                }
             }
         }
 

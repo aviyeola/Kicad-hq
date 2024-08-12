@@ -196,9 +196,9 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
 {
     FOOTPRINT* fp = aPad.GetParentFootprint();
     bool mirror = false;
+
     if( aPad.GetOrientation() != ANGLE_0 )
     {
-        // TODO: can only mirror but without rotation?
         if( fp && fp->IsFlipped() )
             mirror = true;
     }
@@ -637,12 +637,9 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
 
         if( aLayer != PCB_LAYER_ID::UNDEFINED_LAYER )
         {
-            FOOTPRINT* fp = pad->GetParentFootprint();
+            // FOOTPRINT* fp = pad->GetParentFootprint();
         
-            if( fp && fp->IsFlipped() )
-                AddPadShape( *pad, FlipLayer( aLayer ) );
-            else
-                AddPadShape( *pad, aLayer );
+            AddPadShape( *pad, aLayer );
 
             iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER, m_layerName, m_featuresList.size() - 1 );
             
@@ -866,11 +863,9 @@ void ODB_PAD::WriteRecordContent( std::ostream &ost )
     ost << m_symIndex << " P 0 ";
 
     if ( m_mirror )
-        ost << "9";
+        ost << "9 " << ODB::Double2String( m_angle.Normalize().AsDegrees() );
     else
-        ost << "8";
-
-    ost << " " << ODB::Double2String( ( ANGLE_360 - m_angle ).Normalize().AsDegrees() );
+        ost << "8 " << ODB::Double2String( ( ANGLE_360 - m_angle ).Normalize().AsDegrees() );
 
     WriteAttributes( ost );
 }
