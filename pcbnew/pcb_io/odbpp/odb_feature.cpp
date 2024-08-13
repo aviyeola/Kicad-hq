@@ -91,19 +91,19 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
     {
     case SHAPE_T::CIRCLE:
     {
-        int diameter = aShape.GetRadius() * 2.0;
+        int diameter = aShape.GetRadius() * 2;
         int width = aShape.GetStroke().GetWidth();
         VECTOR2I center = ODB::GetShapePosition( aShape );
+        wxString innerDim = ODB::Double2String( m_ODBSymbolScale * diameter );
+        wxString outerDim = ODB::Double2String( m_ODBSymbolScale * ( width * 2 + diameter ) );
 
         if( aShape.GetFillMode() == FILL_T::NO_FILL )
         {
-            AddFeature<ODB_PAD>( ODB::AddXY( center ),
-                AddCircleSymbol( std::to_string( KiROUND( m_ODBSymbolScale * diameter ) ) ) );
+            AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundDonutSymbol( outerDim, innerDim ) );
         }
         else
         {
-            AddFeature<ODB_PAD>( ODB::AddXY( center ),
-                AddCircleSymbol( std::to_string( KiROUND( m_ODBSymbolScale * ( diameter + width ) ) ) ) );         
+            AddFeature<ODB_PAD>( ODB::AddXY( center ), AddCircleSymbol( outerDim ) );         
         }
 
         break;
@@ -111,21 +111,34 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
 
     case SHAPE_T::RECTANGLE:
     {
-        int width = std::abs( aShape.GetRectangleWidth() );
-        int height = std::abs( aShape.GetRectangleHeight() );
         int stroke_width = aShape.GetStroke().GetWidth();
+        int width = std::abs( aShape.GetRectangleWidth() ) + stroke_width * 2;
+        int height = std::abs( aShape.GetRectangleHeight() ) + stroke_width * 2;
+        wxString rad = ODB::Double2String( m_ODBSymbolScale * ( stroke_width / 2.0 ) );
         VECTOR2I center = ODB::GetShapePosition( aShape );
         
-        if( aShape.GetFillMode() != FILL_T::NO_FILL )
+        if( aShape.GetFillMode() == FILL_T::NO_FILL )
         {
-            width += stroke_width;
-            height += stroke_width;
+            
+            AddFeature<ODB_PAD>( ODB::AddXY( center ),
+                                 AddRoundRectDonutSymbol( 
+                                    ODB::Double2String( m_ODBSymbolScale * width ),
+                                    ODB::Double2String( m_ODBSymbolScale * height ),
+                                    ODB::Double2String( m_ODBSymbolScale * stroke_width ),
+                                    rad ) );
+
         }
+        else
+        {
+            // width += stroke_width * 2;
+            // height += stroke_width * 2;
+            AddFeature<ODB_PAD>( ODB::AddXY( center ),
+                                 AddRoundRectSymbol( 
+                                    ODB::Double2String( m_ODBSymbolScale * width ),
+                                    ODB::Double2String( m_ODBSymbolScale * height ),
+                                    rad ) );
 
-        wxString rad = ODB::Double2String( m_ODBSymbolScale * ( stroke_width / 2.0 ) );
-
-        AddFeature<ODB_PAD>( ODB::AddXY( center ),
-                        AddRoundRectSymbol( std::to_string( width ), std::to_string( height ), rad ) );
+        }
 
         break;
     }

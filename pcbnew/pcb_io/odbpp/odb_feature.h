@@ -113,9 +113,15 @@ public:
     void GenerateProfileFeatures( std::ostream &ost ) const;
 
 private:
-    inline uint32_t AddCircleSymbol( const wxString& aDiameter)
+    inline uint32_t AddCircleSymbol( const wxString& aDiameter )
     {
         return GetSymbolIndex( m_circleSymMap, "r" + aDiameter );
+    }
+
+    uint32_t AddRoundDonutSymbol( const wxString& aOuterDim, const wxString& aInnerDim )
+    {
+        wxString sym = "donut_r" + aOuterDim + ODB_DIM_X + aInnerDim;
+        return GetSymbolIndex( m_roundDonutSymMap, sym );
     }
     
     uint32_t AddRectSymbol( const wxString& aWidth, const wxString& aHeight )
@@ -134,6 +140,14 @@ private:
     {
         wxString sym = "rect" + aWidth + ODB_DIM_X + aHeight + ODB_DIM_X + ODB_DIM_R + aRadius;
         return GetSymbolIndex( m_roundRectSymMap, sym );
+    }
+
+    uint32_t AddRoundRectDonutSymbol( const wxString& aOuterWidth, const wxString& aOuterHeight,
+                                 const wxString& aLineWidth, const wxString& aRadius )
+    {
+        wxString sym = "donut_rc" + aOuterWidth + ODB_DIM_X + aOuterHeight
+                             + ODB_DIM_X + aLineWidth + ODB_DIM_X + ODB_DIM_R + aRadius;
+        return GetSymbolIndex( m_roundRectDonutSymMap, sym );
     }
 
     uint32_t AddChamferRectSymbol(  const wxString& aWidth, const wxString& aHeight,
@@ -162,7 +176,7 @@ private:
     uint32_t GetSymbolIndex( std::map<wxString, uint32_t>& aSymMap,
                              const wxString& aKey )
     {
-        if ( aSymMap.count( aKey ) )
+        if( aSymMap.count( aKey ) )
         {
             return aSymMap.at( aKey );
         }
@@ -177,10 +191,12 @@ private:
     }
 
     std::map<wxString, uint32_t> m_circleSymMap;                    // diameter -> symbol index
+    std::map<wxString, uint32_t> m_roundDonutSymMap;
     std::map<wxString, uint32_t> m_padSymMap;                    // name -> symbol index
     std::map<wxString, uint32_t> m_rectSymMap; // w,h -> symbol index
     std::map<wxString, uint32_t> m_ovalSymMap; // w,h -> symbol index
     std::map<wxString, uint32_t> m_roundRectSymMap;
+    std::map<wxString, uint32_t> m_roundRectDonutSymMap;
     std::map<wxString, uint32_t> m_chamRectSymMap;
 
     std::map<uint32_t, wxString> m_allSymMap;
