@@ -85,8 +85,6 @@ bool FEATURES_MANAGER::AddContour( const SHAPE_POLY_SET& aPolySet, int aOutline 
 
 void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
 {
-    wxString name;
-
     switch( aShape.GetShape() )
     {
     case SHAPE_T::CIRCLE:
@@ -130,8 +128,6 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
         }
         else
         {
-            // width += stroke_width * 2;
-            // height += stroke_width * 2;
             AddFeature<ODB_PAD>( ODB::AddXY( center ),
                                  AddRoundRectSymbol( 
                                     ODB::Double2String( m_ODBSymbolScale * width ),
@@ -221,7 +217,6 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
 
     VECTOR2I expansion{ 0, 0 };
 
-    // for drill, slot, component layers, as their layerID is UNDEFINED_LAYER.
     if( LSET( { F_Mask, B_Mask } ).Contains( aLayer ) )
         expansion.x = expansion.y = aPad.GetSolderMaskExpansion();
 
@@ -341,7 +336,6 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
         wxLogError( "Unknown pad type" );
         break;
     }
-
 }
 
 
@@ -420,7 +414,8 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
 
     auto add_zone = [&]( ZONE* zone )
     {
-        SHAPE_POLY_SET& zone_shape = *zone->GetFilledPolysList( aLayer );
+
+        SHAPE_POLY_SET zone_shape = zone->GetFilledPolysList( aLayer )->CloneDropTriangulation();
 
         for( int ii = 0; ii < zone_shape.OutlineCount(); ++ii )
         {
