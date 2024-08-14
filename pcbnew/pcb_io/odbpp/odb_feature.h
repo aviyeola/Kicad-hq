@@ -90,7 +90,7 @@ public:
     void AddFeatureSurface( const SHAPE_POLY_SET::POLYGON& aPolygon,
                                     FILL_T aFillType = FILL_T::FILLED_SHAPE );
 
-    void AddShape( const PCB_SHAPE& aShape );
+    void AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer = UNDEFINED_LAYER );
 
     void AddVia( const PCB_VIA* aVia, PCB_LAYER_ID aLayer );
     

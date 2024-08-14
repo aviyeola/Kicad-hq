@@ -83,7 +83,7 @@ bool FEATURES_MANAGER::AddContour( const SHAPE_POLY_SET& aPolySet, int aOutline 
 }
 
 
-void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
+void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
 {
     switch( aShape.GetShape() )
     {
@@ -141,7 +141,32 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape )
 
     case SHAPE_T::POLY:
     {
-        const SHAPE_POLY_SET& poly_set = aShape.GetPolyShape();
+        int soldermask_min_thickness = 0;
+        // TODO: check if soldermask_min_thickness should be Stroke width
+        if( LSET( { F_Mask, B_Mask } ).Contains( aLayer ) )
+            soldermask_min_thickness = aShape.GetWidth();
+        int maxError = m_board->GetDesignSettings().m_MaxError;
+        SHAPE_POLY_SET poly_set;
+        
+        if( soldermask_min_thickness == 0 )
+        {
+            poly_set = aShape.GetPolyShape().CloneDropTriangulation();
+            poly_set.Fracture( SHAPE_POLY_SET::PM_FAST );
+        }
+        else
+        {
+            SHAPE_POLY_SET initialPolys;
+
+            // add shapes inflated by aMinThickness/2 in areas
+            aShape.TransformShapeToPolygon( initialPolys, aLayer, 0, maxError, ERROR_OUTSIDE );
+            aShape.TransformShapeToPolygon( poly_set, aLayer, soldermask_min_thickness / 2 - 1,
+                                            maxError, ERROR_OUTSIDE );
+
+            poly_set.Simplify( SHAPE_POLY_SET::PM_STRICTLY_SIMPLE );
+            poly_set.Deflate( soldermask_min_thickness / 2 - 1, CORNER_STRATEGY::CHAMFER_ALL_CORNERS, maxError );
+            poly_set.BooleanAdd( initialPolys, SHAPE_POLY_SET::PM_FAST );
+            poly_set.Fracture( SHAPE_POLY_SET::PM_STRICTLY_SIMPLE );
+        }
 
         for( int ii = 0; ii < poly_set.OutlineCount(); ++ii )
         {
@@ -213,7 +238,6 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
     }
 
     int      maxError = m_board->GetDesignSettings().m_MaxError;
-    wxString name;
 
     VECTOR2I expansion{ 0, 0 };
 
@@ -629,7 +653,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
     auto add_shape = [&] ( PCB_SHAPE* shape )
     {
         // FOOTPRINT* fp = shape->GetParentFootprint();
-        AddShape( *shape );
+        AddShape( *shape, aLayer );
 
     };
 
