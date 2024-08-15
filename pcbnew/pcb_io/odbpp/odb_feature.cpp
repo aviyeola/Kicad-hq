@@ -90,10 +90,10 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
     case SHAPE_T::CIRCLE:
     {
         int diameter = aShape.GetRadius() * 2;
-        int width = aShape.GetStroke().GetWidth();
+        int width = aShape.GetWidth();
         VECTOR2I center = ODB::GetShapePosition( aShape );
-        wxString innerDim = ODB::Double2String( m_ODBSymbolScale * diameter );
-        wxString outerDim = ODB::Double2String( m_ODBSymbolScale * ( width * 2 + diameter ) );
+        wxString innerDim = ODB::Double2String( m_ODBSymbolScale * ( diameter - width / 2 ) );
+        wxString outerDim = ODB::Double2String( m_ODBSymbolScale * ( width + diameter ) );
 
         if( aShape.GetFillMode() == FILL_T::NO_FILL )
         {
@@ -109,9 +109,9 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
 
     case SHAPE_T::RECTANGLE:
     {
-        int stroke_width = aShape.GetStroke().GetWidth();
-        int width = std::abs( aShape.GetRectangleWidth() ) + stroke_width * 2;
-        int height = std::abs( aShape.GetRectangleHeight() ) + stroke_width * 2;
+        int stroke_width = aShape.GetWidth();
+        int width = std::abs( aShape.GetRectangleWidth() ) + stroke_width;
+        int height = std::abs( aShape.GetRectangleHeight() ) + stroke_width;
         wxString rad = ODB::Double2String( m_ODBSymbolScale * ( stroke_width / 2.0 ) );
         VECTOR2I center = ODB::GetShapePosition( aShape );
         
