@@ -965,13 +965,28 @@ void ODB_STEP_ENTITY::MakeLayerEntity()
         for( PAD* pad : fp->Pads() )
         {
             LSEQ pad_layers = pad->GetLayerSet().Seq();
-
+            VECTOR2I margin;
+            
             for( PCB_LAYER_ID layer : pad_layers )
             {
-                if( pad->FlashLayer( layer ) )
-                {
-                    elements[layer][pad->GetNetCode()].push_back( pad );
-                }
+                bool onCopperLayer = LSET::AllCuMask().Contains( layer );
+                if( LSET( { F_Mask, B_Mask } ).Contains( layer ) )
+                    margin.x = margin.y = pad->GetSolderMaskExpansion();
+                if( LSET( { F_Paste, B_Paste } ).Contains( layer ) )
+                    margin = pad->GetSolderPasteMargin();
+
+                VECTOR2I padPlotsSize = pad->GetSize() + margin * 2;
+
+                if( onCopperLayer && !pad->IsOnCopperLayer() )
+                    continue;
+
+                if( onCopperLayer && !pad->FlashLayer( layer ) )
+                    continue;
+
+                if( pad->GetShape() != PAD_SHAPE::CUSTOM && ( padPlotsSize.x <= 0 || padPlotsSize.y <= 0 ) )
+                    continue;
+
+                elements[layer][pad->GetNetCode()].push_back( pad );
             }
         }
 

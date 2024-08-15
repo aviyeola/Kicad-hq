@@ -251,10 +251,7 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
 
     VECTOR2I plotSize = aPad.GetSize() + 2 * expansion;
     
-    VECTOR2I center = aPad.GetPosition();
-
-    if( aPad.GetOffset().x != 0 || aPad.GetOffset().y != 0 )
-        center = aPad.ShapePos();
+    VECTOR2I center = aPad.ShapePos();
 
     wxString width = ODB::Double2String( m_ODBSymbolScale * std::abs( plotSize.x ) );
     wxString height = ODB::Double2String( m_ODBSymbolScale * std::abs( plotSize.y ) );
