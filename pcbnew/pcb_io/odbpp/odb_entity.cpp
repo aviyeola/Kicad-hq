@@ -789,7 +789,7 @@ void ODB_STEP_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
     GenerateNetlistsFiles( writer );
 
     writer.SetCurrentPath( step_root );
-    GenerateProfileFile( writer );
+    // GenerateProfileFile( writer );
 
     GenerateStepHeaderFile( writer );
 

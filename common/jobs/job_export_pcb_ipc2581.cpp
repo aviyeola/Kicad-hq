@@ -23,7 +23,10 @@
 JOB_EXPORT_PCB_IPC2581::JOB_EXPORT_PCB_IPC2581( bool aIsCli ) :
     JOB( "ipc2581", aIsCli ),
     m_filename(),
+    m_projectfile(),
     m_outputFile(),
+    // m_fplibName(),
+    // m_fplibItemName(),
     m_drawingSheet(),
     m_units( IPC2581_UNITS::MILLIMETERS ),
     m_version( IPC2581_VERSION::C ),

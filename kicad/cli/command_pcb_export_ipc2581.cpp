@@ -39,6 +39,10 @@
 #define ARG_BOM_COL_DIST "--bom-col-dist"
 #define ARG_UNITS "--units"
 
+#define ARG_PROJECT "--project"
+// #define ARG_FP_LIB "--fP-lib"
+// #define ARG_FP_LIB_ITEM "--fP-lib-item"
+
 CLI::PCB_EXPORT_IPC2581_COMMAND::PCB_EXPORT_IPC2581_COMMAND() :
         PCB_EXPORT_BASE_COMMAND( "ipc2581" )
 {
@@ -96,7 +100,21 @@ CLI::PCB_EXPORT_IPC2581_COMMAND::PCB_EXPORT_IPC2581_COMMAND() :
             .help( std::string( "Name to insert into Bill of "
                                 "Material Distributor Column" ) )
             .metavar( "FIELD_NAME" );
+            
+    m_argParser.add_argument( ARG_PROJECT )
+            .default_value( std::string() )
+            .help( std::string( "input project name" ) )
+            .metavar( "PROJECT_NAME" );
 
+//     m_argParser.add_argument( ARG_FP_LIB )
+//             .default_value( std::string() )
+//             .help( std::string( "input fp-lib name" ) )
+//             .metavar( "FP_LIB_NAME" );
+
+//     m_argParser.add_argument( ARG_FP_LIB_ITEM )
+//             .default_value( std::string() )
+//             .help( std::string( "input fp-lib item name" ) )
+//             .metavar( "FP_LIB_ITEM_NAME" );
 }
 
 
@@ -112,6 +130,9 @@ int CLI::PCB_EXPORT_IPC2581_COMMAND::doPerform( KIWAY& aKiway )
     ipc2581Job->m_filename = m_argInput;
     ipc2581Job->m_outputFile = m_argOutput;
     ipc2581Job->m_drawingSheet = m_argDrawingSheet;
+    ipc2581Job->m_projectfile = From_UTF8( m_argParser.get<std::string>( ARG_PROJECT ).c_str() );
+    //ipc2581Job->m_fplibName = From_UTF8( m_argParser.get<std::string>( ARG_FP_LIB ).c_str() );
+    //ipc2581Job->m_fplibItemName = From_UTF8( m_argParser.get<std::string>( ARG_FP_LIB_ITEM ).c_str() );
     ipc2581Job->SetVarOverrides( m_argDefineVars );
 
     if( !wxFile::Exists( ipc2581Job->m_filename ) )
@@ -119,6 +140,18 @@ int CLI::PCB_EXPORT_IPC2581_COMMAND::doPerform( KIWAY& aKiway )
         wxFprintf( stderr, _( "Board file does not exist or is not accessible\n" ) );
         return EXIT_CODES::ERR_INVALID_INPUT_FILE;
     }
+
+    if( !wxFile::Exists( ipc2581Job->m_projectfile ) )
+    {
+        wxFprintf( stderr, _( "Project file does not exist or is not accessible\n" ) );
+        return EXIT_CODES::ERR_INVALID_INPUT_FILE;
+    }
+
+//     if( ipc2581Job->m_fplibName.IsEmpty() || ipc2581Job->m_fplibItemName.IsEmpty() )
+//     {
+//         wxFprintf( stderr, _( "Footprint lib name or lib item name is invalid\n" ) );
+//         return EXIT_CODES::ERR_INVALID_INPUT_FILE;
+//     }
 
     ipc2581Job->m_compress = m_argParser.get<bool>( ARG_COMPRESS );
     ipc2581Job->m_precision = m_argParser.get<int>( ARG_PRECISION );

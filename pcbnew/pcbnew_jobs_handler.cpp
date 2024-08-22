@@ -75,6 +75,7 @@
 #include <export_vrml.h>
 #include <wx/wfstream.h>
 #include <wx/zipstrm.h>
+#include <fp_lib_table.h>
 
 #include "pcbnew_scripting_helpers.h"
 
@@ -1450,75 +1451,142 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
 
     if( job->IsCli() )
         m_reporter->Report( _( "Loading board\n" ), RPT_SEVERITY_INFO );
-
-    BOARD* brd = LoadBoard( job->m_filename, true );
-
-    if( job->m_outputFile.IsEmpty() )
-    {
-        wxFileName fn = brd->GetFileName();
-        fn.SetName( fn.GetName() );
-        fn.SetExt( FILEEXT::Ipc2581FileExtension );
-
-        job->m_outputFile = fn.GetFullName();
-    }
-
-    STRING_UTF8_MAP props;
-    props["units"] = job->m_units == JOB_EXPORT_PCB_IPC2581::IPC2581_UNITS::MILLIMETERS ? "mm"
-                                                                                        : "inch";
-    props["sigfig"] = wxString::Format( "%d", job->m_precision );
-    props["version"] = job->m_version == JOB_EXPORT_PCB_IPC2581::IPC2581_VERSION::C ? "C" : "B";
-    props["OEMRef"] = job->m_colInternalId;
-    props["mpn"] = job->m_colMfgPn;
-    props["mfg"] = job->m_colMfg;
-    props["dist"] = job->m_colDist;
-    props["distpn"] = job->m_colDistPn;
-
-    wxString tempFile = wxFileName::CreateTempFileName( wxS( "pcbnew_ipc" ) );
+    
+    BOARD* brd = nullptr;
+    wxString process_lib;
+    
     try
     {
-        IO_RELEASER<PCB_IO> pi( PCB_IO_MGR::PluginFind( PCB_IO_MGR::IPC2581 ) );
-        pi->SetProgressReporter( m_progressReporter );
-        pi->SaveBoard( tempFile, brd, &props );
+        brd = LoadBoard( job->m_filename, true );
+
+        if( !brd )
+        {
+            m_reporter->Report( _( "Loading board failed\n" ), RPT_SEVERITY_ERROR );
+            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
+        }
+
+        if( !Pgm().GetSettingsManager().LoadProject( job->m_projectfile ) )
+        {
+            m_reporter->Report( _( "Loading project file failed\n" ), RPT_SEVERITY_ERROR );
+            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
+        } 
+
+        brd->DeleteAllFootprints();
+        brd->RemoveUnusedNets( nullptr );
+        // FootprintLoad() returns NULL on not found, does not throw exception
+        // unless there's an IO_ERROR.
+        FP_LIB_TABLE* tbl = PROJECT_PCB::PcbFootprintLibs( &Pgm().GetSettingsManager().Prj() );
+        std::vector<wxString> nicknames = tbl->GetLogicalLibs();
+
+        for( const auto& nickname : nicknames )
+        {
+            process_lib = nickname;
+            FOOTPRINT* ret = tbl->FootprintLoad( nickname, nickname, true );
+            if( !ret )
+            {
+                throw std::runtime_error ( "FootprintLoad() returns NULL on not found.\n" );
+                m_reporter->Report( _( "Loading FOOTPRINT failed\n" ), RPT_SEVERITY_ERROR );
+            }
+            else
+            {
+                brd->Add( ret, ADD_MODE::APPEND );
+
+                ret->SetFlags( IS_NEW );
+                ret->SetPosition( VECTOR2I( 0, 0 ) ); // cursor in GAL may not be initialized yet
+
+                // Put it on FRONT layer (note that it might be stored flipped if the lib is an archive
+                // built from a board)
+                if( ret->IsFlipped() )
+                    ret->Flip( ret->GetPosition(), false );
+
+                // Place it in orientation 0 even if it is not saved with orientation 0 in lib (note that
+                // it might be stored in another orientation if the lib is an archive built from a board)
+                ret->SetOrientation( ANGLE_0 );
+                brd->BuildListOfNets();
+
+                wxString outputdir = wxFileName( job->m_projectfile ).GetPath();
+                wxFileName fn( outputdir, "");
+                fn.AppendDir( "libs" );
+                fn.AppendDir( "data" );
+                fn.AppendDir( nickname + ".pretty" );
+
+                STRING_UTF8_MAP props;
+                props["units"] = job->m_units == JOB_EXPORT_PCB_IPC2581::IPC2581_UNITS::MILLIMETERS ? "mm"
+                                                                                                    : "inch";
+                props["sigfig"] = wxString::Format( "%d", job->m_precision );
+                props["version"] = job->m_version == JOB_EXPORT_PCB_IPC2581::IPC2581_VERSION::C ? "C" : "B";
+                props["OEMRef"] = job->m_colInternalId;
+                props["mpn"] = job->m_colMfgPn;
+                props["mfg"] = job->m_colMfg;
+                props["dist"] = job->m_colDist;
+                props["distpn"] = job->m_colDistPn;
+
+                // wxString tempFile = wxFileName::CreateTempFileName( wxS( "pcbnew_ipc" ) );
+                try
+                {
+                    IO_RELEASER<PCB_IO> pi( PCB_IO_MGR::PluginFind( PCB_IO_MGR::ODBPP ) );
+                    pi->SetProgressReporter( m_progressReporter );
+                    pi->SaveBoard( fn.GetFullPath(), brd, &props );
+                }
+                catch( const IO_ERROR& ioe )
+                {
+                    m_reporter->Report( wxString::Format( _( "Error generating ODB file '%s'.\n%s" ),
+                                                        job->m_filename, ioe.What() ),
+                                        RPT_SEVERITY_ERROR );
+                    
+                }
+
+                if( brd )
+                {
+                    brd->DeleteAllFootprints();
+                    brd->RemoveUnusedNets( nullptr );
+                }
+
+            }
+        }
     }
     catch( const IO_ERROR& ioe )
     {
-        m_reporter->Report( wxString::Format( _( "Error generating IPC2581 file '%s'.\n%s" ),
-                                              job->m_filename, ioe.What() ),
+        m_reporter->Report( wxString::Format( _( "process '%s' failed: %s\n" ), process_lib, ioe.What() ),
                             RPT_SEVERITY_ERROR );
 
-        wxRemoveFile( tempFile );
-
-        return CLI::EXIT_CODES::ERR_UNKNOWN;
+        return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
     }
 
-    if( job->m_compress )
-    {
-        wxFileName tempfn = job->m_outputFile;
-        tempfn.SetExt( FILEEXT::Ipc2581FileExtension );
-        wxFileName zipfn = tempFile;
-        zipfn.SetExt( "zip" );
 
-        wxFFileOutputStream fnout( zipfn.GetFullPath() );
-        wxZipOutputStream   zip( fnout );
-        wxFFileInputStream  fnin( tempFile );
+    // if( job->m_compress )
+    // {
+    //     wxFileName tempfn = job->m_outputFile;
+    //     tempfn.SetExt( FILEEXT::Ipc2581FileExtension );
+    //     wxFileName zipfn = tempFile;
+    //     zipfn.SetExt( "zip" );
 
-        zip.PutNextEntry( tempfn.GetFullName() );
-        fnin.Read( zip );
-        zip.Close();
-        fnout.Close();
+    //     wxFFileOutputStream fnout( zipfn.GetFullPath() );
+    //     wxZipOutputStream   zip( fnout );
+    //     wxFFileInputStream  fnin( tempFile );
 
-        wxRemoveFile( tempFile );
-        tempFile = zipfn.GetFullPath();
-    }
+    //     zip.PutNextEntry( tempfn.GetFullName() );
+    //     fnin.Read( zip );
+    //     zip.Close();
+    //     fnout.Close();
+
+    //     wxRemoveFile( tempFile );
+    //     tempFile = zipfn.GetFullPath();
+    // }
 
     // If save succeeded, replace the original with what we just wrote
-    if( !wxRenameFile( tempFile, job->m_outputFile ) )
+    // if( !wxRenameFile( tempFile, job->m_outputFile ) )
+    // {
+    //     m_reporter->Report( wxString::Format( _( "Error generating IPC2581 file '%s'.\n"
+    //                                              "Failed to rename temporary file '%s." )
+    //                                                   + wxS( "\n" ),
+    //                                           job->m_outputFile, tempFile ),
+    //                         RPT_SEVERITY_ERROR );
+    // }
+    if( brd )
     {
-        m_reporter->Report( wxString::Format( _( "Error generating IPC2581 file '%s'.\n"
-                                                 "Failed to rename temporary file '%s." )
-                                                      + wxS( "\n" ),
-                                              job->m_outputFile, tempFile ),
-                            RPT_SEVERITY_ERROR );
+        brd->DeleteAllFootprints();
+        brd->RemoveUnusedNets( nullptr );
     }
 
     return CLI::EXIT_CODES::SUCCESS;

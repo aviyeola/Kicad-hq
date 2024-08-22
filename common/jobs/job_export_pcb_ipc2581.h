@@ -43,7 +43,10 @@ public:
     };
 
     wxString m_filename;
+    wxString m_projectfile;
     wxString m_outputFile;
+    // wxString m_fplibName;
+    // wxString m_fplibItemName;
     wxString m_drawingSheet;
 
     IPC2581_UNITS m_units;
