@@ -408,8 +408,13 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 AddVia( via, aLayer );
                 subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
-
-                AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::VIA );
+                
+                if( !m_featuresList.empty() )
+                {
+                    AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::VIA );
+                    AddFeatureAttribute( *m_featuresList.back(), 
+                        ODB_ATTR::GEOMETRY{ "VIA_RoundD" + std::to_string( via->GetWidth() ) } );
+                }
 
             }
             else
@@ -423,12 +428,16 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
 
                     // TODO: confirm TOOLING_HOLE
                     // AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::TOOLING_HOLE );
-                    AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::VIA );
-                
+                    if( !m_featuresList.empty() )
+                    {
+                    
+                        AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::VIA );
+                        AddFeatureAttribute( *m_featuresList.back(), 
+                            ODB_ATTR::GEOMETRY{ "VIA_RoundD" + std::to_string( via->GetWidth() ) } );
+                    }
                 }
             }
-            AddFeatureAttribute( *m_featuresList.back(), 
-                    ODB_ATTR::GEOMETRY{ "VIA_RoundD" + std::to_string( via->GetWidth() ) } );
+            
         }
 
     };
@@ -454,7 +463,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
 
-            if( zone->IsTeardropArea() )
+            if( zone->IsTeardropArea() && !m_featuresList.empty() )
                 AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::TEAR_DROP{ true } );
 
         }
@@ -523,7 +532,8 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                                 shape.SetEnd( *it2 );
                                 shape.SetWidth( attributes.m_StrokeWidth );
                                 AddShape( shape );
-                                AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ aTextString.ToStdString() } );
+                                if( !m_featuresList.empty() )
+                                    AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ aTextString.ToStdString() } );
                             }
                         }
 
@@ -569,7 +579,8 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                         for( int ii = 0; ii < poly_set.OutlineCount(); ++ii )
                         {
                             AddContour( poly_set, ii, FILL_T::FILLED_SHAPE );
-                            AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ aTextString.ToStdString() } );
+                            if( !m_featuresList.empty() )
+                                AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ aTextString.ToStdString() } );
                         }
 
                     } );
@@ -621,7 +632,8 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             for( int ii = 0; ii < finalpolyset.OutlineCount(); ++ii )
             {
                 AddContour( finalpolyset, ii, FILL_T::FILLED_SHAPE );
-                AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ shownText.ToStdString() } );
+                if( !m_featuresList.empty() )
+                    AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::STRING{ shownText.ToStdString() } );
             }
 
         }
@@ -671,10 +683,10 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             AddPadShape( *pad, aLayer );
 
             iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER, m_layerName, m_featuresList.size() - 1 );
+            if( !m_featuresList.empty() )
+                AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::TOEPRINT );
             
-            AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::TOEPRINT );
-            
-            if( !pad->HasHole())
+            if( !pad->HasHole() && !m_featuresList.empty() )
                 AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::SMD{ true } );
         }
         else
@@ -699,12 +711,13 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                     // only plated holes link to subnet
                     iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::HOLE,
                         m_layerName, m_featuresList.size() - 1 );
-
-                    AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::PLATED );
+                    if( !m_featuresList.empty() )
+                        AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::PLATED );
                 }
                 else
                 {
-                    AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::NON_PLATED );
+                    if( !m_featuresList.empty() )
+                        AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::NON_PLATED );
                 }
             }
             
@@ -956,6 +969,9 @@ void ODB_SURFACE_DATA::AddPolygonHoles( const SHAPE_POLY_SET::POLYGON& aPolygon 
 
         const std::vector<VECTOR2I>& hole = aPolygon[ii].CPoints();
 
+        if( hole.empty() )
+            continue;
+
         if( m_polygons.size() <= ii )
         {
             m_polygons.resize( ii + 1 );
@@ -978,6 +994,9 @@ void ODB_SURFACE_DATA::WriteData( std::ostream &ost ) const
     Once is_island;
     for( const auto& contour : m_polygons )
     {
+        if( contour.empty() )
+            continue;
+
         ost << "OB " << ODB::AddXY( contour.back().m_end ).first << " "
             << ODB::AddXY( contour.back().m_end ).second << " ";
         if ( is_island() )
