@@ -76,6 +76,7 @@
 #include <wx/wfstream.h>
 #include <wx/zipstrm.h>
 #include <fp_lib_table.h>
+#include <wx/stdstream.h>
 
 #include "pcbnew_scripting_helpers.h"
 
@@ -1452,18 +1453,15 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
     if( job->IsCli() )
         m_reporter->Report( _( "Loading board\n" ), RPT_SEVERITY_INFO );
     
-    BOARD* brd = nullptr;
+    
     wxString process_lib;
+    wxString prjroot = wxFileName( job->m_projectfile ).GetPath();
+    wxFileName log( prjroot, "clilog.json");
+    std::ofstream jsonFileStream( log.GetFullPath().fn_str() );
     
     try
     {
-        brd = LoadBoard( job->m_filename, true );
-
-        if( !brd )
-        {
-            m_reporter->Report( _( "Loading board failed\n" ), RPT_SEVERITY_ERROR );
-            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
-        }
+        
 
         if( !Pgm().GetSettingsManager().LoadProject( job->m_projectfile ) )
         {
@@ -1471,44 +1469,87 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
             return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
         } 
 
-        brd->DeleteAllFootprints();
-        brd->RemoveUnusedNets( nullptr );
         // FootprintLoad() returns NULL on not found, does not throw exception
         // unless there's an IO_ERROR.
         FP_LIB_TABLE* tbl = PROJECT_PCB::PcbFootprintLibs( &Pgm().GetSettingsManager().Prj() );
-        std::vector<wxString> nicknames = tbl->GetLogicalLibs();
+        wxFileName argFn( job->m_outputFile );
+        BOARD* brd = nullptr;
+        wxFFileInputStream fpistream( argFn.GetFullPath(), wxT( "rt" ) );
+        wxStdInputStream fstream( fpistream );
 
-        for( const auto& nickname : nicknames )
+        nlohmann::json js;
+
+        try
         {
-            process_lib = nickname;
-            FOOTPRINT* ret = tbl->FootprintLoad( nickname, nickname, true );
-            if( !ret )
+            js = nlohmann::json::parse( fstream, nullptr,
+                                        /* allow_exceptions = */ true,
+                                        /* ignore_comments  = */ true );
+        }
+        catch( ... )
+        {
+            throw std::runtime_error ( "Plugin: exception during parse.\n" );
+            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
+        }
+
+        if( !js.is_array() )
+            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
+
+        
+        for( const nlohmann::json& entry : js )
+        {
+            if( entry.empty() || !entry.is_object() )
+                continue;
+
+            wxString fpname = From_UTF8( entry["fpname"].get<std::string>().c_str() );
+            process_lib = fpname;
+            wxFileName odbdir( prjroot, "" );
+            odbdir.AppendDir( "odboutput" );
+            odbdir.AppendDir( fpname );
+            if( !odbdir.DirExists() )
+                wxFileName::Mkdir( odbdir.GetFullPath(), wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL );
+
+            FOOTPRINT* fp = tbl->FootprintLoad( "dfm", fpname, true );
+            
+            if( !fp )
             {
-                throw std::runtime_error ( "FootprintLoad() returns NULL on not found.\n" );
-                m_reporter->Report( _( "Loading FOOTPRINT failed\n" ), RPT_SEVERITY_ERROR );
+                // throw std::runtime_error ( "FootprintLoad() returns NULL on not found.\n" );
+                // m_reporter->Report( _( "Loading FOOTPRINT failed\n" ), RPT_SEVERITY_ERROR );
+                nlohmann::json saveJson = nlohmann::json( entry );
+                jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
+                
+                m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s failed.\n" ), fpname ), RPT_SEVERITY_WARNING );
+                continue;
             }
             else
             {
-                brd->Add( ret, ADD_MODE::APPEND );
-
-                ret->SetFlags( IS_NEW );
-                ret->SetPosition( VECTOR2I( 0, 0 ) ); // cursor in GAL may not be initialized yet
+                m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
+                // std::shared_ptr<FOOTPRINT> fp( static_cast<FOOTPRINT*>( ret->Clone() ) );
+                
+                fp->SetFlags( IS_NEW );
+                fp->SetPosition( VECTOR2I( 0, 0 ) ); // cursor in GAL may not be initialized yet
 
                 // Put it on FRONT layer (note that it might be stored flipped if the lib is an archive
                 // built from a board)
-                if( ret->IsFlipped() )
-                    ret->Flip( ret->GetPosition(), false );
+                if( fp->IsFlipped() )
+                    fp->Flip( fp->GetPosition(), false );
 
                 // Place it in orientation 0 even if it is not saved with orientation 0 in lib (note that
                 // it might be stored in another orientation if the lib is an archive built from a board)
-                ret->SetOrientation( ANGLE_0 );
-                brd->BuildListOfNets();
+                fp->SetOrientation( ANGLE_0 );
+                
+                brd = LoadBoard( job->m_filename, true );
 
-                wxString outputdir = wxFileName( job->m_projectfile ).GetPath();
-                wxFileName fn( outputdir, "");
-                fn.AppendDir( "libs" );
-                fn.AppendDir( "data" );
-                fn.AppendDir( nickname + ".pretty" );
+                if( !brd )
+                {
+                    m_reporter->Report( _( "Loading board failed\n" ), RPT_SEVERITY_ERROR );
+                    return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
+                }
+
+                if( brd )
+                {
+                    brd->Add( fp, ADD_MODE::APPEND );
+                    brd->BuildListOfNets();
+                }
 
                 STRING_UTF8_MAP props;
                 props["units"] = job->m_units == JOB_EXPORT_PCB_IPC2581::IPC2581_UNITS::MILLIMETERS ? "mm"
@@ -1526,34 +1567,47 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
                 {
                     IO_RELEASER<PCB_IO> pi( PCB_IO_MGR::PluginFind( PCB_IO_MGR::ODBPP ) );
                     pi->SetProgressReporter( m_progressReporter );
-                    pi->SaveBoard( fn.GetFullPath(), brd, &props );
-                }
-                catch( const IO_ERROR& ioe )
-                {
-                    m_reporter->Report( wxString::Format( _( "Error generating ODB file '%s'.\n%s" ),
-                                                        job->m_filename, ioe.What() ),
-                                        RPT_SEVERITY_ERROR );
+                    pi->SaveBoard( odbdir.GetFullPath(), brd, &props );
                     
                 }
+                catch( const std::exception& ioe )
+                {
+                    nlohmann::json saveJson = nlohmann::json( entry );
+                    jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
+                    m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
 
+                    m_reporter->Report( wxString::Format( _( "Error generating ODB file %s.\n%s" ),
+                                                        fpname, ioe.what() ),
+                                        RPT_SEVERITY_INFO );
+                    continue;
+                    
+                }
+                
                 if( brd )
                 {
-                    brd->DeleteAllFootprints();
-                    brd->RemoveUnusedNets( nullptr );
+                    delete brd;
+                    brd = nullptr;
                 }
 
             }
+
+            
         }
+
+        jsonFileStream.flush();
+        jsonFileStream.close();
     }
-    catch( const IO_ERROR& ioe )
+    catch( const std::exception& ioe )
     {
-        m_reporter->Report( wxString::Format( _( "process '%s' failed: %s\n" ), process_lib, ioe.What() ),
+        jsonFileStream.flush();
+        jsonFileStream.close();
+        m_reporter->Report( wxString::Format( _( "process '%s' failed: %s\n" ), process_lib, ioe.what() ),
                             RPT_SEVERITY_ERROR );
 
         return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
     }
 
-
+    
     // if( job->m_compress )
     // {
     //     wxFileName tempfn = job->m_outputFile;
@@ -1583,11 +1637,6 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
     //                                           job->m_outputFile, tempFile ),
     //                         RPT_SEVERITY_ERROR );
     // }
-    if( brd )
-    {
-        brd->DeleteAllFootprints();
-        brd->RemoveUnusedNets( nullptr );
-    }
 
     return CLI::EXIT_CODES::SUCCESS;
 }
