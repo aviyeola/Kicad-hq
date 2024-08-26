@@ -611,15 +611,6 @@ void ODB_STEP_ENTITY::InitEntityData()
     InitLayerEntityData();
 }
 
-void ODB_STEP_ENTITY::InitPackage()
-{
-    for( const FOOTPRINT* fp : m_board->Footprints() )
-    {
-        m_edaData.AddPackage( fp );
-    }
-    
-}
-
 
 void ODB_LAYER_ENTITY::GenerateFiles( ODB_TREE_WRITER &writer )
 {
@@ -679,7 +670,11 @@ void ODB_LAYER_ENTITY::GenTools( ODB_TREE_WRITER &writer )
 
 void ODB_STEP_ENTITY::InitEdaData()
 {
-    InitPackage();
+    //InitPackage
+    for( const FOOTPRINT* fp : m_board->Footprints() )
+    {
+        m_edaData.AddPackage( fp );
+    }
 
     // for NET
     const NETINFO_LIST& nets = m_board->GetNetInfo();

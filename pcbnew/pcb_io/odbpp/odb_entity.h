@@ -178,15 +178,13 @@ private:
     // ODB_ATTRLIST m_attrList;
     std::map<wxString, std::shared_ptr<ODB_LAYER_ENTITY>> m_layerEntityMap;
     std::unique_ptr<FEATURES_MANAGER> m_profile;
-    // std::optional<ODB_BOMS> m_boms;
 
     EDA_DATA m_edaData;
     std::unordered_map<wxString, wxString> m_stephdr;
     ODB_NET_LIST m_netlist;
 };
 
-// class ODB_COMPONENT;
-// class COMPONENTS_MANAGER;
+
 class ODB_LAYER_ENTITY : public ODB_ENTITY_BASE
 {
 public:

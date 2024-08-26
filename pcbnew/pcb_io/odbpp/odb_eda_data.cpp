@@ -331,33 +331,15 @@ void EDA_DATA::PACKAGE::AddPin( const PAD* aPad, size_t aPinNum )
         pin->mtype = PIN::MOUNT_TYPE::UNDEFINED;
     }
 
-    // int maxError = m_board->GetDesignSettings().m_MaxError;
-
-    // VECTOR2I expansion{ 0, 0 };
-
-    // if( LSET( 2, F_Mask, B_Mask ).Contains( aPad->GetLayer() ) )
-    //     expansion.x = expansion.y = 2 * aPad->GetSolderMaskExpansion();
-
-    // if( LSET( 2, F_Paste, B_Paste ).Contains( aPad->GetLayer() ) )
-    //     expansion = 2 * aPad->GetSolderPasteMargin();
-
-
-    SHAPE_POLY_SET polygons;
-    aPad->MergePrimitivesAsPolygon( &polygons );
-
-    // if( expansion != VECTOR2I( 0, 0 ) )
-    // {
-    //     shape.InflateWithLinkedHoles( std::max( expansion.x, expansion.y ),
-    //                                     CORNER_STRATEGY::ROUND_ALL_CORNERS, maxError,
-    //                                     SHAPE_POLY_SET::PM_FAST );
-    // }
+    const std::shared_ptr<SHAPE_POLY_SET>& polygons = aPad->GetEffectivePolygon( ERROR_INSIDE );
+    // aPad->TransformShapeToPolygon( polygons, aPad->GetLayer(), 0, 0, ERROR_INSIDE );
 
     // TODO: Here we put all pad shapes as polygonl, we should switch by pad shape
     // Note:pad only use polygons->Polygon(0),
-    if( polygons.OutlineCount() > 0 )
+    if( polygons->OutlineCount() > 0 )
     {
         pin->m_pinOutlines.push_back( 
-            std::make_unique<OUTLINE_CONTOUR>( polygons.Polygon( 0 ) ) );
+            std::make_unique<OUTLINE_CONTOUR>( polygons->Polygon( 0 ) ) );
     }
 
 }

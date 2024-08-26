@@ -22,7 +22,6 @@
 #include <sstream>
 #include "pcb_shape.h"
 #include "odb_defines.h"
-#include <math/util.h>    // for KiROUND
 #include "pcb_track.h"
 #include "pcb_textbox.h"
 #include "zone.h"
@@ -904,7 +903,7 @@ void ODB_PAD::WriteRecordContent( std::ostream &ost )
 
     ost << m_symIndex << " P 0 ";
 
-    if ( m_mirror )
+    if( m_mirror )
         ost << "9 " << ODB::Double2String( m_angle.Normalize().AsDegrees() );
     else
         ost << "8 " << ODB::Double2String( ( ANGLE_360 - m_angle ).Normalize().AsDegrees() );
@@ -1015,7 +1014,7 @@ void ODB_SURFACE_DATA::WriteData( std::ostream &ost ) const
                     << ODB::AddXY( line.m_end ).second << " "
                     << ODB::AddXY( line.m_center ).first << " "
                     << ODB::AddXY( line.m_center ).second << " "
-                    << (line.m_direction == ODB_DIRECTION::CW ? "Y" : "N") << std::endl;
+                    << ( line.m_direction == ODB_DIRECTION::CW ? "Y" : "N" ) << std::endl;
         }
         ost << "OE" << std::endl;
     }
