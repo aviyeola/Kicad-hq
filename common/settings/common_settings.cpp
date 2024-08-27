@@ -54,7 +54,8 @@ COMMON_SETTINGS::COMMON_SETTINGS() :
         m_DoNotShowAgain(),
         m_NetclassPanel(),
         m_PackageManager(),
-        m_HqPlugins()
+        m_HqPlugins(),
+        m_warnMicrosoftPinYinCompatibilityMode()
 {
     /*
      * Automatic dark mode detection works fine on Mac.
@@ -397,6 +398,9 @@ COMMON_SETTINGS::COMMON_SETTINGS() :
 
     m_params.emplace_back( new PARAM<bool>( "hq_plugins.is_installed",
         &m_HqPlugins.is_installed, false ) );
+
+    m_params.emplace_back( new PARAM<bool>( "MicrosoftPinYin.show_warning",
+        &m_warnMicrosoftPinYinCompatibilityMode.show_warning, true ) );        
 
 
     registerMigration( 0, 1, std::bind( &COMMON_SETTINGS::migrateSchema0to1, this ) );
