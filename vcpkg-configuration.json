@@ -4,12 +4,13 @@
     "kind": "git",
     "repository": "https://github.com/microsoft/vcpkg",
     "baseline": "3f530d4827b064f5894e94a8946473d40999826e"
+    "baseline": "3f530d4827b064f5894e94a8946473d40999826e"
   },
   "registries": [
     {
       "kind": "git",
-      "repository": "https://gitlab.com/kicad/packaging/kicad-vcpkg-registry.git",
-      "baseline": "607d3aa9471dd5d2e7b7e76f92611ea5bd35e6d7",
+      "repository": "https://gitlab.com/Liangtie/kicad-vcpkg-registry.git",
+      "baseline": "ce97bbc5728fa334754e3755ac41dc2384b4df44",
       "packages": [
         "glew",
         "python3",
