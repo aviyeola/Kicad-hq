@@ -17,7 +17,6 @@
     "boost-test",
     "boost-uuid",
     "cairo",
-    "wxwidgets",
     "glew",
     "curl",
     {
@@ -40,7 +39,6 @@
     },
     "icu",
     "ngspice",
-    "wxpython",
     "libgit2",
     "nng",
     "protobuf",
@@ -55,14 +53,6 @@
     {
       "name": "python3",
       "version": "3.11.5#0"
-    },
-    {
-      "name": "wxwidgets",
-      "version": "3.2.5#5"
-    },
-    {
-      "name": "wxpython",
-      "version": "4.2.2#1"
     },
     {
       "name": "ngspice",
