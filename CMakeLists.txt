@@ -44,8 +44,6 @@ project( kicad )
 # Create a default build type for our QA that doesn't include `NDEBUG`
 set(CMAKE_CXX_FLAGS_QABUILD "-Os -g1 -ggdb1")
 
-# Set wxWidgets installation directory
-set(wxWidgets_ROOT_DIR "${CMAKE_BINARY_DIR}/wxWidgets")
 include( GNUInstallDirs )
 include( CMakeDependentOption )
 include( CheckCXXCompilerFlag )
@@ -105,7 +103,7 @@ option( KICAD_BUILD_QA_TESTS
 
 option( KICAD_SCRIPTING_WXPYTHON
     "Build wxPython implementation for wx interface building in Python and py.shell (default ON)."
-    OFF )
+    ON )
 mark_as_advanced( KICAD_SCRIPTING_WXPYTHON )
 
 option( KICAD_UPDATE_CHECK
