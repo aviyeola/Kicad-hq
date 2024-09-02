@@ -41,7 +41,7 @@ public:
 
     ODB_COMPONENT& AddComponent( const FOOTPRINT* aFp, const EDA_DATA::PACKAGE& aPkg );
 
-    void Write(std::ostream &ost) const;
+    void Write( std::ostream &ost ) const;
 private:
     std::list<ODB_COMPONENT> m_compList;
 
@@ -51,9 +51,8 @@ private:
 class ODB_COMPONENT : public ATTR_RECORD_WRITER 
 {
 public:
-    ODB_COMPONENT( size_t aIndex, size_t r ) : m_index( aIndex ), m_pkg_ref( r )
-    {
-    }
+    ODB_COMPONENT( size_t aIndex, size_t r ) : m_index( aIndex ), m_pkg_ref( r ) {}
+
     const size_t m_index;  ///<! CMP index number on board to be used in SNT(TOP), 0~n-1
     size_t m_pkg_ref;   ///<! package ref number from PKG in eda/data file, 0~n-1
     std::pair<wxString, wxString> m_center;
@@ -66,10 +65,10 @@ public:
 
     std::vector<std::pair<wxString, wxString>> m_prp;   // !< Component Property Record
 
-    struct Toeprint
+    struct TOEPRINT
     {
     public:
-        Toeprint( const EDA_DATA::PIN& pin )
+        TOEPRINT( const EDA_DATA::PIN& pin )
          : m_pin_num( pin.m_index ), m_toeprint_name( pin.m_name )
         {
         }
@@ -89,13 +88,13 @@ public:
         
         wxString m_toeprint_name;  ///<! Name of the pad in PIN record
 
-        void Write(std::ostream &ost) const;
+        void Write( std::ostream &ost ) const;
     };
 
 
-    std::list<Toeprint> toeprints;
+    std::list<TOEPRINT> m_toeprints;
 
-    void Write(std::ostream &ost) const;
+    void Write( std::ostream &ost ) const;
 };
 
 

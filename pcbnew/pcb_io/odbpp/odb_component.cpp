@@ -21,7 +21,6 @@
 #include "odb_component.h"
 #include "odb_util.h"
 #include "hash_eda.h"
-// #include "board/board_package.hpp"
 
 ODB_COMPONENT& COMPONENTS_MANAGER::AddComponent( const FOOTPRINT* aFp, const EDA_DATA::PACKAGE& aPkg )
 {
@@ -49,12 +48,13 @@ ODB_COMPONENT& COMPONENTS_MANAGER::AddComponent( const FOOTPRINT* aFp, const EDA
             
     return comp;
 }
-void COMPONENTS_MANAGER::Write(std::ostream &ost) const
+void COMPONENTS_MANAGER::Write( std::ostream &ost ) const
 {
     ost << "UNITS=MM" << std::endl;
     WriteAttributes( ost );
-    for (const auto &comp : m_compList) {
-        comp.Write(ost);
+    for( const auto &comp : m_compList )
+    {
+        comp.Write( ost );
     }
 }
 
@@ -69,13 +69,15 @@ void ODB_COMPONENT::Write( std::ostream &ost ) const
 
     ost << std::endl;
 
-    for (const auto &toep : toeprints) {
-        toep.Write(ost);
+    for( const auto &toep : m_toeprints )
+    {
+        toep.Write( ost );
     }
+
     ost << "#" << std::endl;
 }
 
-void ODB_COMPONENT::Toeprint::Write( std::ostream &ost ) const
+void ODB_COMPONENT::TOEPRINT::Write( std::ostream &ost ) const
 {
     ost << "TOP " << m_pin_num << " " << m_center.first << " "
         << m_center.second << " " << m_rot << " "

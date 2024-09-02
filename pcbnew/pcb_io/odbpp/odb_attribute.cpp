@@ -23,13 +23,6 @@
 #include <iomanip>
 
 
-// std::string ATTR_MANAGER::Double2String( double aValue, unsigned int aDigits )
-// {
-//     std::ostringstream oss;
-//     oss << std::fixed << std::setprecision( aDigits ) << aValue;
-//     return oss.str();
-// }
-
 
 size_t ATTR_MANAGER::GetTextIndex( std::unordered_map<std::string, size_t>& aMap,
                      std::vector<std::pair<size_t, std::string>>& aVec, const std::string& aText )
@@ -59,7 +52,7 @@ size_t ATTR_MANAGER::GetAttrTextNumber( const wxString& aText )
 
 void ATTR_RECORD_WRITER::WriteAttributes( std::ostream &ost ) const
 {
-    Once once;
+    ODB::CHECK_ONCE once;
     for( const auto &attr : attributes )
     {
         if( once() )

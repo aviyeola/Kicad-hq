@@ -23,10 +23,6 @@
 
 #include <wx/string.h>
 
-class BOARD;
-class wxWindow;
-
-
 // Structure for holding the ODB net point record.
 struct ODB_NET_RECORD
 {
@@ -57,11 +53,10 @@ struct ODB_NET_RECORD
 };
 
 
-
+class BOARD;
 class ODB_NET_LIST
 {
 public:
-    
     ODB_NET_LIST( BOARD* aBoard ) : m_board( aBoard ) {}
 
     virtual ~ODB_NET_LIST() {}

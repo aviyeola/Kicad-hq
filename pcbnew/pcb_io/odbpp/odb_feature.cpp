@@ -42,7 +42,7 @@ void FEATURES_MANAGER::AddFeatureLine( const VECTOR2I& aStart,
 {
     AddFeature<ODB_LINE>( ODB::AddXY( aStart ),
                           ODB::AddXY( aEnd ),
-                          AddCircleSymbol( ODB::Double2String( m_ODBSymbolScale * aWidth ) ) );
+                          AddCircleSymbol( ODB::SymDouble2String( aWidth ) ) );
 }
 
 void FEATURES_MANAGER::AddFeatureArc( const VECTOR2I& aStart,
@@ -54,7 +54,7 @@ void FEATURES_MANAGER::AddFeatureArc( const VECTOR2I& aStart,
     AddFeature<ODB_ARC>( ODB::AddXY( aStart ),
                          ODB::AddXY( aEnd ),
                          ODB::AddXY( aCenter ),
-                         AddCircleSymbol( ODB::Double2String( m_ODBSymbolScale * aWidth ) ),
+                         AddCircleSymbol( ODB::SymDouble2String( aWidth ) ),
                          aDirection );
 }
 
@@ -65,7 +65,7 @@ void FEATURES_MANAGER::AddPadCircle( const VECTOR2I& aCenter,
                                      bool aMirror, double aResize /*= 1.0 */ )
 {
     AddFeature<ODB_PAD>( ODB::AddXY( aCenter ),
-                         AddCircleSymbol( ODB::Double2String( m_ODBSymbolScale * aDiameter ) ),
+                         AddCircleSymbol( ODB::SymDouble2String( aDiameter ) ),
                          aAngle, aMirror, aResize );
 }
 
@@ -91,8 +91,8 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
         int diameter = aShape.GetRadius() * 2;
         int width = aShape.GetWidth();
         VECTOR2I center = ODB::GetShapePosition( aShape );
-        wxString innerDim = ODB::Double2String( m_ODBSymbolScale * ( diameter - width / 2 ) );
-        wxString outerDim = ODB::Double2String( m_ODBSymbolScale * ( width + diameter ) );
+        wxString innerDim = ODB::SymDouble2String( ( diameter - width / 2 ) );
+        wxString outerDim = ODB::SymDouble2String( ( width + diameter ) );
 
         if( aShape.GetFillMode() == FILL_T::NO_FILL )
         {
@@ -111,7 +111,7 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
         int stroke_width = aShape.GetWidth();
         int width = std::abs( aShape.GetRectangleWidth() ) + stroke_width;
         int height = std::abs( aShape.GetRectangleHeight() ) + stroke_width;
-        wxString rad = ODB::Double2String( m_ODBSymbolScale * ( stroke_width / 2.0 ) );
+        wxString rad = ODB::SymDouble2String( ( stroke_width / 2.0 ) );
         VECTOR2I center = ODB::GetShapePosition( aShape );
         
         if( aShape.GetFillMode() == FILL_T::NO_FILL )
@@ -119,9 +119,9 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
             
             AddFeature<ODB_PAD>( ODB::AddXY( center ),
                                  AddRoundRectDonutSymbol( 
-                                    ODB::Double2String( m_ODBSymbolScale * width ),
-                                    ODB::Double2String( m_ODBSymbolScale * height ),
-                                    ODB::Double2String( m_ODBSymbolScale * stroke_width ),
+                                    ODB::SymDouble2String( width ),
+                                    ODB::SymDouble2String( height ),
+                                    ODB::SymDouble2String( stroke_width ),
                                     rad ) );
 
         }
@@ -129,8 +129,8 @@ void FEATURES_MANAGER::AddShape( const PCB_SHAPE& aShape, PCB_LAYER_ID aLayer )
         {
             AddFeature<ODB_PAD>( ODB::AddXY( center ),
                                  AddRoundRectSymbol( 
-                                    ODB::Double2String( m_ODBSymbolScale * width ),
-                                    ODB::Double2String( m_ODBSymbolScale * height ),
+                                    ODB::SymDouble2String( width ),
+                                    ODB::SymDouble2String( height ),
                                     rad ) );
 
         }
@@ -252,14 +252,14 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
     
     VECTOR2I center = aPad.ShapePos();
 
-    wxString width = ODB::Double2String( m_ODBSymbolScale * std::abs( plotSize.x ) );
-    wxString height = ODB::Double2String( m_ODBSymbolScale * std::abs( plotSize.y ) );
+    wxString width = ODB::SymDouble2String( std::abs( plotSize.x ) );
+    wxString height = ODB::SymDouble2String( std::abs( plotSize.y ) );
 
     switch( aPad.GetShape() )
     {
     case PAD_SHAPE::CIRCLE:
     {
-        wxString diam = ODB::Double2String( m_ODBSymbolScale * plotSize.x );
+        wxString diam = ODB::SymDouble2String( plotSize.x );
 
         AddFeature<ODB_PAD>( ODB::AddXY( center ), AddCircleSymbol( diam ),
                              aPad.GetOrientation(), mirror ); 
@@ -271,7 +271,7 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
     {
         if( mask_clearance > 0 )
         {
-            wxString rad = ODB::Double2String( m_ODBSymbolScale * mask_clearance );
+            wxString rad = ODB::SymDouble2String( mask_clearance );
 
             AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundRectSymbol( width, height, rad ),
                              aPad.GetOrientation(), mirror );
@@ -292,7 +292,7 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
     }
     case PAD_SHAPE::ROUNDRECT:
     {
-        wxString rad = ODB::Double2String( m_ODBSymbolScale * aPad.GetRoundRectCornerRadius() );
+        wxString rad = ODB::SymDouble2String( aPad.GetRoundRectCornerRadius() );
 
         AddFeature<ODB_PAD>( ODB::AddXY( center ), AddRoundRectSymbol( width, height, rad ),
                              aPad.GetOrientation(), mirror );
@@ -304,7 +304,7 @@ void FEATURES_MANAGER::AddPadShape( const PAD& aPad, PCB_LAYER_ID aLayer )
     {
         int shorterSide = std::min( plotSize.x, plotSize.y );
         int chamfer = std::max( 0, KiROUND( aPad.GetChamferRectRatio() * shorterSide ) );
-        wxString rad = ODB::Double2String( m_ODBSymbolScale * chamfer );
+        wxString rad = ODB::SymDouble2String( chamfer );
         int positions = aPad.GetChamferPositions();
         
         AddFeature<ODB_PAD>( ODB::AddXY( center ), AddChamferRectSymbol( width, height, rad, positions ),
@@ -382,7 +382,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             shape.SetWidth( track->GetWidth() );
 
             AddShape( shape );
-            subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
+            subnet->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
         }
         else if( track->Type() == PCB_ARC_T )
@@ -393,7 +393,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             shape.SetWidth( arc->GetWidth() );
             AddShape( shape );
 
-            subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
+            subnet->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
         }
         else
@@ -405,7 +405,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
             {
                 // to draw via copper shape on copper layer
                 AddVia( via, aLayer );
-                subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
+                subnet->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
                 
                 if( !m_featuresList.empty() )
@@ -422,7 +422,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 if( m_layerName.Contains( "drill" ) )
                 {
                     AddViaDrillHole( via, aLayer );
-                    subnet->AddFeatureID( EDA_DATA::FEATURE_ID::Type::HOLE,
+                    subnet->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::HOLE,
                         m_layerName, m_featuresList.size() - 1 );
 
                     // TODO: confirm TOOLING_HOLE
@@ -459,7 +459,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 return;
             }
 
-            iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER,
+            iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::COPPER,
                       m_layerName, m_featuresList.size() - 1 );
 
             if( zone->IsTeardropArea() && !m_featuresList.empty() )
@@ -681,7 +681,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
         
             AddPadShape( *pad, aLayer );
 
-            iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::COPPER, m_layerName, m_featuresList.size() - 1 );
+            iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::COPPER, m_layerName, m_featuresList.size() - 1 );
             if( !m_featuresList.empty() )
                 AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::PAD_USAGE::TOEPRINT );
             
@@ -708,7 +708,7 @@ void FEATURES_MANAGER::InitFeatureList( PCB_LAYER_ID aLayer,
                 if( pad->GetAttribute() == PAD_ATTRIB::PTH )
                 {
                     // only plated holes link to subnet
-                    iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::Type::HOLE,
+                    iter->second->AddFeatureID( EDA_DATA::FEATURE_ID::TYPE::HOLE,
                         m_layerName, m_featuresList.size() - 1 );
                     if( !m_featuresList.empty() )
                         AddFeatureAttribute( *m_featuresList.back(), ODB_ATTR::DRILL::PLATED );
@@ -818,7 +818,7 @@ void FEATURES_MANAGER::GenerateProfileFeatures( std::ostream &ost ) const
     ost << "#\n#Layer features\n#" << std::endl;
     for( const auto &feat : m_featuresList )
     {
-        feat->WriteFeatures(ost);
+        feat->WriteFeatures( ost );
     }
 }
 
@@ -843,7 +843,7 @@ void FEATURES_MANAGER::GenerateFeatureFile( std::ostream &ost ) const
     ost << "#\n#Layer features\n#" << std::endl;
     for( const auto &feat : m_featuresList )
     {
-        feat->WriteFeatures(ost);
+        feat->WriteFeatures( ost );
     }
 }
 
@@ -990,7 +990,7 @@ void ODB_SURFACE_DATA::AddPolygonHoles( const SHAPE_POLY_SET::POLYGON& aPolygon 
 
 void ODB_SURFACE_DATA::WriteData( std::ostream &ost ) const
 {
-    Once is_island;
+    ODB::CHECK_ONCE is_island;
     for( const auto& contour : m_polygons )
     {
         if( contour.empty() )

@@ -58,20 +58,8 @@ public:
     */
     PCB_IO_ODBPP() : PCB_IO( wxS( "ODBPlusPlus" ) )
     {
-        // m_show_layer_mapping_warnings = false;
-        // m_total_bytes = 0;
-        m_sigfig = 4;
-        // m_version = 'B';
-        // m_enterpriseNode = nullptr;
         m_board = nullptr;
         // m_props = nullptr;
-        // m_shape_user_node = nullptr;
-        // m_shape_std_node = nullptr;
-        // m_line_node = nullptr;
-        // m_last_padstack = nullptr;
-        // m_progress_reporter = nullptr;
-        // m_xml_doc = nullptr;
-        // m_xml_root = nullptr;
     }
 
     ~PCB_IO_ODBPP() override;
@@ -160,13 +148,13 @@ public:
         return m_slot_holes;
     }
 
-    inline std::map<const PAD*, EDA_DATA::SubnetToeprint*>&
+    inline std::map<const PAD*, EDA_DATA::SUB_NET_TOEPRINT*>&
            GetPadSubnetMap()
     {
         return m_topeprint_subnets;
     }
 
-    inline std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDA_DATA::SubnetPlane*>&
+    inline std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDA_DATA::SUB_NET_PLANE*>&
            GetPlaneSubnetMap()
     {
         return m_plane_subnets;
@@ -181,10 +169,9 @@ public:
 
     std::shared_ptr<ODB_TREE_WRITER> m_writer;
 
-    // inline const double GetODBScale() const { return m_ODBScale; }
     bool GenerateFiles( ODB_TREE_WRITER& writer );
     bool ExportODB( const wxString& aFileName );
-    bool CreateEntity();
+    void CreateEntity();
     void InitEntityData();
     
     bool CreateDirectories( ODB_TREE_WRITER& writer );
@@ -206,29 +193,13 @@ private:
             m_entities.push_back( entity );
     }
 
-    wxString                m_units_str;    //<! Output string for units
-    int                     m_sigfig;       //<! Max number of digits past the decimal point
-    // // char                    m_version;      //<! Currently, either 'B' or 'C' for the IPC2581 version
-    // wxString                m_OEMRef;       //<! If set, field name containing the internal ID of parts
-    // wxString                m_mpn;          //<! If set, field name containing the manufacturer part number
-    // wxString                m_mfg;          //<! If set, field name containing the part manufacturer
-    // wxString                m_distpn;       //<! If set, field name containing the distributor part number
-    // wxString                m_dist;         //<! If set, field name containing the distributor name
-
+    wxString                ODB_UnitsStr;    //<! Output string for units
 
     BOARD*                  m_board;
+
     std::vector<std::shared_ptr<FOOTPRINT>> m_loaded_footprints;
-    // std::vector<FOOTPRINT*> m_loaded_footprints;
+
     // const STRING_UTF8_MAP*  m_props;
-    
-    // std::map<size_t, wxString>
-    //         m_footprint_dict; //<! Map between the footprint hash values and reference id string (<fpid>_##)
-
-    // std::map<FOOTPRINT*, wxString>
-    //         m_OEMRef_dict; //<! Reverse map from the footprint pointer to the reference id string assigned for components
-
-    // std::map<int, std::vector<std::pair<wxString, wxString>>>
-    //         m_net_pin_dict; //<! Map from netcode to the component/pin pairs in the net
 
     std::vector<std::pair<PCB_LAYER_ID, wxString>>
             m_layer_name_list; //<! layer name in matrix entity to the internal layer id
@@ -242,10 +213,10 @@ private:
     std::map<PCB_LAYER_ID, std::map<int, std::vector<BOARD_ITEM*>>> 
             m_layer_elements; //<! Storage map of layer to element list
 
-    std::map<const PAD*, EDA_DATA::SubnetToeprint*>
+    std::map<const PAD*, EDA_DATA::SUB_NET_TOEPRINT*>
             m_topeprint_subnets;
             
-    std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDA_DATA::SubnetPlane*>
+    std::map<std::pair<PCB_LAYER_ID, ZONE*>, EDA_DATA::SUB_NET_PLANE*>
             m_plane_subnets;
 
     std::map<PCB_TRACK*, EDA_DATA::SUB_NET*>
@@ -253,8 +224,6 @@ private:
 
     std::vector<std::shared_ptr<ODB_ENTITY_BASE>> m_entities;
     // PROGRESS_REPORTER*      m_progress_reporter;
-
-    // std::set<wxUniChar>     m_acceptable_chars;     //<! IPC2581B and C have differing sets of allowed characters in names
 
 };
 

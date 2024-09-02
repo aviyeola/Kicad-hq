@@ -29,7 +29,6 @@
 
 namespace ODB
 {
-
     wxString GenODBString( const wxString& aStr )
     {
         wxString str;
@@ -112,14 +111,13 @@ namespace ODB
         return out;
     }
 
-
     wxString Double2String( double aVal )
     {
         // We don't want to output -0.0 as this value is just 0 for fabs
         if( aVal == -0.0 )
             aVal = 0.0;
 
-        wxString str = wxString::FromCDouble( aVal, 4/*m_sigfig*/ );
+        wxString str = wxString::FromCDouble( aVal, ODB_Sigfig );
 
         // Remove all but the last trailing zeros from str
         while( str.EndsWith( wxT( "00" ) ) )
@@ -141,9 +139,10 @@ namespace ODB
 
     std::pair<wxString, wxString> AddXY( const VECTOR2I& aVec )
     {
+        // TODO: to deal with user preference x y increment setting
         std::pair<wxString, wxString> xy = std::pair<wxString, wxString>(
-                                     Double2String( m_ODBScale * aVec.x ),
-                                     Double2String( -m_ODBScale * aVec.y ) );
+                                     Double2String( ODB_Scale * aVec.x ),
+                                     Double2String( -ODB_Scale * aVec.y ) );
 
         return xy;
     }
@@ -173,8 +172,6 @@ namespace ODB
         return pos;
     }
 }
-
-
 
 void ODB_TREE_WRITER::CreateEntityDirectory( const wxString& aPareDir,
                                              const wxString& aSubDir /*= wxEmptyString*/ )
@@ -252,8 +249,6 @@ bool ODB_FILE_WRITER::CloseFile()
     return true;
 }
 
-
-
 void ODB_TEXT_WRITER::WriteEquationLine(const std::string &var, int value)
 {
     WriteIndent();
@@ -266,37 +261,37 @@ void ODB_TEXT_WRITER::WriteEquationLine(const wxString &var, const wxString &val
     m_ostream << var << "=" << value << std::endl;
 }
 
-
 void ODB_TEXT_WRITER::WriteIndent()
 {
     if( in_array )
         m_ostream << "    ";
 }
 
-void ODB_TEXT_WRITER::begin_array(const std::string &a)
+void ODB_TEXT_WRITER::BeginArray( const std::string &a )
 {
     if( in_array )
-        throw std::runtime_error("already in array");
+        throw std::runtime_error( "already in array" );
     in_array = true;
     m_ostream << a << " {" << std::endl;
 }
 
-void ODB_TEXT_WRITER::end_array()
+void ODB_TEXT_WRITER::EndArray()
 {
-    if (!in_array)
-        throw std::runtime_error("not in array");
+    if( !in_array )
+        throw std::runtime_error( "not in array" );
     in_array = false;
     m_ostream << "}" << std::endl << std::endl;
 }
 
-ODB_TEXT_WRITER::ArrayProxy::ArrayProxy(ODB_TEXT_WRITER &wr, const std::string &a) : writer(wr)
+ODB_TEXT_WRITER::ARRAY_PROXY::ARRAY_PROXY( ODB_TEXT_WRITER& aWriter, const std::string& aStr )
+     : m_writer( aWriter )
 {
-    writer.begin_array(a);
+    m_writer.BeginArray( aStr );
 }
 
-ODB_TEXT_WRITER::ArrayProxy::~ArrayProxy()
+ODB_TEXT_WRITER::ARRAY_PROXY::~ARRAY_PROXY()
 {
-    writer.end_array();
+    m_writer.EndArray();
 }
 
 ODB_DRILL_TOOLS::ODB_DRILL_TOOLS( const wxString& aUnits,
@@ -315,7 +310,7 @@ void ODB_DRILL_TOOLS::GenerateFile( std::ostream& aStream )
 
     for ( const auto& tool : m_tools )
     {
-        const auto array_proxy = twriter.make_array_proxy( "TOOLS" );
+        const auto array_proxy = twriter.MakeArrayProxy( "TOOLS" );
         twriter.WriteEquationLine( "NUM", tool.m_num );
         twriter.WriteEquationLine( "TYPE", tool.m_type );
         twriter.WriteEquationLine( "TYPE2", tool.m_type2 );
@@ -326,68 +321,3 @@ void ODB_DRILL_TOOLS::GenerateFile( std::ostream& aStream )
         twriter.WriteEquationLine( "DRILL_SIZE", tool.m_drillSize );
     }
 }
-
-
-
-
-
-
-
-
-
-
-// TreeWriter::FileProxy::FileProxy(TreeWriter &wr, const fs::path &p) : writer(wr), stream(writer.create_file_internal(p))
-// {
-// }
-
-// TreeWriter::FileProxy::~FileProxy()
-// {
-//     writer.close_file();
-// }
-
-// TreeWriterPrefixed::TreeWriterPrefixed(TreeWriter &pa, const fs::path &pr) : parent(pa), prefix(pr)
-// {
-// }
-
-// std::ostream &TreeWriterPrefixed::create_file_internal(const fs::path &path)
-// {
-//     return parent.create_file_internal(prefix / path);
-// }
-
-// void TreeWriterPrefixed::close_file()
-// {
-//     parent.close_file();
-// }
-
-
-
-// TreeWriterFS::TreeWriterFS(const fs::path &path) : base_path(path)
-// {
-// }
-
-// std::ostream &TreeWriterFS::create_file_internal(const fs::path &path)
-// {
-//     if (created_files.count(path))
-//         throw std::runtime_error(path.generic_u8string() + " already exists");
-
-//     if (ofstream.is_open())
-//         throw std::runtime_error("file is already open");
-
-//     const auto abs = base_path / path;
-//     fs::create_directories(abs.parent_path());
-//     ofstream.open(abs, std::ios_base::out | std::ios_base::binary);
-//     ofstream.imbue(std::locale::classic());
-//     if (!ofstream.is_open())
-//         throw std::runtime_error(abs.u8string() + " not opened");
-
-//     created_files.insert(path);
-
-//     return ofstream;
-// }
-
-// void TreeWriterFS::close_file()
-// {
-//     if (!ofstream.is_open())
-//         throw std::runtime_error("no open file");
-//     ofstream.close();
-// }

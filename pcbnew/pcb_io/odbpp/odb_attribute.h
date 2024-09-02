@@ -30,38 +30,38 @@
 
 namespace ODB_ATTR {
 
-enum class Type { FLOAT, BOOLEAN, TEXT, OPTION, INTEGER };
+enum class TYPE { FLOAT, BOOLEAN, TEXT, OPTION, INTEGER };
 
 // Base class template for attributes
-template <typename T, Type AttrType>
+template <typename T, TYPE AttrType>
 struct AttributeBase {
     using ValueType = T;
-    static constexpr Type type = AttrType;
+    static constexpr TYPE type = AttrType;
     constexpr AttributeBase(T v) : value(v) {}
     T value;
 };
 
 // Specialized attribute types
 template <typename T, unsigned int N>
-struct FloatAttribute : AttributeBase<double, Type::FLOAT> {
+struct FloatAttribute : AttributeBase<double, TYPE::FLOAT> {
     static constexpr unsigned int digits = N;
-    using AttributeBase<double, Type::FLOAT>::AttributeBase;
+    using AttributeBase<double, TYPE::FLOAT>::AttributeBase;
 };
 
 template <typename T>
-struct BooleanAttribute : AttributeBase<bool, Type::BOOLEAN> {
-    using AttributeBase<bool, Type::BOOLEAN>::AttributeBase;
+struct BooleanAttribute : AttributeBase<bool, TYPE::BOOLEAN> {
+    using AttributeBase<bool, TYPE::BOOLEAN>::AttributeBase;
 };
 
 template <typename T>
-struct TextAttribute : AttributeBase<std::string, Type::TEXT> {
+struct TextAttribute : AttributeBase<std::string, TYPE::TEXT> {
     constexpr TextAttribute(const std::string &t) :
-        AttributeBase<std::string, Type::TEXT>( ODB::GenLegalEntityName( t ).ToStdString() ) {}
+        AttributeBase<std::string, TYPE::TEXT>( ODB::GenLegalEntityName( t ).ToStdString() ) {}
 };
 
 template <typename T>
-struct OPTION_Attribute : AttributeBase<int, Type::OPTION> {
-    using AttributeBase<int, Type::OPTION>::AttributeBase;
+struct OPTION_Attribute : AttributeBase<int, TYPE::OPTION> {
+    using AttributeBase<int, TYPE::OPTION>::AttributeBase;
 };
 
 
@@ -69,17 +69,17 @@ template <typename T>
 struct AttributeName {};
 
 // Attribute name and type definitions
-template <typename Tag, template <typename, unsigned int> class Attr, Type AttrType, unsigned int N>
+template <typename Tag, template <typename, unsigned int> class Attr, TYPE AttrType, unsigned int N>
 struct Attribute {
-    using Type = Attr<Tag, N>;
+    using TYPE = Attr<Tag, N>;
 };
 
-template <typename Tag, template <typename> class Attr, Type AttrType>
+template <typename Tag, template <typename> class Attr, TYPE AttrType>
 struct AttributeSimple {
-    using Type = Attr<Tag>;
+    using TYPE = Attr<Tag>;
 };
 
-// Type traits for attributes
+// TYPE traits for attributes
 template <typename T>
 struct IsFeature : std::false_type {};
 template <typename T>
@@ -97,38 +97,32 @@ struct IsProductModel : std::false_type {};
 template <typename T>
 struct IsSymbol : std::false_type {};
 
-// template <typename T>
-// inline constexpr bool is_feature_v = IsFeature<T>::value;
-// template <typename T>
-// inline constexpr bool is_net_v = IsNet<T>::value;
-// template <typename T>
-// inline constexpr bool is_pkg_v = IsPkg<T>::value;
 
 #define DEFINE_ATTR(Tag, Attr, AttrType, AttrName, ...) \
     struct Tag##_t {}; \
     constexpr const char Tag##_name[] = AttrName; \
-    using Tag = Attribute<Tag##_t, Attr, AttrType, __VA_ARGS__>::Type; \
+    using Tag = Attribute<Tag##_t, Attr, AttrType, __VA_ARGS__>::TYPE; \
     template <> struct AttributeName<Tag> { static constexpr const char* name = Tag##_name; };
 
 #define DEFINE_ATTR_SIMPLE(Tag, Attr, AttrType, AttrName) \
     struct Tag##_t {}; \
     constexpr const char Tag##_name[] = AttrName; \
-    using Tag = AttributeSimple<Tag##_t, Attr, AttrType>::Type; \
+    using Tag = AttributeSimple<Tag##_t, Attr, AttrType>::TYPE; \
     template <> struct AttributeName<Tag> { static constexpr const char* name = Tag##_name; };
 
 
 #define DEFINE_FLOAT_ATTR(NAME, N) \
-    DEFINE_ATTR(NAME, FloatAttribute, Type::FLOAT, #NAME, N)
+    DEFINE_ATTR(NAME, FloatAttribute, TYPE::FLOAT, #NAME, N)
 
 #define DEFINE_BOOLEAN_ATTR(NAME) \
-    DEFINE_ATTR_SIMPLE(NAME, BooleanAttribute, Type::BOOLEAN, #NAME)
+    DEFINE_ATTR_SIMPLE(NAME, BooleanAttribute, TYPE::BOOLEAN, #NAME)
 
 #define DEFINE_TEXT_ATTR(NAME) \
-    DEFINE_ATTR_SIMPLE(NAME, TextAttribute, Type::TEXT, #NAME)
+    DEFINE_ATTR_SIMPLE(NAME, TextAttribute, TYPE::TEXT, #NAME)
 
 #define DEFINE_OPTION_ATTR(NAME) \
     struct NAME##_t {}; \
-    template <> struct AttributeSimple<NAME##_t, OPTION_Attribute, Type::OPTION>; \
+    template <> struct AttributeSimple<NAME##_t, OPTION_Attribute, TYPE::OPTION>; \
     template <> struct AttributeName<NAME> { static constexpr const char* name = #NAME; };
 
 
@@ -143,7 +137,7 @@ struct IsSymbol : std::false_type {};
     template <> struct IsPkg<NAME> : std::true_type {};
 
 // Attribute definitions
-// BOOLEAN
+// BOOLEAN ATTRIBUTES
 DEFINE_BOOLEAN_ATTR(SMD)
 USED_BY_FEATURE_ENTITY(SMD)
 
@@ -164,7 +158,7 @@ USED_BY_FEATURE_ENTITY(TEAR_DROP)
 DEFINE_BOOLEAN_ATTR(TEST_POINT)
 USED_BY_FEATURE_ENTITY(TEST_POINT)
 
-// TEXT
+// TEXT ATTRIBUTES
 DEFINE_TEXT_ATTR(STRING)
 USED_BY_FEATURE_ENTITY(STRING)
 
@@ -175,14 +169,14 @@ DEFINE_TEXT_ATTR(NET_NAME)
 USED_BY_FEATURE_ENTITY(NET_NAME)
 
 
-// FLOAT
+// FLOAT ATTRIBUTES
 DEFINE_FLOAT_ATTR(BOARD_THICKNESS, 1)  // 0.0~10.0
 
 DEFINE_FLOAT_ATTR(STRING_ANGLE, 1)   // 0.0~360.0
 USED_BY_FEATURE_ENTITY(STRING_ANGLE)
 
 
-// OPTION
+// OPTION ATTRIBUTES
 enum class DRILL { PLATED, NON_PLATED, VIA };
 DEFINE_OPTION_ATTR(DRILL)
 USED_BY_FEATURE_ENTITY(DRILL)
@@ -261,7 +255,7 @@ public:
     ATTR_RECORD_WRITER() = default;
     virtual ~ATTR_RECORD_WRITER() = default;
 
-    void WriteAttributes(std::ostream &ost) const;
+    void WriteAttributes( std::ostream &ost ) const;
 
 public:
     std::map<unsigned int, std::string> attributes;

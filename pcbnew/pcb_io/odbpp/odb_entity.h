@@ -120,7 +120,7 @@ private:
 class ODB_MISC_ENTITY : public ODB_ENTITY_BASE
 {
 public:
-    ODB_MISC_ENTITY( const std::vector<wxString>& aValue );
+    ODB_MISC_ENTITY();
     virtual ~ODB_MISC_ENTITY() = default;
     inline virtual std::string GetEntityName()
     {
@@ -151,8 +151,6 @@ public:
         return "pcb";
     }
 
-    // bool AddAttrList();
-    // bool AddBom();
     void InitEdaData();
     void InitPackage();
     void InitNetListData();
@@ -224,9 +222,6 @@ private:
     std::optional<COMPONENTS_MANAGER> m_compBot;
     std::unique_ptr<FEATURES_MANAGER> m_featuresMgr;
     // std::map<size_t, size_t> m_footprint_dict; //<! Map between the footprint hash values and PKG index
-
-
-
 };
 
 class ODB_SYMBOLS_ENTITY : public ODB_ENTITY_BASE
@@ -240,6 +235,7 @@ public:
     {
         return "symbols";
     }
+
     //TODO
     // virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 
@@ -271,6 +267,7 @@ public:
         return "wheels";
     }
 
+    // TODO
     // virtual void GenerateFiles( ODB_TREE_WRITER& writer );
 };
 
@@ -285,6 +282,7 @@ public:
         return "input";
     }
 
+    // TODO
     // virtual void GenerateFiles( ODB_TREE_WRITER &writer );
 
 };
@@ -300,6 +298,7 @@ public:
         return "user";
     }
 
+    // TODO
     // virtual void GenerateFiles( ODB_TREE_WRITER &writer );
 
 };

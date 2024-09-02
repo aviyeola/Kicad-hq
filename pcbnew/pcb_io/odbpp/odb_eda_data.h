@@ -35,8 +35,8 @@ class EDA_DATA : public ATTR_MANAGER
 public:
     EDA_DATA();
 
-    void Write(std::ostream &ost) const;
-    unsigned int GetLyrIdx( const wxString& aLayerName );
+    void Write( std::ostream &ost ) const;
+    size_t GetLyrIdx( const wxString& aLayerName );
     std::vector<std::shared_ptr<FOOTPRINT>> GetEdaFootprints() const { return m_eda_footprints; }
     
     class FEATURE_ID
@@ -44,113 +44,127 @@ public:
         friend EDA_DATA;
 
     public:
-        enum class Type
+        enum class TYPE
         { 
             COPPER,
             LAMINATE,
             HOLE
         };
 
-        FEATURE_ID(Type t, unsigned int l, unsigned int fid) : type(t), layer(l), feature_id(fid)
+        FEATURE_ID(TYPE t, size_t l, size_t fid) : type(t), layer(l), feature_id(fid)
         {
         }
 
-        Type type;
-        unsigned int layer;
-        unsigned int feature_id;
+        TYPE type;
+        size_t layer;
+        size_t feature_id;
 
-        void Write(std::ostream &ost) const;
+        void Write( std::ostream &ost ) const;
     };
 
     class SUB_NET
     {
     public:
-        SUB_NET( unsigned int i, EDA_DATA* eda ) : index(i), m_edadata( eda )
+        SUB_NET( size_t aIndex, EDA_DATA* aEda ) : m_index( aIndex ), m_edadata( aEda )
         {
         }
-        const unsigned int index;
-        void Write(std::ostream &ost) const;
+        const size_t m_index;
+        void Write( std::ostream &ost ) const;
 
         std::list<FEATURE_ID> feature_ids;
-        void AddFeatureID( FEATURE_ID::Type type,
+        void AddFeatureID( FEATURE_ID::TYPE type,
                            const wxString &layer,
-                           unsigned int feature_id );
+                           size_t feature_id );
 
         virtual ~SUB_NET()
         {
         }
 
     protected:
-        virtual void WriteSubnet(std::ostream &ost) const = 0;
+        virtual void WriteSubnet( std::ostream &ost ) const = 0;
         EDA_DATA *m_edadata;
     };
 
     class SUB_NET_VIA : public SUB_NET
     {
     public:
-        SUB_NET_VIA( unsigned int i, EDA_DATA* aEda ) : SUB_NET( i, aEda )
+        SUB_NET_VIA( size_t aIndex, EDA_DATA* aEda ) : SUB_NET( aIndex, aEda )
         {
         }
-        void WriteSubnet(std::ostream &ost) const override;
+        void WriteSubnet( std::ostream &ost ) const override;
     };
 
     class SUB_NET_TRACE : public SUB_NET
     {
     public:
-        SUB_NET_TRACE( unsigned int i,  EDA_DATA* aEda ) : SUB_NET( i, aEda )
+        SUB_NET_TRACE( size_t aIndex,  EDA_DATA* aEda ) : SUB_NET( aIndex, aEda )
         {
         }
-        void WriteSubnet(std::ostream &ost) const override;
+        void WriteSubnet( std::ostream &ost ) const override;
     };
 
-    class SubnetPlane : public SUB_NET
+    class SUB_NET_PLANE : public SUB_NET
     {
     public:
-        enum class FillType { SOLID, OUTLINE };
-        enum class CutoutType { CIRCLE, RECT, OCTAGON, EXACT };
+        enum class FILL_TYPE
+        {
+            SOLID,
+            OUTLINE
+        };
 
-        SubnetPlane( unsigned int i, EDA_DATA* aEda, FillType ft, CutoutType ct, size_t fs )
-            : SUB_NET( i, aEda ), fill_type(ft), cutout_type(ct), fill_size(fs)
+        enum class CUTOUT_TYPE
+        {
+            CIRCLE,
+            RECT,
+            OCTAGON,
+            EXACT
+        };
+
+        SUB_NET_PLANE( size_t aIndex, EDA_DATA* aEda, FILL_TYPE aFill, CUTOUT_TYPE aCutout, size_t aFillSize )
+            : SUB_NET( aIndex, aEda ), fill_type( aFill ), cutout_type( aCutout ), fill_size( aFillSize )
         {
         }
 
-        FillType fill_type;
-        CutoutType cutout_type;
+        FILL_TYPE fill_type;
+        CUTOUT_TYPE cutout_type;
         size_t fill_size;
 
-        void WriteSubnet(std::ostream &ost) const override;
+        void WriteSubnet( std::ostream &ost ) const override;
     };
 
-    class SubnetToeprint : public SUB_NET
+    class SUB_NET_TOEPRINT : public SUB_NET
     {
     public:
-        enum class Side { TOP, BOTTOM };
+        enum class SIDE
+        {
+            TOP,
+            BOTTOM
+        };
 
-        SubnetToeprint(unsigned int i, EDA_DATA* aEda, Side s, unsigned int c, unsigned int t)
-            : SUB_NET( i, aEda ), side(s), comp_num(c), toep_num(t)
+        SUB_NET_TOEPRINT( size_t aIndex, EDA_DATA* aEda, SIDE aSide, size_t aCompNum, size_t aToepNum )
+            : SUB_NET( aIndex, aEda ), side( aSide ), comp_num( aCompNum ), toep_num( aToepNum )
         {
         }
 
-        ~SubnetToeprint()
+        ~SUB_NET_TOEPRINT()
         {
         }
 
-        Side side;
+        SIDE side;
 
-        unsigned int comp_num;
-        unsigned int toep_num;
+        size_t comp_num;
+        size_t toep_num;
 
-        void WriteSubnet(std::ostream &ost) const override;
+        void WriteSubnet( std::ostream &ost ) const override;
     };
 
     class NET : public ATTR_RECORD_WRITER
     {
     public:
-
-        NET( unsigned int index, const wxString& name ) : index( index ), name( name ){}
+        NET( size_t aIndex, const wxString& aName ) : m_index( aIndex ), m_name( aName ){}
         
-        const unsigned int index;
-        wxString name;
+        const size_t m_index;
+        wxString m_name;
         std::list<std::unique_ptr<SUB_NET>> subnets;
 
         template <typename T, typename... Args> T& AddSubnet( Args &&...args )
@@ -161,7 +175,7 @@ public:
             return r;
         }
 
-        void Write( std::ostream &ost ) const;
+        void Write( std::ostream& ost ) const;
     };
 
     void AddNET( const NETINFO_ITEM* aNet );
@@ -181,11 +195,23 @@ public:
 
         std::pair<wxString, wxString> m_center;
 
-        enum class Type { THROUGH_HOLE, BLIND, SURFACE };
-        Type type = Type::SURFACE;
+        enum class TYPE
+        {
+            THROUGH_HOLE,
+            BLIND,
+            SURFACE
+        };
 
-        enum class ElectricalType { ELECTRICAL, MECHANICAL, UNDEFINED };
-        ElectricalType etype = ElectricalType::UNDEFINED;
+        TYPE type = TYPE::SURFACE;
+
+        enum class ELECTRICAL_TYPE
+        {
+            ELECTRICAL,
+            MECHANICAL,
+            UNDEFINED
+        };
+
+        ELECTRICAL_TYPE etype = ELECTRICAL_TYPE::UNDEFINED;
 
         enum class MOUNT_TYPE
         {
@@ -202,14 +228,12 @@ public:
 
         std::list<std::unique_ptr<PKG_OUTLINE>> m_pinOutlines;
 
-        void Write(std::ostream &ost) const;
+        void Write( std::ostream &ost ) const;
     };
 
     class PACKAGE : public ATTR_RECORD_WRITER
     {
     public:
-        // template <typename T> using check_type = attribute::is_pkg<T>;
-
         PACKAGE( const size_t aIndex, const wxString& afpName )
          : m_index( aIndex ), m_name( afpName ) {}
         
@@ -227,7 +251,7 @@ public:
             return m_pinsVec.at( aPadIndex );
         }
 
-        void Write(std::ostream &ost) const;
+        void Write( std::ostream &ost ) const;
 
     private:
         std::vector<std::shared_ptr<PIN>> m_pinsVec;
@@ -246,7 +270,7 @@ private:
     std::map<size_t, PACKAGE> packages_map;    //hash value, package
     std::list<const PACKAGE*> packages;
 
-    std::map<wxString, unsigned int> layers_map;
+    std::map<wxString, size_t> layers_map;
     std::vector<wxString> layers;
     std::vector<std::shared_ptr<FOOTPRINT>> m_eda_footprints;
 
@@ -255,7 +279,7 @@ private:
 class PKG_OUTLINE
 {
 public:
-    virtual void Write(std::ostream &ost) const = 0;
+    virtual void Write( std::ostream &ost ) const = 0;
 
     virtual ~PKG_OUTLINE() = default;
 };
@@ -277,7 +301,7 @@ public:
     size_t m_width;
     size_t m_height;
 
-    void Write(std::ostream &ost) const override;
+    void Write( std::ostream &ost ) const override;
 };
 
 class ODB_SURFACE_DATA;
@@ -298,7 +322,7 @@ public:
 
     std::unique_ptr<ODB_SURFACE_DATA> m_surfaces;
 
-    void Write(std::ostream &ost) const override;
+    void Write( std::ostream &ost ) const override;
 };
 
 class OUTLINE_SQUARE : public PKG_OUTLINE
@@ -310,7 +334,7 @@ public:
     VECTOR2I m_center;
     size_t m_halfSide;
 
-    void Write(std::ostream &ost) const override;
+    void Write( std::ostream &ost ) const override;
 };
 
 class OUTLINE_CIRCLE : public PKG_OUTLINE
@@ -323,7 +347,7 @@ public:
     VECTOR2I m_center;
     size_t m_radius;
 
-    void Write(std::ostream &ost) const override;
+    void Write( std::ostream &ost ) const override;
 };
 
 

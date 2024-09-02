@@ -10,11 +10,13 @@
 #include "pcb_shape.h"
 #include <wx/filename.h>
 
-
-
 //<! Scale factor from IU to ODBPP units (mm, micron, in)
-static double m_ODBScale = 1.0 / PCB_IU_PER_MM; 
-static double m_ODBSymbolScale = 1.0 / PL_IU_PER_MM; 
+static double ODB_Scale = 1.0 / PCB_IU_PER_MM;
+static double ODB_SymbolScale = 1.0 / PL_IU_PER_MM;
+static int ODB_Sigfig = 4;
+static std::string ODB_UnitsStr = "MM";
+
+
 enum class ODB_POLARITY
 {
     POSITIVE,
@@ -74,7 +76,6 @@ enum class ODB_FID_TYPE
 };
 
 
-
 namespace ODB
 {
     wxString GenODBString( const wxString& aStr );
@@ -85,10 +86,15 @@ namespace ODB
 
     wxString Double2String( double aVal );
 
+    std::string Double2String( double aVal, int32_t aDigits );
+
+    inline wxString SymDouble2String( double aVal ) { return ODB::Double2String( ODB_SymbolScale * aVal ); }
+
+    inline wxString Data2String( double aVal ) { return ODB::Double2String( ODB_Scale * aVal ); }
+
     std::pair<wxString, wxString> AddXY( const VECTOR2I& aVec );
 
     VECTOR2I GetShapePosition( const PCB_SHAPE& aShape );
-
 
     template<typename T>
     class EnumStringMap
@@ -184,6 +190,22 @@ namespace ODB
         }
     }
 
+    class CHECK_ONCE
+    {
+    public:
+        bool operator()()
+        {
+            if( first ) {
+                first = false;
+                return true;
+            }
+            return false;
+        }
+
+    private:
+        bool first = true;
+    };
+
 }
 
 class ODB_TREE_WRITER;
@@ -270,59 +292,48 @@ public:
 
     // void WriteEquationLine( const std::string &var, const std::string &value );
     void WriteEquationLine( const std::string &var, int value );
-    void WriteEquationLine(const wxString &var, const wxString &value);
-    template <typename T> void write_line_enum(const std::string &var, const T &value)
+    void WriteEquationLine( const wxString &var, const wxString &value );
+    template <typename T> void write_line_enum( const std::string& var, const T & value )
     {
-        WriteEquationLine(var, ODB::Enum2String(value));
+        WriteEquationLine( var, ODB::Enum2String( value ) );
     }
 
-    class ArrayProxy {
+    class ARRAY_PROXY
+    {
         friend ODB_TEXT_WRITER;
 
     public:
-        ~ArrayProxy();
+        ~ARRAY_PROXY();
 
     private:
-        ArrayProxy(ODB_TEXT_WRITER &writer, const std::string &a);
+        ARRAY_PROXY( ODB_TEXT_WRITER& aWriter, const std::string& aStr );
 
-        ODB_TEXT_WRITER &writer;
+        ODB_TEXT_WRITER& m_writer;
+        
+        ARRAY_PROXY( ARRAY_PROXY&& ) = delete;
 
-        ArrayProxy(ArrayProxy &&) = delete;
-        ArrayProxy &operator=(ArrayProxy &&) = delete;
+        ARRAY_PROXY& operator=( ARRAY_PROXY&& ) = delete;
 
-        ArrayProxy(ArrayProxy const &) = delete;
-        ArrayProxy &operator=(ArrayProxy const &) = delete;
+        ARRAY_PROXY( ARRAY_PROXY const& ) = delete;
+
+        ARRAY_PROXY &operator=( ARRAY_PROXY const& ) = delete;
     };
 
-    [[nodiscard]] ArrayProxy make_array_proxy(const std::string &a)
+    [[nodiscard]] ARRAY_PROXY MakeArrayProxy( const std::string& aStr )
     {
-        return ArrayProxy(*this, a);
+        return ARRAY_PROXY( *this, aStr );
     }
 
 private:
     void WriteIndent();
-    void begin_array(const std::string &a);
-    void end_array();
+
+    void BeginArray( const std::string& a );
+
+    void EndArray();
+
     std::ostream& m_ostream;
     bool in_array = false;
 };
-
-
-class Once {
-public:
-    bool operator()()
-    {
-        if (first) {
-            first = false;
-            return true;
-        }
-        return false;
-    }
-
-private:
-    bool first = true;
-};
-
 
 
 class ODB_DRILL_TOOLS
@@ -339,7 +350,6 @@ public:
         wxString m_bit = wxEmptyString;
         wxString m_finishSize;
         wxString m_drillSize;
-
 
         TOOLS() : m_num( 0 ), m_minTol( 0 ), m_maxTol( 0 ) {}
     };
@@ -360,13 +370,11 @@ public:
 
     void GenerateFile( std::ostream& aStream );
 
-    wxString m_units = wxT( "MM" );
+    wxString m_units = ODB_UnitsStr;
     wxString m_thickness;
     wxString m_userParams;
     std::vector<ODB_DRILL_TOOLS::TOOLS> m_tools;
 };
-
-
 
 #endif  // _ODB_UTIL_H_
 

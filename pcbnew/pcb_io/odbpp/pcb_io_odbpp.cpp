@@ -41,18 +41,16 @@ void PCB_IO_ODBPP::ClearLoadedFootprints()
 }
 
 
-bool PCB_IO_ODBPP::CreateEntity()
+void PCB_IO_ODBPP::CreateEntity()
 {
     Make<ODB_FONTS_ENTITY>();
     Make<ODB_INPUT_ENTITY>();
     Make<ODB_MATRIX_ENTITY>( m_board, this );
     Make<ODB_STEP_ENTITY>( m_board, this );
-    std::vector<wxString> misc_setting = { m_units_str };
-    Make<ODB_MISC_ENTITY>( misc_setting );
+    Make<ODB_MISC_ENTITY>();
     Make<ODB_SYMBOLS_ENTITY>();
     Make<ODB_USER_ENTITY>();
     Make<ODB_WHEELS_ENTITY>();
-    return true;
 }        
 
 bool PCB_IO_ODBPP::GenerateFiles( ODB_TREE_WRITER &writer )
@@ -87,10 +85,7 @@ bool PCB_IO_ODBPP::ExportODB( const wxString& aFileName )
              std::make_shared<ODB_TREE_WRITER>( aFileName, "odb" );
         writer->SetRootPath( writer->GetCurrentPath() );
 
-        if( !CreateEntity() )
-        {
-            return false;
-        }
+        CreateEntity();
 
         InitEntityData();
 
@@ -139,23 +134,22 @@ void PCB_IO_ODBPP::SaveBoard( const wxString& aFileName, BOARD* aBoard,
                                 const STRING_UTF8_MAP* aProperties )
 {
     m_board = aBoard;
-    m_units_str = "MM";
-    m_ODBScale = 1.0 / PCB_IU_PER_MM;
-    m_ODBSymbolScale = 1.0 / PL_IU_PER_MM; 
-    m_sigfig = 4;
+    ODB_UnitsStr = "MM";
+    ODB_Scale = 1.0 / PCB_IU_PER_MM;
+    ODB_SymbolScale = 1.0 / PL_IU_PER_MM; 
 
     if( auto it = aProperties->find( "units" ); it != aProperties->end() )
     {
         if( it->second == "inch" )
         {
-            m_units_str = "INCH";
-            m_ODBScale = 25.4 / PCB_IU_PER_MM;
-            m_ODBSymbolScale = 25.4 / PL_IU_PER_MM; 
+            ODB_UnitsStr = "INCH";
+            ODB_Scale = 25.4 / PCB_IU_PER_MM;
+            ODB_SymbolScale = 25.4 / PL_IU_PER_MM; 
         }
     }
 
     if( auto it = aProperties->find( "sigfig" ); it != aProperties->end() )
-        m_sigfig = std::stoi( it->second );
+        ODB_Sigfig = std::stoi( it->second );
     // m_progress_reporter = aProgressReporter;
 
     // if( m_progress_reporter )
@@ -174,53 +168,5 @@ void PCB_IO_ODBPP::SaveBoard( const wxString& aFileName, BOARD* aBoard,
     //     m_progress_reporter->BeginPhase( 1 );
     //     m_progress_reporter->Report( _( "Generating logistic section" ) );
     // }
-
-    // generateLogisticSection();
-    // generateHistorySection();
-
-    // wxXmlNode* ecad_node = generateEcadSection();
-    // generateBOMSection( ecad_node );
-    // generateAvlSection();
-
-    // if( m_progress_reporter )
-    // {
-    //     m_progress_reporter->AdvancePhase( _( "Saving file" ) );
-    // }
-
-    // wxFileOutputStreamWithProgress out_stream( aFileName );
-
-    // double written_bytes = 0.0;
-    // double last_yield = 0.0;
-
-    // This is a rough estimation of the size of the spaces in the file
-    // We just need to total to be slightly larger than the value of the
-    // progress bar, so accurately counting spaces is not terribly important
-    // m_total_bytes += m_total_bytes / 10;
-
-    // auto update_progress = [&]( size_t aBytes )
-    // {
-    //     written_bytes += aBytes;
-    //     double percent = written_bytes / static_cast<double>( m_total_bytes );
-
-    //     if( m_progress_reporter )
-    //     {
-    //         // Only update every percent
-    //         if( last_yield + 0.01 < percent )
-    //         {
-    //             last_yield = percent;
-    //             m_progress_reporter->SetCurrentProgress( percent );
-    //         }
-    //     }
-    // };
-
-    // out_stream.SetProgressCallback( update_progress );
-
-    // if( !m_xml_doc->Save( out_stream ) )
-    // {
-    //     wxLogError( _( "Failed to save file to buffer" ) );
-    //     return;
-    // }
-
-    // size_t size = out_stream.GetSize();
 
 }

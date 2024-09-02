@@ -1415,13 +1415,6 @@ void PCB_EDIT_FRAME::GenODBPPFiles( wxCommandEvent& event )
     // Write through symlinks, don't replace them
     WX_FILENAME::ResolvePossibleSymlinks( pcbFileName );
 
-    // if( !EnsureFileDirectoryExists( &pcbFileName, boardFilename ) )
-    // {
-    //     msg.Printf( _( "Could not write ODB++ files to folder '%s'." ), outputDir.GetPath() );
-    //     DisplayErrorMessage( this, msg );
-    //     return;
-    // }
-
     if( !IsWritable( pcbFileName ) )
     {
         wxString msg = wxString::Format( _( "Insufficient permissions to write file '%s'." ),
@@ -1483,7 +1476,6 @@ void PCB_EDIT_FRAME::GenODBPPFiles( wxCommandEvent& event )
     thread_pool& tp = GetKiCadThreadPool();
     auto ret = tp.submit( saveFile );
 
-
     std::future_status status = ret.wait_for( std::chrono::milliseconds( 250 ) );
 
     while( status != std::future_status::ready )
@@ -1497,49 +1489,12 @@ void PCB_EDIT_FRAME::GenODBPPFiles( wxCommandEvent& event )
         if( !ret.get() )
             return;
     }
-    catch(const std::exception& e)
+    catch( const std::exception& e )
     {
         wxLogError( "Exception in ODB++ generation: %s", e.what() );
         GetScreen()->SetContentModified( false );
         return;
     }
-
-    // Preserve the permissions of the current file
-    // KIPLATFORM::IO::DuplicatePermissions( pcbFileName.GetFullPath(), tempFile );
-
-    // if( dlg.GetCompress() )
-    // {
-    //     wxFileName zipfn = pcbFileName.GetFullPath();
-    //     zipfn.SetName( "odb" );
-    //     zipfn.SetExt( "zip" );
-
-    //     wxFFileOutputStream fnout( zipfn.GetFullPath() );
-    //     wxZipOutputStream zip( fnout );
-    //     wxFFileInputStream fnin( pcbFileName.GetFullPath() );
-
-    //     zip.PutNextEntry( zipfn.GetFullName() );
-    //     fnin.Read( zip );
-    //     zip.Close();
-    //     fnout.Close();
-
-    //     wxRemoveFile( pcbFileName.GetFullPath() );
-    //     tempFile = zipfn.GetFullPath();
-    // }
-
-
-    // If save succeeded, replace the original with what we just wrote
-    // if( !wxRenameFile( tempFile, pcbFileName.GetFullPath() ) )
-    // {
-    //     DisplayError( this, wxString::Format( _( "Error generating ODB++ file '%s'.\n"
-    //                                              "Failed to rename temporary file '%s." ),
-    //                                           pcbFileName.GetFullPath(),
-    //                                           tempFile ) );
-
-    //     lowerTxt.Printf( _( "Failed to rename temporary file '%s'." ),
-    //                      tempFile );
-
-    //     SetMsgPanel( upperTxt, lowerTxt );
-    // }
 
     GetScreen()->SetContentModified( false );
 }

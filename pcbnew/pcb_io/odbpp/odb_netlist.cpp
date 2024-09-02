@@ -221,7 +221,6 @@ void ODB_NET_LIST::InitViaNetPoints( BOARD *aBoard, std::map<size_t, std::vector
 }
 
 
-/* Write all the accumuled data to the file in D356 format */
 void ODB_NET_LIST::WriteNetPointRecords( std::map<size_t, std::vector<ODB_NET_RECORD>>& aRecords,
                                 std::ostream& aStream )
 {
@@ -242,17 +241,17 @@ void ODB_NET_LIST::WriteNetPointRecords( std::map<size_t, std::vector<ODB_NET_RE
         {
             aStream << key << " " ;
             if( net_point.hole )
-                aStream << ODB::Double2String( m_ODBScale * net_point.drill_radius );
+                aStream << ODB::Data2String( net_point.drill_radius );
             else
                 aStream << 0;
 
-            aStream << " " << ODB::Double2String( m_ODBScale * net_point.x_location ) << " "
-                    << ODB::Double2String( m_ODBScale * net_point.y_location ) << " "
+            aStream << " " << ODB::Data2String( net_point.x_location ) << " "
+                    << ODB::Data2String( net_point.y_location ) << " "
                     << net_point.side << " ";
             
             if( !net_point.hole )
-                aStream << ODB::Double2String( m_ODBScale * net_point.x_size ) << " "
-                        << ODB::Double2String( m_ODBScale * net_point.y_size ) << " ";
+                aStream << ODB::Data2String( net_point.x_size ) << " "
+                        << ODB::Data2String( net_point.y_size ) << " ";
             
             std::string exp;
             if( net_point.soldermask == 3 )
@@ -288,5 +287,3 @@ void ODB_NET_LIST::Write( std::ostream& aStream )
 
     WriteNetPointRecords( net_point_records, aStream );
 }
-
-

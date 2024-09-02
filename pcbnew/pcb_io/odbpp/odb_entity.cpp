@@ -60,9 +60,6 @@
 #include "pcb_io_odbpp.h"
 
 
-
-
-
 bool ODB_ENTITY_BASE::CreateDirectiryTree( ODB_TREE_WRITER& writer )
 {
     try
@@ -79,13 +76,13 @@ bool ODB_ENTITY_BASE::CreateDirectiryTree( ODB_TREE_WRITER& writer )
 }
 
 
-ODB_MISC_ENTITY::ODB_MISC_ENTITY( const std::vector<wxString>& aValue )
+ODB_MISC_ENTITY::ODB_MISC_ENTITY()
 {
     m_info = 
     {
         { wxS( ODB_JOB_NAME ), wxS( "job" ) },
-        { wxS( ODB_UNITS ), aValue.at( 0 ) },
-        { wxS( "ODB_VERSION_MAJOR" ), wxS( "8" ) },
+        { wxS( ODB_UNITS ),  ODB_UnitsStr },
+        { wxS( "ODB_VERSION_MAJOR" ), GetBuildVersion() },
         { wxS( "ODB_VERSION_MINOR" ), wxS( "0" ) },
         { wxS( "ODB_SOURCE" ), wxS( "KiCad EDA" + GetMajorMinorPatchVersion() ) },
         { wxS( "CREATION_DATE" ), wxDateTime::Now().FormatISOCombined() },
@@ -364,10 +361,6 @@ void ODB_MATRIX_ENTITY::AddCOMPMatrixLayer()
     }
 }
 
-
-
-
-
 void ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 {
     auto fileproxy = writer.CreateFileProxy( "matrix" );
@@ -376,14 +369,14 @@ void ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 
     for ( const auto &[step_name, column] : m_matrixSteps )
     {
-        const auto array_proxy = twriter.make_array_proxy( "STEP" );
+        const auto array_proxy = twriter.MakeArrayProxy( "STEP" );
         twriter.WriteEquationLine( "COL", column );
         twriter.WriteEquationLine( "NAME", step_name );
     }
 
     for ( const auto &layer : m_matrixLayers )
     {
-        const auto array_proxy = twriter.make_array_proxy( "LAYER" );
+        const auto array_proxy = twriter.MakeArrayProxy( "LAYER" );
         twriter.WriteEquationLine( "ROW", layer.m_rowNumber );
         twriter.write_line_enum( "CONTEXT", layer.m_context );
         twriter.write_line_enum( "TYPE", layer.m_type );
@@ -423,14 +416,11 @@ void ODB_MATRIX_ENTITY::GenerateFiles( ODB_TREE_WRITER& writer )
 
 
 ODB_LAYER_ENTITY::ODB_LAYER_ENTITY( BOARD* aBoard, PCB_IO_ODBPP* aPlugin,
-      std::map<int, std::vector<BOARD_ITEM*>>& aMap,
-      const PCB_LAYER_ID& aLayerID, const wxString& aLayerName )
-       : ODB_ENTITY_BASE( aBoard, aPlugin ),
-         m_layerItems( aMap ), m_layerID( aLayerID ), m_matrixLayerName( aLayerName )
+    std::map<int, std::vector<BOARD_ITEM*>>& aMap, const PCB_LAYER_ID& aLayerID, const wxString& aLayerName )
+        : ODB_ENTITY_BASE( aBoard, aPlugin ), m_layerItems( aMap ),
+          m_layerID( aLayerID ), m_matrixLayerName( aLayerName )
 {
     m_featuresMgr = std::make_unique<FEATURES_MANAGER>( aBoard, aPlugin, aLayerName );
-    // m_shape_std_node = appendNode( m_layer_node, "ShapeStandard" );
-    // m_profile = std::make_unique<FEATURES_MANAGER>( aBoard );
 
 }
 
@@ -545,7 +535,7 @@ void ODB_LAYER_ENTITY::InitDrillData()
 
                     m_tools.value().AddDrillTools(
                         pad->GetAttribute() == PAD_ATTRIB::PTH ? "PLATED" : "NON_PLATED",
-                        ODB::Double2String( m_ODBSymbolScale * std::min( pad->GetDrillSizeX(), pad->GetDrillSizeY() ) ) );
+                        ODB::SymDouble2String( std::min( pad->GetDrillSizeX(), pad->GetDrillSizeY() ) ) );
                     
                     // for drill features
                     m_layerItems[pad->GetNetCode()].push_back( item );
@@ -574,7 +564,7 @@ void ODB_LAYER_ENTITY::InitDrillData()
 
                     m_tools.value().AddDrillTools(
                         "VIA",
-                        ODB::Double2String( m_ODBSymbolScale * via->GetDrillValue() ) );
+                        ODB::SymDouble2String( via->GetDrillValue() ) );
 
                     // for drill features
                     m_layerItems[via->GetNetCode()].push_back( item );
@@ -590,7 +580,7 @@ void ODB_LAYER_ENTITY::InitDrillData()
 
                     m_tools.value().AddDrillTools(
                         pad->GetAttribute() == PAD_ATTRIB::PTH ? "PLATED" : "NON_PLATED",
-                        ODB::Double2String( m_ODBSymbolScale * pad->GetDrillSizeX() ) );
+                        ODB::SymDouble2String( pad->GetDrillSizeX() ) );
                     
                     // for drill features
                     m_layerItems[pad->GetNetCode()].push_back( item );
@@ -713,20 +703,20 @@ void ODB_STEP_ENTITY::InitEdaData()
             PAD* pad = fp->Pads()[i];
             auto& eda_net = m_edaData.GetNet( pad->GetNetCode() );
 
-            auto& subnet = eda_net.AddSubnet<EDA_DATA::SubnetToeprint>(
+            auto& subnet = eda_net.AddSubnet<EDA_DATA::SUB_NET_TOEPRINT>(
                     &m_edaData,
-                    fp->IsFlipped() ? EDA_DATA::SubnetToeprint::Side::BOTTOM 
-                                    : EDA_DATA::SubnetToeprint::Side::TOP,
-                    comp.m_index, comp.toeprints.size() );
+                    fp->IsFlipped() ? EDA_DATA::SUB_NET_TOEPRINT::SIDE::BOTTOM 
+                                    : EDA_DATA::SUB_NET_TOEPRINT::SIDE::TOP,
+                    comp.m_index, comp.m_toeprints.size() );
             
             m_plugin->GetPadSubnetMap().emplace( pad, &subnet );
 
             const std::shared_ptr<EDA_DATA::PIN> pin = eda_pkg.GetEdaPkgPin( i );
             const EDA_DATA::PIN& pin_ref = *pin;
-            auto& toep = comp.toeprints.emplace_back( pin_ref );
+            auto& toep = comp.m_toeprints.emplace_back( pin_ref );
 
-            toep.m_net_num = eda_net.index;
-            toep.m_subnet_num = subnet.index;
+            toep.m_net_num = eda_net.m_index;
+            toep.m_subnet_num = subnet.m_index;
 
             toep.m_center = ODB::AddXY( pad->GetPosition() );
 
@@ -756,11 +746,11 @@ void ODB_STEP_ENTITY::InitEdaData()
         for( PCB_LAYER_ID layer : zone->GetLayerSet().Seq() )
         {
             auto& eda_net = m_edaData.GetNet( zone->GetNetCode() );
-            auto& subnet = eda_net.AddSubnet<EDA_DATA::SubnetPlane>(
-                &m_edaData,
-                EDA_DATA::SubnetPlane::FillType::SOLID,
-                EDA_DATA::SubnetPlane::CutoutType::EXACT,
-                0 );
+            auto& subnet = eda_net.AddSubnet<EDA_DATA::SUB_NET_PLANE>(
+                                &m_edaData,
+                                EDA_DATA::SUB_NET_PLANE::FILL_TYPE::SOLID,
+                                EDA_DATA::SUB_NET_PLANE::CUTOUT_TYPE::EXACT,
+                                0 );
             m_plugin->GetPlaneSubnetMap().emplace( std::piecewise_construct,
                     std::forward_as_tuple( layer, zone ),
                     std::forward_as_tuple( &subnet ) );
@@ -985,7 +975,6 @@ void ODB_STEP_ENTITY::MakeLayerEntity()
             }
         }
 
-        // m_plugin->GetLoadedFootprintList().push_back( std::move( fp ) );
     }
 
     for( const auto& [layerID, layerName] : m_plugin->GetLayerNameList() )
