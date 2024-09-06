@@ -1461,7 +1461,6 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
     
     try
     {
-        
 
         if( !Pgm().GetSettingsManager().LoadProject( job->m_projectfile ) )
         {
@@ -1494,104 +1493,109 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
         if( !js.is_array() )
             return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
 
-        
-        for( const nlohmann::json& entry : js )
+
+        for( const auto& entry : js )
         {
-            if( entry.empty() || !entry.is_object() )
-                continue;
-
-            wxString fpname = From_UTF8( entry["fpname"].get<std::string>().c_str() );
-            process_lib = fpname;
-            wxFileName odbdir( prjroot, "" );
-            odbdir.AppendDir( "odboutput" );
-            odbdir.AppendDir( fpname );
-            if( !odbdir.DirExists() )
-                wxFileName::Mkdir( odbdir.GetFullPath(), wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL );
-
-            FOOTPRINT* fp = tbl->FootprintLoad( "dfm", fpname, true );
-            
-            if( !fp )
+            for( const auto& obj : entry.items() )
             {
-                // throw std::runtime_error ( "FootprintLoad() returns NULL on not found.\n" );
-                // m_reporter->Report( _( "Loading FOOTPRINT failed\n" ), RPT_SEVERITY_ERROR );
-                nlohmann::json saveJson = nlohmann::json( entry );
-                jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
-                
-                m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s failed.\n" ), fpname ), RPT_SEVERITY_WARNING );
-                continue;
-            }
-            else
-            {
-                m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
-                // std::shared_ptr<FOOTPRINT> fp( static_cast<FOOTPRINT*>( ret->Clone() ) );
-                
-                fp->SetFlags( IS_NEW );
-                fp->SetPosition( VECTOR2I( 0, 0 ) ); // cursor in GAL may not be initialized yet
-
-                // Put it on FRONT layer (note that it might be stored flipped if the lib is an archive
-                // built from a board)
-                if( fp->IsFlipped() )
-                    fp->Flip( fp->GetPosition(), false );
-
-                // Place it in orientation 0 even if it is not saved with orientation 0 in lib (note that
-                // it might be stored in another orientation if the lib is an archive built from a board)
-                fp->SetOrientation( ANGLE_0 );
-                
-                brd = LoadBoard( job->m_filename, true );
-
-                if( !brd )
+                wxString fpname = From_UTF8( obj.key() );
+                process_lib = fpname;
+                wxFileName odbdir( prjroot, "" );
+                odbdir.AppendDir( "odboutput" );
+                odbdir.AppendDir( fpname );
+                if( odbdir.DirExists() )
                 {
-                    m_reporter->Report( _( "Loading board failed\n" ), RPT_SEVERITY_ERROR );
-                    return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
-                }
-
-                if( brd )
-                {
-                    brd->Add( fp, ADD_MODE::APPEND );
-                    brd->BuildListOfNets();
-                }
-
-                STRING_UTF8_MAP props;
-                props["units"] = job->m_units == JOB_EXPORT_PCB_IPC2581::IPC2581_UNITS::MILLIMETERS ? "mm"
-                                                                                                    : "inch";
-                props["sigfig"] = wxString::Format( "%d", job->m_precision );
-                props["version"] = job->m_version == JOB_EXPORT_PCB_IPC2581::IPC2581_VERSION::C ? "C" : "B";
-                props["OEMRef"] = job->m_colInternalId;
-                props["mpn"] = job->m_colMfgPn;
-                props["mfg"] = job->m_colMfg;
-                props["dist"] = job->m_colDist;
-                props["distpn"] = job->m_colDistPn;
-
-                // wxString tempFile = wxFileName::CreateTempFileName( wxS( "pcbnew_ipc" ) );
-                try
-                {
-                    IO_RELEASER<PCB_IO> pi( PCB_IO_MGR::PluginFind( PCB_IO_MGR::ODBPP ) );
-                    pi->SetProgressReporter( m_progressReporter );
-                    pi->SaveBoard( odbdir.GetFullPath(), brd, &props );
-                    
-                }
-                catch( const std::exception& ioe )
-                {
-                    nlohmann::json saveJson = nlohmann::json( entry );
-                    jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
-                    m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
-
-                    m_reporter->Report( wxString::Format( _( "Error generating ODB file %s.\n%s" ),
-                                                        fpname, ioe.what() ),
-                                        RPT_SEVERITY_INFO );
                     continue;
-                    
                 }
-                
-                if( brd )
+                else
                 {
-                    delete brd;
-                    brd = nullptr;
+                    m_reporter->Report( wxString::Format( _( "Mkdir %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
+                    wxFileName::Mkdir( odbdir.GetFullPath(), wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL );
                 }
 
-            }
+                FOOTPRINT* fp = tbl->FootprintLoad( "dfm", fpname, true );
+                
+                if( !fp )
+                {
+                    // throw std::runtime_error ( "FootprintLoad() returns NULL on not found.\n" );
+                    // m_reporter->Report( _( "Loading FOOTPRINT failed\n" ), RPT_SEVERITY_ERROR );
+                    // nlohmann::json saveJson = nlohmann::json( entry );
+                    // jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
+                    
+                    m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s failed.\n" ), fpname ), RPT_SEVERITY_WARNING );
+                    continue;
+                }
+                else
+                {
+                    m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
+                    // std::shared_ptr<FOOTPRINT> fp( static_cast<FOOTPRINT*>( ret->Clone() ) );
+                    
+                    fp->SetFlags( IS_NEW );
+                    fp->SetPosition( VECTOR2I( 0, 0 ) ); // cursor in GAL may not be initialized yet
 
-            
+                    // Put it on FRONT layer (note that it might be stored flipped if the lib is an archive
+                    // built from a board)
+                    if( fp->IsFlipped() )
+                        fp->Flip( fp->GetPosition(), false );
+
+                    // Place it in orientation 0 even if it is not saved with orientation 0 in lib (note that
+                    // it might be stored in another orientation if the lib is an archive built from a board)
+                    fp->SetOrientation( ANGLE_0 );
+                    
+                    brd = LoadBoard( job->m_filename, true );
+
+                    if( !brd )
+                    {
+                        m_reporter->Report( _( "Loading board failed\n" ), RPT_SEVERITY_ERROR );
+                        return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
+                    }
+
+                    if( brd )
+                    {
+                        brd->Add( fp, ADD_MODE::APPEND );
+                        brd->BuildListOfNets();
+                    }
+
+                    STRING_UTF8_MAP props;
+                    props["units"] = job->m_units == JOB_EXPORT_PCB_IPC2581::IPC2581_UNITS::MILLIMETERS ? "mm"
+                                                                                                        : "inch";
+                    props["sigfig"] = wxString::Format( "%d", job->m_precision );
+                    props["version"] = job->m_version == JOB_EXPORT_PCB_IPC2581::IPC2581_VERSION::C ? "C" : "B";
+                    props["OEMRef"] = job->m_colInternalId;
+                    props["mpn"] = job->m_colMfgPn;
+                    props["mfg"] = job->m_colMfg;
+                    props["dist"] = job->m_colDist;
+                    props["distpn"] = job->m_colDistPn;
+
+                    // wxString tempFile = wxFileName::CreateTempFileName( wxS( "pcbnew_ipc" ) );
+                    try
+                    {
+                        IO_RELEASER<PCB_IO> pi( PCB_IO_MGR::PluginFind( PCB_IO_MGR::ODBPP ) );
+                        pi->SetProgressReporter( m_progressReporter );
+                        pi->SaveBoard( odbdir.GetFullPath(), brd, &props );
+                        
+                    }
+                    catch( const std::exception& ioe )
+                    {
+                        // nlohmann::json saveJson = nlohmann::json( entry );
+                        // jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
+                        m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s success.\n" ), fpname ), RPT_SEVERITY_INFO );
+
+                        m_reporter->Report( wxString::Format( _( "Error generating ODB file %s.\n%s" ),
+                                                            fpname, ioe.what() ),
+                                            RPT_SEVERITY_INFO );
+                        continue;
+                        
+                    }
+                    
+                    if( brd )
+                    {
+                        delete brd;
+                        brd = nullptr;
+                    }
+
+                }
+            }
         }
 
         jsonFileStream.flush();
