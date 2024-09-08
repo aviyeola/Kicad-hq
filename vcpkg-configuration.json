@@ -4,7 +4,6 @@
     "kind": "git",
     "repository": "https://github.com/microsoft/vcpkg",
     "baseline": "3f530d4827b064f5894e94a8946473d40999826e"
-    "baseline": "3f530d4827b064f5894e94a8946473d40999826e"
   },
   "registries": [
     {
