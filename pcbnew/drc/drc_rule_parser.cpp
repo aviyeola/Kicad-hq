@@ -482,6 +482,22 @@ void DRC_RULES_PARSER::parseConstraint( DRC_RULE* aRule )
 
         switch( token )
         {
+        case T_within_diff_pairs:
+            if( c.m_Type != SKEW_CONSTRAINT )
+            {
+                reportError( _( "within_diff_pairs option invalid for constraint type." ) );
+                break;
+            }
+
+            c.SetOption( DRC_CONSTRAINT::OPTIONS::SKEW_WITHIN_DIFF_PAIRS );
+
+            if( (int) NextTok() != DSN_RIGHT )
+            {
+                reportError( wxString::Format( _( "Unrecognized item '%s'." ), FromUTF8() ) );
+                parseUnknown();
+            }
+
+            break;
         case T_min:
             token = NextTok();
 

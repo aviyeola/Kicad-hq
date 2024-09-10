@@ -176,7 +176,7 @@ DIALOG_SYMBOL_FIELDS_TABLE::DIALOG_SYMBOL_FIELDS_TABLE( SCH_EDIT_FRAME* parent )
         m_schSettings( parent->Schematic().Settings() )
 {
     // Get all symbols from the list of schematic sheets
-    m_parent->Schematic().GetSheets().GetSymbols( m_symbolsList, false );
+    m_parent->Schematic().BuildUnorderedSheetList().GetSymbols( m_symbolsList, false );
 
     m_bRefresh->SetBitmap( KiBitmapBundle( BITMAPS::small_refresh ) );
     m_bRefreshPreview->SetBitmap( KiBitmapBundle( BITMAPS::small_refresh ) );
@@ -343,8 +343,8 @@ void DIALOG_SYMBOL_FIELDS_TABLE::SetupColumnProperties( int aCol )
     else if( m_dataModel->GetColFieldName( aCol ) == GetCanonicalFieldName( DATASHEET_FIELD ) )
     {
         // set datasheet column viewer button
-        attr->SetEditor(
-                new GRID_CELL_URL_EDITOR( this, PROJECT_SCH::SchSearchS( &Prj() ) ) );
+        attr->SetEditor( new GRID_CELL_URL_EDITOR( this, PROJECT_SCH::SchSearchS( &Prj() ),
+                                                   &m_parent->Schematic() ) );
         m_grid->SetColAttr( aCol, attr );
     }
     else if( m_dataModel->ColIsQuantity( aCol ) || m_dataModel->ColIsItemNumber( aCol ) )
@@ -421,7 +421,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::SetupAllColumnProperties()
                 int textWidth = m_dataModel->GetDataWidth( col ) + COLUMN_MARGIN;
                 int maxWidth = defaultDlgSize.x / 3;
 
-                m_grid->SetColSize( col, Clamp( 100, textWidth, maxWidth ) );
+                m_grid->SetColSize( col, std::clamp( textWidth, 100, maxWidth ) );
             }
         }
         else
@@ -677,6 +677,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnAddField( wxCommandEvent& event )
     SetupColumnProperties( m_dataModel->GetColsCount() - 1 );
 
     syncBomPresetSelection();
+    OnModify();
 }
 
 
@@ -723,6 +724,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnRemoveField( wxCommandEvent& event )
     m_grid->ProcessTableMessage( msg );
 
     syncBomPresetSelection();
+    OnModify();
 }
 
 
@@ -766,6 +768,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnRenameField( wxCommandEvent& event )
     m_fieldsCtrl->SetTextValue( newFieldName, row, LABEL_COLUMN );
 
     syncBomPresetSelection();
+    OnModify();
 }
 
 
@@ -997,6 +1000,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnColLabelChange( wxDataViewEvent& aEvent )
 void DIALOG_SYMBOL_FIELDS_TABLE::OnTableValueChanged( wxGridEvent& aEvent )
 {
     m_grid->ForceRefresh();
+    OnModify();
 }
 
 
@@ -1147,7 +1151,10 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnSizeFieldList( wxSizeEvent& event )
 void DIALOG_SYMBOL_FIELDS_TABLE::OnSaveAndContinue( wxCommandEvent& aEvent )
 {
     if( TransferDataFromWindow() )
+    {
         m_parent->SaveProject();
+        ClearModify();
+    }
 }
 
 
@@ -1268,7 +1275,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnExport( wxCommandEvent& aEvent )
 
     if( path.IsEmpty() )
     {
-        DisplayError( this, _( "No filename specified in exporter" ) );
+        DisplayError( this, _( "No output file specified in Export tab." ) );
         return;
     }
 
@@ -1382,9 +1389,7 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnClose( wxCloseEvent& aEvent )
 
     wxCommandEvent* evt = new wxCommandEvent( EDA_EVT_CLOSE_DIALOG_SYMBOL_FIELDS_TABLE, wxID_ANY );
 
-    wxWindow* parent = GetParent();
-
-    if( parent )
+    if( wxWindow* parent = GetParent() )
         wxQueueEvent( parent, evt );
 }
 
@@ -2211,10 +2216,8 @@ void DIALOG_SYMBOL_FIELDS_TABLE::savePresetsToSchematic()
 void DIALOG_SYMBOL_FIELDS_TABLE::OnSchItemsAdded( SCHEMATIC&              aSch,
                                                   std::vector<SCH_ITEM*>& aSchItem )
 {
-    SCH_SHEET_LIST     allSheets = m_parent->Schematic().GetSheets();
     SCH_REFERENCE_LIST allRefs;
-
-    allSheets.GetSymbols( allRefs );
+    m_parent->Schematic().BuildUnorderedSheetList().GetSymbols( allRefs );
 
     for( SCH_ITEM* item : aSchItem )
     {
@@ -2282,10 +2285,8 @@ void DIALOG_SYMBOL_FIELDS_TABLE::OnSchItemsRemoved( SCHEMATIC&              aSch
 void DIALOG_SYMBOL_FIELDS_TABLE::OnSchItemsChanged( SCHEMATIC&              aSch,
                                                     std::vector<SCH_ITEM*>& aSchItem )
 {
-    SCH_SHEET_LIST     allSheets = m_parent->Schematic().GetSheets();
     SCH_REFERENCE_LIST allRefs;
-
-    allSheets.GetSymbols( allRefs );
+    m_parent->Schematic().BuildUnorderedSheetList().GetSymbols( allRefs );
 
     for( SCH_ITEM* item : aSchItem )
     {
@@ -2363,7 +2364,6 @@ SCH_REFERENCE_LIST
 DIALOG_SYMBOL_FIELDS_TABLE::getSymbolReferences( SCH_SYMBOL*         aSymbol,
                                                  SCH_REFERENCE_LIST& aCachedRefs )
 {
-    SCH_SHEET_LIST     allSheets = m_parent->Schematic().GetSheets();
     SCH_REFERENCE_LIST symbolRefs;
 
     for( size_t i = 0; i < aCachedRefs.GetCount(); i++ )
@@ -2383,7 +2383,7 @@ DIALOG_SYMBOL_FIELDS_TABLE::getSymbolReferences( SCH_SYMBOL*         aSymbol,
 
 SCH_REFERENCE_LIST DIALOG_SYMBOL_FIELDS_TABLE::getSheetSymbolReferences( SCH_SHEET& aSheet )
 {
-    SCH_SHEET_LIST     allSheets = m_parent->Schematic().GetSheets();
+    SCH_SHEET_LIST     allSheets = m_parent->Schematic().BuildUnorderedSheetList();
     SCH_REFERENCE_LIST sheetRefs;
 
     // We need to operate on all instances of the sheet

@@ -760,17 +760,16 @@ void CADSTAR_PCB_ARCHIVE_LOADER::loadDesignRules()
                                                    // so set to minimum permitted in KiCad (2 mils)
     bds.m_HoleClearance = 0; // Testing suggests cadstar might not have a copper-to-hole clearance
 
-    auto applyNetClassRule =
-            [&]( wxString aID, std::shared_ptr<NETCLASS>& aNetClassPtr )
-            {
-                int value = -1;
-                applyRule( aID, &value );
+    auto applyNetClassRule = [&]( wxString aID, const std::shared_ptr<NETCLASS>& aNetClassPtr )
+    {
+        int value = -1;
+        applyRule( aID, &value );
 
-                if( value != -1 )
-                    aNetClassPtr->SetClearance( value );
-            };
+        if( value != -1 )
+            aNetClassPtr->SetClearance( value );
+    };
 
-    applyNetClassRule( "T_T", bds.m_NetSettings->m_DefaultNetClass );
+    applyNetClassRule( "T_T", bds.m_NetSettings->GetDefaultNetclass() );
 
     wxLogWarning( _( "KiCad design rules are different from CADSTAR ones. Only the compatible "
                      "design rules were imported. It is recommended that you review the design "
@@ -1024,15 +1023,15 @@ PAD* CADSTAR_PCB_ARCHIVE_LOADER::getKiCadPad( const COMPONENT_PAD& aCadstarPad, 
     switch( aCadstarPad.Side )
     {
     case PAD_SIDE::MAXIMUM: //Bottom side
-        padLayerSet |= LSET( 3, B_Cu, B_Paste, B_Mask );
+        padLayerSet |= LSET( { B_Cu, B_Paste, B_Mask } );
         break;
 
     case PAD_SIDE::MINIMUM: //TOP side
-        padLayerSet |= LSET( 3, F_Cu, F_Paste, F_Mask );
+        padLayerSet |= LSET( { F_Cu, F_Paste, F_Mask } );
         break;
 
     case PAD_SIDE::THROUGH_HOLE:
-        padLayerSet = LSET::AllCuMask() | LSET( 4, F_Mask, B_Mask, F_Paste, B_Paste );
+        padLayerSet = LSET::AllCuMask() | LSET( { F_Mask, B_Mask, F_Paste, B_Paste } );
         break;
 
     default:
@@ -1120,7 +1119,7 @@ PAD* CADSTAR_PCB_ARCHIVE_LOADER::getKiCadPad( const COMPONENT_PAD& aCadstarPad, 
             // prevent DRC errors.
             // TODO: This could be a custom padstack, update when KiCad supports padstacks
             pad->SetAttribute( PAD_ATTRIB::SMD );
-            pad->SetLayerSet( LSET( 1, F_Mask ) );
+            pad->SetLayerSet( LSET( F_Mask ) );
         }
 
         // zero sized pads seems to break KiCad so lets make it very small instead
@@ -4047,18 +4046,15 @@ NETINFO_ITEM* CADSTAR_PCB_ARCHIVE_LOADER::getKiCadNet( const NET_ID& aCadstarNet
                 netClassName += wxT( " | Spacing class: " ) + sp.Name;
             }
 
-            netclass.reset( new NETCLASS( *netSettings->m_DefaultNetClass ) );
+            netclass.reset( new NETCLASS( *netSettings->GetDefaultNetclass() ) );
             netclass->SetName( netClassName );
-            netSettings->m_NetClasses[ netClassName ] = netclass;
+            netSettings->SetNetclass( netClassName, netclass );
             netclass->SetTrackWidth( getKiCadLength( rc.OptimalWidth ) );
             m_netClassMap.insert( { key, netclass } );
         }
 
-        m_board->GetDesignSettings().m_NetSettings->m_NetClassPatternAssignments.push_back(
-                {
-                    std::make_unique<EDA_COMBINED_MATCHER>( newName, CTX_NETCLASS ),
-                    netclass->GetName()
-                } );
+        m_board->GetDesignSettings().m_NetSettings->SetNetclassPatternAssignment(
+                newName, netclass->GetName() );
 
         netInfo->SetNetClass( netclass );
         m_board->Add( netInfo, ADD_MODE::APPEND );
@@ -4162,10 +4158,10 @@ LSET CADSTAR_PCB_ARCHIVE_LOADER::getKiCadLayerSet( const LAYER_ID& aCadstarLayer
     switch( layerType )
     {
     case LAYER_TYPE::ALLDOC:
-        return LSET( 4, PCB_LAYER_ID::Dwgs_User,
-                        PCB_LAYER_ID::Cmts_User,
-                        PCB_LAYER_ID::Eco1_User,
-                        PCB_LAYER_ID::Eco2_User )
+        return LSET( { PCB_LAYER_ID::Dwgs_User,
+                       PCB_LAYER_ID::Cmts_User,
+                       PCB_LAYER_ID::Eco1_User,
+                       PCB_LAYER_ID::Eco2_User } )
                 | LSET::UserDefinedLayers();
 
     case LAYER_TYPE::ALLELEC:
@@ -4173,10 +4169,10 @@ LSET CADSTAR_PCB_ARCHIVE_LOADER::getKiCadLayerSet( const LAYER_ID& aCadstarLayer
 
     case LAYER_TYPE::ALLLAYER:
         return LSET::AllCuMask( m_numCopperLayers )
-                | LSET( 4, PCB_LAYER_ID::Dwgs_User,
-                           PCB_LAYER_ID::Cmts_User,
-                           PCB_LAYER_ID::Eco1_User,
-                           PCB_LAYER_ID::Eco2_User )
+                | LSET( { PCB_LAYER_ID::Dwgs_User,
+                          PCB_LAYER_ID::Cmts_User,
+                          PCB_LAYER_ID::Eco1_User,
+                          PCB_LAYER_ID::Eco2_User } )
                 | LSET::UserDefinedLayers()
                 | LSET::AllBoardTechMask();
 

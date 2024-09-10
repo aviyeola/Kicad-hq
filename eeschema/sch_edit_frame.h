@@ -142,6 +142,8 @@ public:
 
     SCHEMATIC& Schematic() const;
 
+    std::unique_ptr<GRID_HELPER> MakeGridHelper() override;
+
     /**
      * Allow edit frame to show/hide hidden pins.
      */
@@ -158,6 +160,11 @@ public:
      * @return True if the project file was loaded correctly.
      */
     bool LoadProjectSettings();
+
+    /**
+     * Load the drawing sheet file.
+     */
+    void LoadDrawingSheet();
 
     void ShowSchematicSetupDialog( const wxString& aInitialPage = wxEmptyString );
 
@@ -523,10 +530,10 @@ public:
      */
     bool TrimWire( SCH_COMMIT* aCommit, const VECTOR2I& aStart, const VECTOR2I& aEnd );
 
-    void OnOpenPcbnew( wxCommandEvent& event );
-    void OnOpenCvpcb( wxCommandEvent& event );
-    void OnUpdatePCB( wxCommandEvent& event );
-    void OnAnnotate( wxCommandEvent& event );
+    void OnOpenPcbnew();
+    void OnOpenCvpcb();
+    void OnUpdatePCB();
+    void OnAnnotate();
 
     /**
      * Verify that \a aSheet will not cause a recursion error in \a aCurrentSheet.
@@ -715,6 +722,15 @@ public:
         return m_items_to_repeat;
     }
 
+    /**
+     * Clear the list of items which are to be repeated with the insert key.
+     * These objects are owned by this container.
+     */
+    void ClearRepeatItemsList()
+    {
+        m_items_to_repeat.clear();
+    }
+
     EDA_ITEM* GetItem( const KIID& aId ) const override;
 
     /**
@@ -871,7 +887,8 @@ public:
     void RefreshNetNavigator( const NET_NAVIGATOR_ITEM_DATA* aSelection = nullptr );
 
     void MakeNetNavigatorNode( const wxString& aNetName, wxTreeItemId aParentId,
-                               const NET_NAVIGATOR_ITEM_DATA* aSelection = nullptr );
+                               const NET_NAVIGATOR_ITEM_DATA* aSelection,
+                               bool aSingleSheetSchematic );
 
     void SelectNetNavigatorItem( const NET_NAVIGATOR_ITEM_DATA* aSelection = nullptr );
 
@@ -912,6 +929,10 @@ protected:
     void unitsChangeRefresh() override;
 
     void updateSelectionFilterVisbility() override;
+
+#ifdef KICAD_IPC_API
+    void onPluginAvailabilityChanged( wxCommandEvent& aEvt );
+#endif
 
 private:
     // Called when resizing the Hierarchy Navigator panel
@@ -965,7 +986,7 @@ private:
      *  @param aFileType SCH_FILE_T value for file type
      */
     bool importFile( const wxString& aFileName, int aFileType,
-                     const STRING_UTF8_MAP* aProperties = nullptr );
+                     const std::map<std::string, UTF8>* aProperties = nullptr );
 
     /**
      * Save \a aSheet to a schematic file.

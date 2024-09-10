@@ -23,6 +23,7 @@
 
 #include <kicommon.h>
 #include <layer_ids.h>
+#include <lseq.h>
 #include <wx/string.h>
 #include "job.h"
 
@@ -40,6 +41,10 @@ public:
 
     bool m_blackAndWhite;
     bool m_sketchPadsOnFabLayers;
+    bool m_hideDNPFPsOnFabLayers;
+    bool m_sketchDNPFPsOnFabLayers;
+    bool m_crossoutDNPFPsOnFabLayers;
+
     LSEQ m_printMaskLayer;
 };
 

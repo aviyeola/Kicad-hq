@@ -761,9 +761,12 @@ int PCB_POINT_EDITOR::movePoint( const TOOL_EVENT& aEvent )
     if( !m_editPoints || !m_editPoints->GetParent() || !HasPoint() )
         return 0;
 
-    BOARD_COMMIT commit( frame() );
+    PCB_BASE_EDIT_FRAME* editFrame = getEditFrame<PCB_BASE_EDIT_FRAME>();
+
+    BOARD_COMMIT commit( editFrame );
     commit.Stage( m_editPoints->GetParent(), CHT_MODIFY );
 
+    VECTOR2I pt = editFrame->GetOriginTransforms().ToDisplayAbs( m_editedPoint->GetPosition() );
     wxString title;
     wxString msg;
 
@@ -778,11 +781,12 @@ int PCB_POINT_EDITOR::movePoint( const TOOL_EVENT& aEvent )
         msg = _( "Move Corner" );
     }
 
-    WX_PT_ENTRY_DIALOG dlg( frame(), title, _( "X:" ), _( "Y:" ), m_editedPoint->GetPosition() );
+    WX_PT_ENTRY_DIALOG dlg( editFrame, title, _( "X:" ), _( "Y:" ), pt );
 
     if( dlg.ShowModal() == wxID_OK )
     {
-        m_editedPoint->SetPosition( dlg.GetValue() );
+        pt = editFrame->GetOriginTransforms().FromDisplayAbs( dlg.GetValue() );
+        m_editedPoint->SetPosition( pt );
         updateItem( &commit );
         commit.Push( msg );
     }
@@ -1389,11 +1393,9 @@ void PCB_POINT_EDITOR::updateItem( BOARD_COMMIT* aCommit )
             for( unsigned i = 0; i < m_editPoints->LinesSize(); ++i )
             {
                 if( !isModified( m_editPoints->Line( i ) ) )
-                    m_editPoints->Line( i ).SetConstraint(
-                            new EC_PERPLINE( m_editPoints->Line( i ) ) );
+                    m_editPoints->Line( i ).SetConstraint( new EC_PERPLINE( m_editPoints->Line( i ) ) );
             }
 
-            validatePolygon( outline );
             break;
         }
 
@@ -1407,7 +1409,7 @@ void PCB_POINT_EDITOR::updateItem( BOARD_COMMIT* aCommit )
             else if( isModified( m_editPoints->Point( BEZIER_END ) ) )
                 shape->SetEnd( m_editPoints->Point( BEZIER_END ).GetPosition() );
 
-            shape->RebuildBezierToSegmentsPointsList( shape->GetWidth() );
+            shape->RebuildBezierToSegmentsPointsList( ARC_HIGH_DEF );
             break;
 
         default:        // suppress warnings
@@ -1589,7 +1591,6 @@ void PCB_POINT_EDITOR::updateItem( BOARD_COMMIT* aCommit )
                 m_editPoints->Line( i ).SetConstraint( new EC_PERPLINE( m_editPoints->Line( i ) ) );
         }
 
-        validatePolygon( outline );
         zone->HatchBorder();
         break;
     }
@@ -1841,12 +1842,6 @@ void PCB_POINT_EDITOR::updateItem( BOARD_COMMIT* aCommit )
     getView()->Update( item );
 
     frame()->SetMsgPanel( item );
-}
-
-
-bool PCB_POINT_EDITOR::validatePolygon( SHAPE_POLY_SET& aPoly ) const
-{
-    return true;
 }
 
 
@@ -2544,7 +2539,6 @@ int PCB_POINT_EDITOR::removeCorner( const TOOL_EVENT& aEvent )
             // the usual case: remove just the corner when there are >3 vertices
             commit.Modify( item );
             polygon->RemoveVertex( vertexIdx );
-            validatePolygon( *polygon );
         }
         else
         {

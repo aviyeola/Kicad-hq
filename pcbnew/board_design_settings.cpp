@@ -24,6 +24,7 @@
 #include <pcb_dimension.h>
 #include <pcb_track.h>
 #include <layer_ids.h>
+#include <lset.h>
 #include <kiface_base.h>
 #include <pad.h>
 #include <board_design_settings.h>
@@ -178,7 +179,8 @@ BOARD_DESIGN_SETTINGS::BOARD_DESIGN_SETTINGS( JSON_SETTINGS* aParent, const std:
     m_DRCSeverities[ DRCE_DUPLICATE_FOOTPRINT ] = RPT_SEVERITY_WARNING;
     m_DRCSeverities[ DRCE_EXTRA_FOOTPRINT ] = RPT_SEVERITY_WARNING;
     m_DRCSeverities[ DRCE_NET_CONFLICT ] = RPT_SEVERITY_WARNING;
-    m_DRCSeverities[ DRCE_SCHEMATIC_PARITY_ISSUES ] = RPT_SEVERITY_WARNING;
+    m_DRCSeverities[ DRCE_SCHEMATIC_PARITY ] = RPT_SEVERITY_WARNING;
+    m_DRCSeverities[ DRCE_FOOTPRINT_FILTERS ] = RPT_SEVERITY_IGNORE;
 
     m_DRCSeverities[ DRCE_OVERLAPPING_SILK ] = RPT_SEVERITY_WARNING;
     m_DRCSeverities[ DRCE_SILK_CLEARANCE ] = RPT_SEVERITY_WARNING;
@@ -210,6 +212,8 @@ BOARD_DESIGN_SETTINGS::BOARD_DESIGN_SETTINGS( JSON_SETTINGS* aParent, const std:
     m_SolderPasteMarginRatio = DEFAULT_SOLDERPASTE_RATIO;
 
     m_AllowSoldermaskBridgesInFPs = false;
+    m_TentViasFront = true;
+    m_TentViasBack = true;
 
     // Layer thickness for 3D viewer
     m_boardThickness = pcbIUScale.mmToIU( DEFAULT_BOARD_THICKNESS_MM );
@@ -552,7 +556,6 @@ BOARD_DESIGN_SETTINGS::BOARD_DESIGN_SETTINGS( JSON_SETTINGS* aParent, const std:
                     entry["td_curve_segcount"]  = td_prm->m_CurveSegCount;
                     entry["td_width_to_size_filter_ratio"] = td_prm->m_WidthtoSizeFilterRatio;
                     entry["td_allow_use_two_tracks"] = td_prm->m_AllowUseTwoTracks;
-                    entry["td_curve_segcount"]  = td_prm->m_CurveSegCount;
                     entry["td_on_pad_in_zone"]  = td_prm->m_TdOnPadsInZones;
 
                     js.push_back( entry );
@@ -599,9 +602,6 @@ BOARD_DESIGN_SETTINGS::BOARD_DESIGN_SETTINGS( JSON_SETTINGS* aParent, const std:
 
                         if( entry.contains( "td_allow_use_two_tracks" ) )
                             td_prm->m_AllowUseTwoTracks = entry["td_allow_use_two_tracks"].get<bool>();
-
-                        if( entry.contains( "td_curve_segcount" ) )
-                            td_prm->m_CurveSegCount = entry["td_curve_segcount"].get<int>();
 
                         if( entry.contains( "td_on_pad_in_zone" ) )
                             td_prm->m_TdOnPadsInZones = entry["td_on_pad_in_zone"].get<bool>();
@@ -955,6 +955,8 @@ void BOARD_DESIGN_SETTINGS::initFromOther( const BOARD_DESIGN_SETTINGS& aOther )
     m_SolderPasteMargin           = aOther.m_SolderPasteMargin;
     m_SolderPasteMarginRatio      = aOther.m_SolderPasteMarginRatio;
     m_AllowSoldermaskBridgesInFPs = aOther.m_AllowSoldermaskBridgesInFPs;
+    m_TentViasFront               = aOther.m_TentViasFront;
+    m_TentViasBack                = aOther.m_TentViasBack;
     m_DefaultFPTextItems          = aOther.m_DefaultFPTextItems;
 
     std::copy( std::begin( aOther.m_LineThickness ), std::end( aOther.m_LineThickness ),
@@ -1043,6 +1045,8 @@ bool BOARD_DESIGN_SETTINGS::operator==( const BOARD_DESIGN_SETTINGS& aOther ) co
     if( m_SolderPasteMargin           != aOther.m_SolderPasteMargin ) return false;
     if( m_SolderPasteMarginRatio      != aOther.m_SolderPasteMarginRatio ) return false;
     if( m_AllowSoldermaskBridgesInFPs != aOther.m_AllowSoldermaskBridgesInFPs ) return false;
+    if( m_TentViasFront               != aOther.m_TentViasFront ) return false;
+    if( m_TentViasBack                != aOther.m_TentViasBack ) return false;
     if( m_DefaultFPTextItems          != aOther.m_DefaultFPTextItems ) return false;
 
     if( !std::equal( std::begin( m_LineThickness ), std::end( m_LineThickness ),
@@ -1271,9 +1275,9 @@ int BOARD_DESIGN_SETTINGS::GetBiggestClearanceValue() const
 
 int BOARD_DESIGN_SETTINGS::GetSmallestClearanceValue() const
 {
-    int clearance = m_NetSettings->m_DefaultNetClass->GetClearance();
+    int clearance = m_NetSettings->GetDefaultNetclass()->GetClearance();
 
-    for( const auto& [ name, netclass ] : m_NetSettings->m_NetClasses )
+    for( const auto& [name, netclass] : m_NetSettings->GetNetclasses() )
         clearance = std::min( clearance, netclass->GetClearance() );
 
     return clearance;
@@ -1292,7 +1296,7 @@ int BOARD_DESIGN_SETTINGS::GetCurrentViaSize() const
     if( m_useCustomTrackVia )
         return m_customViaSize.m_Diameter;
     else if( m_viaSizeIndex == 0 )
-        return m_NetSettings->m_DefaultNetClass->GetViaDiameter();
+        return m_NetSettings->GetDefaultNetclass()->GetViaDiameter();
     else
         return m_ViasDimensionsList[ m_viaSizeIndex ].m_Diameter;
 }
@@ -1305,7 +1309,7 @@ int BOARD_DESIGN_SETTINGS::GetCurrentViaDrill() const
     if( m_useCustomTrackVia )
         drill = m_customViaSize.m_Drill;
     else if( m_viaSizeIndex == 0 )
-        drill = m_NetSettings->m_DefaultNetClass->GetViaDrill();
+        drill = m_NetSettings->GetDefaultNetclass()->GetViaDrill();
     else
         drill = m_ViasDimensionsList[ m_viaSizeIndex ].m_Drill;
 
@@ -1325,7 +1329,7 @@ int BOARD_DESIGN_SETTINGS::GetCurrentTrackWidth() const
     if( m_useCustomTrackVia )
         return m_customTrackWidth;
     else if( m_trackWidthIndex == 0 )
-        return m_NetSettings->m_DefaultNetClass->GetTrackWidth();
+        return m_NetSettings->GetDefaultNetclass()->GetTrackWidth();
     else
         return m_TrackWidthList[ m_trackWidthIndex ];
 }
@@ -1351,10 +1355,10 @@ int BOARD_DESIGN_SETTINGS::GetCurrentDiffPairWidth() const
     }
     else if( m_diffPairIndex == 0 )
     {
-        if( m_NetSettings->m_DefaultNetClass->HasDiffPairWidth() )
-            return m_NetSettings->m_DefaultNetClass->GetDiffPairWidth();
+        if( m_NetSettings->GetDefaultNetclass()->HasDiffPairWidth() )
+            return m_NetSettings->GetDefaultNetclass()->GetDiffPairWidth();
         else
-            return m_NetSettings->m_DefaultNetClass->GetTrackWidth();
+            return m_NetSettings->GetDefaultNetclass()->GetTrackWidth();
     }
     else
     {
@@ -1371,10 +1375,10 @@ int BOARD_DESIGN_SETTINGS::GetCurrentDiffPairGap() const
     }
     else if( m_diffPairIndex == 0 )
     {
-        if( m_NetSettings->m_DefaultNetClass->HasDiffPairGap() )
-            return m_NetSettings->m_DefaultNetClass->GetDiffPairGap();
+        if( m_NetSettings->GetDefaultNetclass()->HasDiffPairGap() )
+            return m_NetSettings->GetDefaultNetclass()->GetDiffPairGap();
         else
-            return m_NetSettings->m_DefaultNetClass->GetClearance();
+            return m_NetSettings->GetDefaultNetclass()->GetClearance();
     }
     else
     {
@@ -1391,8 +1395,8 @@ int BOARD_DESIGN_SETTINGS::GetCurrentDiffPairViaGap() const
     }
     else if( m_diffPairIndex == 0 )
     {
-        if( m_NetSettings->m_DefaultNetClass->HasDiffPairViaGap() )
-            return m_NetSettings->m_DefaultNetClass->GetDiffPairViaGap();
+        if( m_NetSettings->GetDefaultNetclass()->HasDiffPairViaGap() )
+            return m_NetSettings->GetDefaultNetclass()->GetDiffPairViaGap();
         else
             return GetCurrentDiffPairGap();
     }

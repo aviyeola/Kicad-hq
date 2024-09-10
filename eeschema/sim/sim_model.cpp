@@ -33,7 +33,7 @@
 #include <sim/sim_model_l_mutual.h>
 #include <sim/sim_model_ngspice.h>
 #include <sim/sim_model_r_pot.h>
-#include <sim/sim_model_kibis.h>
+#include <sim/sim_model_ibis.h>
 #include <sim/sim_model_source.h>
 #include <sim/sim_model_raw_spice.h>
 #include <sim/sim_model_subckt.h>
@@ -41,7 +41,7 @@
 #include <sim/sim_model_tline.h>
 #include <sim/sim_model_xspice.h>
 #include <sim/sim_lib_mgr.h>
-#include <sim/sim_library_kibis.h>
+#include <sim/sim_library_ibis.h>
 
 #include <boost/algorithm/string.hpp>
 #include <fmt/core.h>
@@ -91,7 +91,7 @@ SIM_MODEL::DEVICE_INFO SIM_MODEL::DeviceInfo( DEVICE_T aDeviceType )
 
     case DEVICE_T::SUBCKT:    return { "SUBCKT",  "Subcircuit",                   false };
     case DEVICE_T::XSPICE:    return { "XSPICE",  "XSPICE Code Model",            true  };
-    case DEVICE_T::SPICE:     return { "SPICE",   "Raw Spice Element",            true  };
+    case DEVICE_T::SPICE:     return { "SPICE",   "Raw SPICE Element",            true  };
 
     default:    wxFAIL;       return {};
     }
@@ -423,7 +423,7 @@ TYPE SIM_MODEL::ReadTypeFromFields( const std::vector<SCH_FIELD>& aFields, REPOR
 void SIM_MODEL::ReadDataFields( const std::vector<SCH_FIELD>* aFields,
                                 const std::vector<SCH_PIN*>& aPins )
 {
-    bool diffMode = GetFieldValue( aFields, SIM_LIBRARY_KIBIS::DIFF_FIELD ) == "1";
+    bool diffMode = GetFieldValue( aFields, SIM_LIBRARY_IBIS::DIFF_FIELD ) == "1";
     SwitchSingleEndedDiff( diffMode );
 
     m_serializer->ParseEnable( GetFieldValue( aFields, SIM_LEGACY_ENABLE_FIELD_V7 ) );
@@ -794,11 +794,9 @@ bool SIM_MODEL::PARAM::INFO::Matches( const std::string& aParamName ) const
 
 int SIM_MODEL::doFindParam( const std::string& aParamName ) const
 {
-    std::vector<std::reference_wrapper<const PARAM>> params = GetParams();
-
-    for( int ii = 0; ii < (int) params.size(); ++ii )
+    for( int ii = 0; ii < (int) GetParamCount(); ++ii )
     {
-        if( params[ii].get().Matches( aParamName ) )
+        if( GetParam( ii ).Matches( aParamName ) )
             return ii;
     }
 
@@ -811,17 +809,6 @@ const SIM_MODEL::PARAM* SIM_MODEL::FindParam( const std::string& aParamName ) co
     int idx = doFindParam( aParamName );
 
     return idx >= 0 ? &GetParam( idx ) : nullptr;
-}
-
-
-std::vector<std::reference_wrapper<const SIM_MODEL::PARAM>> SIM_MODEL::GetParams() const
-{
-    std::vector<std::reference_wrapper<const PARAM>> params;
-
-    for( int i = 0; i < GetParamCount(); ++i )
-        params.emplace_back( GetParam( i ) );
-
-    return params;
 }
 
 
@@ -849,12 +836,24 @@ void SIM_MODEL::doSetParamValue( int aParamIndex, const std::string& aValue )
 void SIM_MODEL::SetParamValue( int aParamIndex, const std::string& aValue,
                                SIM_VALUE::NOTATION aNotation )
 {
-    std::string value = aValue;
+    static const wxRegEx plainNumber( wxS( "^[0-9.]*$" ) );
 
-    if( aNotation != SIM_VALUE::NOTATION::SI || aValue.find( ',' ) != std::string::npos )
-        value = SIM_VALUE::ConvertNotation( value, aNotation, SIM_VALUE::NOTATION::SI );
+    // Notation conversion is very slow.  Avoid if possible.
 
-    doSetParamValue( aParamIndex, value );
+    if( aValue.find( ',' ) != std::string::npos )
+    {
+        doSetParamValue( aParamIndex, SIM_VALUE::ConvertNotation( aValue, aNotation,
+                                                                  SIM_VALUE::NOTATION::SI ) );
+    }
+    else if( aNotation != SIM_VALUE::NOTATION::SI && !plainNumber.Matches( wxString( aValue ) ) )
+    {
+        doSetParamValue( aParamIndex, SIM_VALUE::ConvertNotation( aValue, aNotation,
+                                                                  SIM_VALUE::NOTATION::SI ) );
+    }
+    else
+    {
+        doSetParamValue( aParamIndex, aValue );
+    }
 }
 
 
@@ -944,7 +943,7 @@ std::unique_ptr<SIM_MODEL> SIM_MODEL::Create( TYPE aType )
     case TYPE::KIBIS_DRIVER_DC:
     case TYPE::KIBIS_DRIVER_RECT:
     case TYPE::KIBIS_DRIVER_PRBS:
-        return std::make_unique<SIM_MODEL_KIBIS>( aType );
+        return std::make_unique<SIM_MODEL_IBIS>( aType );
 
     case TYPE::RAWSPICE:
         return std::make_unique<SIM_MODEL_RAW_SPICE>();
@@ -1038,22 +1037,21 @@ bool SIM_MODEL::requiresSpiceModelLine( const SPICE_ITEM& aItem ) const
         if ( param.value == "" )
             continue;
 
-        const SIM_MODEL* baseModel = dynamic_cast<const SIM_MODEL*>( m_baseModel );
+        if( const SIM_MODEL* baseModel = dynamic_cast<const SIM_MODEL*>( m_baseModel ) )
+        {
+            const std::string& baseValue = baseModel->m_params[ii].value;
 
-        wxCHECK( baseModel, false );
+            if( param.value == baseValue )
+                continue;
 
-        std::string      baseValue = baseModel->m_params[ii].value;
+            // One more check for equivalence, mostly for early 7.0 files which wrote all
+            // parameters to the Sim.Params field in normalized format
+            if( param.value == SIM_VALUE::Normalize( SIM_VALUE::ToDouble( baseValue ) ) )
+                continue;
 
-        if( param.value == baseValue )
-            continue;
-
-        // One more check for equivalence, mostly for early 7.0 files which wrote all parameters
-        // to the Sim.Params field in normalized format
-        if( param.value == SIM_VALUE::Normalize( SIM_VALUE::ToDouble( baseValue ) ) )
-            continue;
-
-        // Overrides must be written
-        return true;
+            // Overrides must be written
+            return true;
+        }
     }
 
     return false;
@@ -1710,8 +1708,7 @@ void SIM_MODEL::MigrateSimModel( T& aSymbol, const PROJECT* aProject )
 
     if( !lib.IsEmpty() )
     {
-        wxString               msg;
-        WX_STRING_REPORTER     reporter( &msg );
+        WX_STRING_REPORTER     reporter;
         SIM_LIB_MGR            libMgr( aProject );
         std::vector<SCH_FIELD> emptyFields;
 

@@ -31,6 +31,7 @@
 #include <board_connected_item.h>
 #include <geometry/shape_poly_set.h>
 #include <geometry/shape_compound.h>
+#include <lset.h>
 #include <padstack.h>
 #include <geometry/eda_angle.h>
 #include <geometry/geometry_utils.h>
@@ -264,7 +265,7 @@ public:
 
     void SetDrillSize( const VECTOR2I& aSize )  { m_padStack.Drill().size = aSize; SetDirty(); }
     const VECTOR2I& GetDrillSize() const        { return m_padStack.Drill().size; }
-    void SetDrillSizeX( const int aX )          { m_padStack.Drill().size.x = aX; SetDirty(); }
+    void SetDrillSizeX( const int aX );
     int GetDrillSizeX() const                   { return m_padStack.Drill().size.x; }
     void SetDrillSizeY( const int aY )          { m_padStack.Drill().size.y = aY; SetDirty(); }
     int GetDrillSizeY() const                   { return m_padStack.Drill().size.y; }
@@ -316,7 +317,7 @@ public:
      */
     const std::vector<std::shared_ptr<PCB_SHAPE>>& GetPrimitives() const
     {
-        return m_editPrimitives;
+        return m_padStack.Primitives();
     }
 
     void Flip( const VECTOR2I& VECTOR2I, bool aFlipLeftRight ) override;
@@ -368,11 +369,7 @@ public:
         return m_padStack.GetOrientation().AsDegrees();
     }
 
-    void SetDrillShape( PAD_DRILL_SHAPE aShape )
-    {
-        m_padStack.Drill().shape = aShape;
-        m_shapesDirty = true;
-    }
+    void SetDrillShape( PAD_DRILL_SHAPE aShape );
     PAD_DRILL_SHAPE GetDrillShape() const { return m_padStack.Drill().shape; }
 
     bool IsDirty() const
@@ -387,7 +384,7 @@ public:
         m_polyDirty[ERROR_OUTSIDE] = true;
     }
 
-    void SetLayerSet( LSET aLayers ) override   { m_padStack.SetLayerSet( aLayers ); }
+    void SetLayerSet( const LSET& aLayers ) override   { m_padStack.SetLayerSet( aLayers ); }
     LSET GetLayerSet() const override           { return m_padStack.LayerSet(); }
 
     void SetAttribute( PAD_ATTRIB aAttribute );
@@ -733,6 +730,16 @@ public:
     bool HitTest( const VECTOR2I& aPosition, int aAccuracy = 0 ) const override;
     bool HitTest( const BOX2I& aRect, bool aContained, int aAccuracy = 0 ) const override;
 
+
+    /**
+     * Recombines the pad with other graphical shapes in the footprint
+     *
+     * @param aIsDryRun if true, the pad will not be recombined but the operation will still be logged
+     * @param aMaxError the maximum error to allow for converting arcs to polygons
+     * @return a list of shapes that were recombined
+    */
+    std::vector<PCB_SHAPE*> Recombine( bool aIsDryRun, int aMaxError );
+
     wxString GetClass() const override
     {
         return wxT( "PAD" );
@@ -759,7 +766,7 @@ public:
 
     void Rotate( const VECTOR2I& aRotCentre, const EDA_ANGLE& aAngle ) override;
 
-    wxString GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const override;
+    wxString GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const override;
 
     BITMAPS GetMenuImage() const override;
 
@@ -820,8 +827,8 @@ public:
 
     double Similarity( const BOARD_ITEM& aOther ) const override;
 
-    bool operator==( const BOARD_ITEM& aOther ) const override;
-    bool operator!=( const BOARD_ITEM& aOther ) const { return !operator==( aOther ); }
+    bool operator==( const PAD& aOther ) const;
+    bool operator==( const BOARD_ITEM& aBoardItem ) const override;
 
 #if defined(DEBUG)
     virtual void Show( int nestLevel, std::ostream& os ) const override { ShowDummy( os ); }
@@ -842,11 +849,6 @@ private:
     VECTOR2I      m_pos; // Pad Position on board
 
     PADSTACK      m_padStack;
-    /*
-     * Editing definitions of primitives for custom pad shapes.  In local coordinates relative
-     * to m_Pos (NOT shapePos) at orient 0.
-     */
-    std::vector<std::shared_ptr<PCB_SHAPE>>   m_editPrimitives;
 
     // Must be set to true to force rebuild shapes to draw (after geometry change for instance)
     mutable bool                              m_shapesDirty;

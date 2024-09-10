@@ -244,7 +244,7 @@ SHAPE_ARC& SHAPE_ARC::ConstructFromStartEndCenter( const VECTOR2I& aStart, const
 bool SHAPE_ARC::Collide( const SEG& aSeg, int aClearance, int* aActual, VECTOR2I* aLocation ) const
 {
     VECTOR2I center = GetCenter();
-    double   radius = ( center - m_start ).EuclideanNorm();
+    double   radius = VECTOR2D( center - m_start ).EuclideanNorm();
     SHAPE_CIRCLE circle( center, radius );
     ecoord   clearance_sq = SEG::Square( aClearance );
 
@@ -301,7 +301,25 @@ int SHAPE_ARC::IntersectLine( const SEG& aSeg, std::vector<VECTOR2I>* aIpsBuffer
 
     std::vector<VECTOR2I> intersections = circ.IntersectLine( aSeg );
 
-    size_t originalSize = aIpsBuffer->size();
+    const size_t originalSize = aIpsBuffer->size();
+
+    for( const VECTOR2I& intersection : intersections )
+    {
+        if( sliceContainsPoint( intersection ) )
+            aIpsBuffer->push_back( intersection );
+    }
+
+    return aIpsBuffer->size() - originalSize;
+}
+
+
+int SHAPE_ARC::Intersect( const CIRCLE& aCircle, std::vector<VECTOR2I>* aIpsBuffer ) const
+{
+    CIRCLE thiscirc( GetCenter(), GetRadius() );
+
+    std::vector<VECTOR2I> intersections = thiscirc.Intersect( aCircle );
+
+    const size_t originalSize = aIpsBuffer->size();
 
     for( const VECTOR2I& intersection : intersections )
     {
@@ -320,7 +338,7 @@ int SHAPE_ARC::Intersect( const SHAPE_ARC& aArc, std::vector<VECTOR2I>* aIpsBuff
 
     std::vector<VECTOR2I> intersections = thiscirc.Intersect( othercirc );
 
-    size_t originalSize = aIpsBuffer->size();
+    const size_t originalSize = aIpsBuffer->size();
 
     for( const VECTOR2I& intersection : intersections )
     {
@@ -430,7 +448,7 @@ bool SHAPE_ARC::Collide( const VECTOR2I& aP, int aClearance, int* aActual,
         return false;
 
     VECTOR2L  center = GetCenter();
-    double    radius = ( center - m_start ).EuclideanNorm();
+    double    radius = VECTOR2D( center - m_start ).EuclideanNorm();
     CIRCLE    fullCircle( center, radius );
     VECTOR2D  nearestPt = fullCircle.NearestPoint( VECTOR2D( aP ) );
     int       dist = KiROUND( nearestPt.Distance( aP ) );

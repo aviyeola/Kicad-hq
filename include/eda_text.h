@@ -33,6 +33,7 @@
 #include <font/glyph.h>
 #include <font/text_attributes.h>
 
+
 class OUTPUTFORMATTER;
 class SHAPE_COMPOUND;
 class SHAPE_POLY_SET;
@@ -59,11 +60,6 @@ namespace KIFONT
 
 using KIGFX::RENDER_SETTINGS;
 using KIGFX::COLOR4D;
-
-// part of the kicad_plugin.h family of defines.
-// See kicad_plugin.h for the choice of the value
-// When set when calling  EDA_TEXT::Format, disable writing the "hide" keyword in save file
-#define CTL_OMIT_HIDE               (1 << 6)
 
 
 /**
@@ -140,10 +136,33 @@ public:
     }
     double GetTextAngleDegrees() const          { return m_attributes.m_Angle.AsDegrees(); }
 
+    /**
+     * Set the text to be italic - this will also update the font if needed.
+     *
+     * This is the properties system interface.
+     */
     void SetItalic( bool aItalic );
+
+    /**
+     * Set only the italic flag, without changing the font.
+     *
+     * Used when bulk-changing text attributes (e.g. from a dialog or import).
+     */
+    void SetItalicFlag( bool aItalic );
     bool IsItalic() const                       { return m_attributes.m_Italic; }
 
+    /**
+     * Set the text to be bold - this will also update the font if needed.
+     *
+     * This is the properties system interface.
+     */
     void SetBold( bool aBold );
+
+    /**
+     * Set only the italic flag, without changing the font.
+     *
+     * Used when bulk-changing text attributes (e.g. from a dialog or import).
+     */
     void SetBoldFlag( bool aBold );
     bool IsBold() const                         { return m_attributes.m_Bold; }
 

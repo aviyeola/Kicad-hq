@@ -472,16 +472,16 @@ bool ROUTER_TOOL::Init()
 
     wxASSERT( frame );
 
-    auto& menu = m_menu.GetMenu();
+    auto& menu = m_menu->GetMenu();
     menu.SetTitle( _( "Interactive Router" ) );
 
     m_trackViaMenu = std::make_shared<TRACK_WIDTH_MENU>( *frame );
     m_trackViaMenu->SetTool( this );
-    m_menu.RegisterSubMenu( m_trackViaMenu );
+    m_menu->RegisterSubMenu( m_trackViaMenu );
 
     m_diffPairMenu = std::make_shared<DIFF_PAIR_MENU>( *frame );
     m_diffPairMenu->SetTool( this );
-    m_menu.RegisterSubMenu( m_diffPairMenu );
+    m_menu->RegisterSubMenu( m_diffPairMenu );
 
     auto haveHighlight =
             [&]( const SELECTION& sel )
@@ -555,7 +555,7 @@ bool ROUTER_TOOL::Init()
 
     menu.AddSeparator();
 
-    frame->AddStandardSubMenus( m_menu );
+    frame->AddStandardSubMenus( *m_menu.get() );
 
     return true;
 }
@@ -716,11 +716,12 @@ void ROUTER_TOOL::switchLayerOnViaPlacement()
     m_router->SwitchLayer( *newLayer );
     m_lastTargetLayer = *newLayer;
 
-    updateSizesAfterLayerSwitch( ToLAYER_ID( *newLayer ), m_endSnapPoint );
+    updateSizesAfterRouterEvent( ToLAYER_ID( *newLayer ), m_endSnapPoint );
+    UpdateMessagePanel();
 }
 
 
-void ROUTER_TOOL::updateSizesAfterLayerSwitch( PCB_LAYER_ID targetLayer, const VECTOR2I& aPos )
+void ROUTER_TOOL::updateSizesAfterRouterEvent( PCB_LAYER_ID targetLayer, const VECTOR2I& aPos )
 {
     std::vector<PNS::NET_HANDLE> nets = m_router->GetCurrentNets();
 
@@ -735,6 +736,19 @@ void ROUTER_TOOL::updateSizesAfterLayerSwitch( PCB_LAYER_ID targetLayer, const V
     dummyTrack.SetNet( nets.empty() ? nullptr: static_cast<NETINFO_ITEM*>( nets[0] ) );
     dummyTrack.SetStart( aPos );
     dummyTrack.SetEnd( dummyTrack.GetStart() );
+
+    constraint = drcEngine->EvalRules( CLEARANCE_CONSTRAINT, &dummyTrack, nullptr, targetLayer );
+
+    if( constraint.m_Value.Min() >= bds.m_MinClearance )
+    {
+        sizes.SetClearance( constraint.m_Value.Min() );
+        sizes.SetClearanceSource( constraint.GetName() );
+    }
+    else
+    {
+        sizes.SetClearance( bds.m_MinClearance );
+        sizes.SetClearanceSource( _( "board minimum clearance" ) );
+    }
 
     if( bds.UseNetClassTrack() || !sizes.TrackWidthIsExplicit() )
     {
@@ -971,7 +985,7 @@ int ROUTER_TOOL::handleLayerSwitch( const TOOL_EVENT& aEvent, bool aForceVia )
         if( !aForceVia && m_router && m_router->SwitchLayer( targetLayer ) )
         {
             updateEndItem( aEvent );
-            updateSizesAfterLayerSwitch( targetLayer, m_endSnapPoint );
+            updateSizesAfterRouterEvent( targetLayer, m_endSnapPoint );
             m_router->Move( m_endSnapPoint, m_endItem );        // refresh
             return 0;
         }
@@ -1008,24 +1022,6 @@ int ROUTER_TOOL::handleLayerSwitch( const TOOL_EVENT& aEvent, bool aForceVia )
             if( viaType != VIATYPE::THROUGH )
                 not_allowed_ly.set( currentLayer );
 
-            if( viaType == VIATYPE::MICROVIA )
-            {
-                // Allows only the previous or the next layer from the current layer
-                int previous_layer = currentLayer == B_Cu ? layerCount - 2
-                                                          : currentLayer - 1;
-
-                int next_layer = currentLayer >= layerCount-2 ? B_Cu
-                                                              : currentLayer + 1;
-
-                not_allowed_ly = LSET::AllLayersMask();
-
-                if( previous_layer >= F_Cu && previous_layer != currentLayer )
-                    not_allowed_ly.reset( previous_layer );
-
-                if( next_layer != currentLayer )
-                    not_allowed_ly.reset( next_layer );
-            }
-
             targetLayer = frame()->SelectOneLayer( static_cast<PCB_LAYER_ID>( currentLayer ),
                                                    not_allowed_ly, endPoint );
 
@@ -1057,56 +1053,15 @@ int ROUTER_TOOL::handleLayerSwitch( const TOOL_EVENT& aEvent, bool aForceVia )
 
     if( targetLayer == UNDEFINED_LAYER )
     {
-        // Implicic layer selection
-
-        switch( viaType )
+        // Implicit layer selection
+        if( viaType == VIATYPE::THROUGH )
         {
-        case VIATYPE::THROUGH:
             // use the default layer pair
             currentLayer = pairTop;
             targetLayer = pairBottom;
-            break;
-
-        case VIATYPE::MICROVIA:
-            // Try to use the layer pair preset, if the layers are adjacent,
-            // because a microvia is usually restricted to 2 adjacent copper layers
-            if( pairTop > pairBottom ) std::swap( pairTop, pairBottom );
-
-            if( currentLayer == pairTop && pairBottom == pairTop+1 )
-            {
-                 targetLayer = pairBottom;
-            }
-            else if( currentLayer == pairBottom && pairBottom == pairTop+1 )
-            {
-                 targetLayer = pairTop;
-            }
-            else if( currentLayer == F_Cu || currentLayer == In1_Cu )
-            {
-                // front-side microvia
-                currentLayer = F_Cu;
-
-                if( layerCount > 2 )    // Ensure the inner layer In1_Cu exists
-                    targetLayer = In1_Cu;
-                else
-                    targetLayer = B_Cu;
-            }
-            else if( currentLayer == B_Cu || currentLayer == layerCount - 2 )
-            {
-                // back-side microvia
-                currentLayer = B_Cu,
-                targetLayer = (PCB_LAYER_ID) ( layerCount - 2 );
-            }
-            else
-            {
-                // This is not optimal: from an internal layer one can want to switch
-                // to the previous or the next internal layer
-                // but at this point we do not know what the user want.
-               targetLayer = PCB_LAYER_ID( currentLayer + 1 );
-            }
-
-            break;
-
-        case VIATYPE::BLIND_BURIED:
+        }
+        else
+        {
             if( currentLayer == pairTop || currentLayer == pairBottom )
             {
                 // the current layer is on the defined layer pair,
@@ -1125,18 +1080,11 @@ int ROUTER_TOOL::handleLayerSwitch( const TOOL_EVENT& aEvent, bool aForceVia )
             if( currentLayer == targetLayer )
             {
                 WX_INFOBAR* infobar = frame()->GetInfoBar();
-                infobar->ShowMessageFor( _( "Blind/buried via need 2 different layers." ),
+                infobar->ShowMessageFor( _( "Via needs 2 different layers." ),
                                          2000, wxICON_ERROR,
                                          WX_INFOBAR::MESSAGE_TYPE::DRC_VIOLATION );
                 return 0;
             }
-
-            break;
-
-        default:
-            wxFAIL_MSG( wxT( "unexpected via type" ) );
-            return 0;
-            break;
         }
     }
 
@@ -1196,7 +1144,7 @@ int ROUTER_TOOL::handleLayerSwitch( const TOOL_EVENT& aEvent, bool aForceVia )
 }
 
 
-bool ROUTER_TOOL::prepareInteractive()
+bool ROUTER_TOOL::prepareInteractive( VECTOR2D aStartPosition )
 {
     PCB_EDIT_FRAME* editFrame = getEditFrame<PCB_EDIT_FRAME>();
     int             routingLayer = getStartLayer( m_startItem );
@@ -1221,7 +1169,7 @@ bool ROUTER_TOOL::prepareInteractive()
     m_iface->SetStartLayer( routingLayer );
 
     frame()->GetBoard()->GetDesignSettings().m_TempOverrideTrackWidth = false;
-    m_iface->ImportSizes( sizes, m_startItem, nullptr );
+    m_iface->ImportSizes( sizes, m_startItem, nullptr, aStartPosition );
     sizes.AddLayerPair( frame()->GetScreen()->m_Route_Layer_TOP,
                         frame()->GetScreen()->m_Route_Layer_BOTTOM );
 
@@ -1289,11 +1237,11 @@ bool ROUTER_TOOL::finishInteractive()
 }
 
 
-void ROUTER_TOOL::performRouting()
+void ROUTER_TOOL::performRouting( VECTOR2D aStartPosition )
 {
     m_router->ClearViewDecorations();
 
-    if( !prepareInteractive() )
+    if( !prepareInteractive( aStartPosition ) )
         return;
 
     auto setCursor =
@@ -1414,7 +1362,14 @@ void ROUTER_TOOL::performRouting()
                 break;
 
             if( needLayerSwitch )
+            {
                 switchLayerOnViaPlacement();
+            }
+            else
+            {
+                updateSizesAfterRouterEvent(
+                        static_cast<PCB_LAYER_ID>( m_router->GetCurrentLayer() ), m_endSnapPoint );
+            }
 
             // Synchronize the indicated layer
             syncRouterAndFrameLayer();
@@ -1475,7 +1430,7 @@ void ROUTER_TOOL::performRouting()
         }
         else if( evt->IsClick( BUT_RIGHT ) )
         {
-            m_menu.ShowContextMenu( selection() );
+            m_menu->ShowContextMenu( selection() );
         }
         // TODO: It'd be nice to be able to say "don't allow any non-trivial editing actions",
         // but we don't at present have that, so we just knock out some of the egregious ones.
@@ -1624,9 +1579,7 @@ int ROUTER_TOOL::RouteSelected( const TOOL_EVENT& aEvent )
     {
         if( item->Type() == PCB_FOOTPRINT_T )
         {
-            const PADS& fpPads = ( static_cast<FOOTPRINT*>( item ) )->Pads();
-
-            for( PAD* pad : fpPads )
+            for( PAD* pad : static_cast<FOOTPRINT*>( item )->Pads() )
                 itemList.push_back( pad );
         }
         else if( dynamic_cast<BOARD_CONNECTED_ITEM*>( item ) != nullptr )
@@ -1698,7 +1651,7 @@ int ROUTER_TOOL::RouteSelected( const TOOL_EVENT& aEvent )
                 m_iface->SetCommitFlags( APPEND_UNDO );
 
             // Start interactive routing. Will automatically finish if possible.
-            performRouting();
+            performRouting( VECTOR2D() );
 
             // Route didn't complete automatically, need to a new undo commit
             // for the next line so those can group as far as they autoroute
@@ -1815,7 +1768,7 @@ int ROUTER_TOOL::MainLoop( const TOOL_EVENT& aEvent )
             updateStartItem( *evt );
 
             if( evt->HasPosition() )
-                performRouting();
+                performRouting( evt->Position() );
         }
         else if( evt->IsAction( &ACT_PlaceThroughVia ) )
         {
@@ -1825,7 +1778,7 @@ int ROUTER_TOOL::MainLoop( const TOOL_EVENT& aEvent )
         {
             m_router->SwitchLayer( frame->GetActiveLayer() );
             updateStartItem( *evt );
-            updateSizesAfterLayerSwitch( frame->GetActiveLayer(), m_startSnapPoint );
+            updateSizesAfterRouterEvent( frame->GetActiveLayer(), m_startSnapPoint );
         }
         else if( evt->IsKeyPressed() )
         {
@@ -1836,7 +1789,7 @@ int ROUTER_TOOL::MainLoop( const TOOL_EVENT& aEvent )
         }
         else if( evt->IsClick( BUT_RIGHT ) )
         {
-            m_menu.ShowContextMenu( selection() );
+            m_menu->ShowContextMenu( selection() );
         }
         else
         {
@@ -1951,7 +1904,7 @@ void ROUTER_TOOL::performDragging( int aMode )
         }
         else if( evt->IsClick( BUT_RIGHT ) )
         {
-            m_menu.ShowContextMenu( selection() );
+            m_menu->ShowContextMenu( selection() );
         }
         else if( evt->IsCancelInteractive() || evt->IsActivate() )
         {
@@ -2104,7 +2057,7 @@ bool ROUTER_TOOL::CanInlineDrag( int aDragMode )
     if( item->IsType( GENERAL_COLLECTOR::DraggableItems ) )
     {
         // Footprints cannot be dragged freely.
-        if( item->IsType( { PCB_FOOTPRINT_T } ) )
+        if( item->Type() == PCB_FOOTPRINT_T )
             return !( aDragMode & PNS::DM_FREE_ANGLE );
         else
             return true;
@@ -2598,7 +2551,7 @@ int ROUTER_TOOL::onTrackViaSizeChanged( const TOOL_EVENT& aEvent )
     PNS::SIZES_SETTINGS sizes( m_router->Sizes() );
 
     if( !m_router->GetCurrentNets().empty() )
-        m_iface->ImportSizes( sizes, m_startItem, m_router->GetCurrentNets()[0] );
+        m_iface->ImportSizes( sizes, m_startItem, m_router->GetCurrentNets()[0], VECTOR2D() );
 
     m_router->UpdateSizes( sizes );
 
@@ -2644,7 +2597,7 @@ void ROUTER_TOOL::UpdateMessagePanel()
             NETCLASS* netclassA = netA->GetNetClass();
             NETCLASS* netclassB = netB->GetNetClass();
 
-            if( netclassA == netclassB )
+            if( *netclassA == *netclassB )
                 netclass = netclassA->GetName();
             else
                 netclass = netclassA->GetName() + wxT( ", " ) + netclassB->GetName();

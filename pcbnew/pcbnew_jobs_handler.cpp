@@ -41,6 +41,7 @@
 #include <jobs/job_pcb_render.h>
 #include <jobs/job_pcb_drc.h>
 #include <jobs/job_pcb_convert.h>
+#include <lset.h>
 #include <cli/exit_codes.h>
 #include <exporters/place_file_exporter.h>
 #include <exporters/step/exporter_step.h>
@@ -49,6 +50,7 @@
 #include <plotters/plotters_pslike.h>
 #include <tool/tool_manager.h>
 #include <tools/drc_tool.h>
+#include <filename_resolver.h>
 #include <gerber_jobfile_writer.h>
 #include "gerber_placefile_writer.h"
 #include <gendrill_Excellon_writer.h>
@@ -70,7 +72,6 @@
 #include <project_pcb.h>
 #include <pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.h>
 #include <reporter.h>
-#include <string_utf8_map.h>
 #include <wildcards_and_files_ext.h>
 #include <export_vrml.h>
 #include <wx/wfstream.h>
@@ -133,7 +134,7 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
     brd->GetProject()->ApplyTextVars( aJob->GetVarOverrides() );
     brd->SynchronizeProperties();
 
-    if( aStepJob->m_outputFile.IsEmpty() )
+    if( aStepJob->m_3dparams.m_OutputFile.IsEmpty() )
     {
         wxFileName fn = brd->GetFileName();
         fn.SetName( fn.GetName() );
@@ -154,7 +155,7 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
             return CLI::EXIT_CODES::ERR_UNKNOWN; // shouldnt have gotten here
         }
 
-        aStepJob->m_outputFile = fn.GetFullName();
+        aStepJob->m_3dparams.m_OutputFile = fn.GetFullName();
     }
 
     if( aStepJob->m_format == JOB_EXPORT_PCB_3D::FORMAT::VRML )
@@ -172,8 +173,8 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
         EXPORTER_VRML vrmlExporter( brd );
         wxString      messages;
 
-        double originX = pcbIUScale.IUTomm( aStepJob->m_xOrigin );
-        double originY = pcbIUScale.IUTomm( aStepJob->m_yOrigin );
+        double originX = pcbIUScale.IUTomm( aStepJob->m_3dparams.m_Origin.x );
+        double originY = pcbIUScale.IUTomm( aStepJob->m_3dparams.m_Origin.y );
 
         if( !aStepJob->m_hasUserOrigin )
         {
@@ -183,15 +184,15 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
         }
 
         bool success = vrmlExporter.ExportVRML_File(
-                brd->GetProject(), &messages, aStepJob->m_outputFile, scale,
-                aStepJob->m_includeUnspecified, aStepJob->m_includeDNP,
+                brd->GetProject(), &messages, aStepJob->m_3dparams.m_OutputFile, scale,
+                aStepJob->m_3dparams.m_IncludeUnspecified, aStepJob->m_3dparams.m_IncludeDNP,
                 !aStepJob->m_vrmlModelDir.IsEmpty(), aStepJob->m_vrmlRelativePaths,
                 aStepJob->m_vrmlModelDir, originX, originY);
 
         if ( success )
         {
             m_reporter->Report( wxString::Format( _( "Successfully exported VRML to %s" ),
-                                                  aStepJob->m_outputFile ),
+                                                  aStepJob->m_3dparams.m_OutputFile ),
                                 RPT_SEVERITY_INFO );
         }
         else
@@ -202,48 +203,28 @@ int PCBNEW_JOBS_HANDLER::JobExportStep( JOB* aJob )
     }
     else
     {
-        EXPORTER_STEP_PARAMS params;
-        params.m_exportBoardBody = aStepJob->m_exportBoardBody;
-        params.m_exportComponents = aStepJob->m_exportComponents;
-        params.m_exportTracksVias = aStepJob->m_exportTracks;
-        params.m_exportPads = aStepJob->m_exportPads;
-        params.m_exportZones = aStepJob->m_exportZones;
-        params.m_exportInnerCopper = aStepJob->m_exportInnerCopper;
-        params.m_exportSilkscreen = aStepJob->m_exportSilkscreen;
-        params.m_exportSoldermask = aStepJob->m_exportSoldermask;
-        params.m_fuseShapes = aStepJob->m_fuseShapes;
-        params.m_includeUnspecified = aStepJob->m_includeUnspecified;
-        params.m_includeDNP = aStepJob->m_includeDNP;
-        params.m_BoardOutlinesChainingEpsilon = aStepJob->m_BoardOutlinesChainingEpsilon;
-        params.m_overwrite = aStepJob->m_overwrite;
-        params.m_substModels = aStepJob->m_substModels;
-        params.m_origin = VECTOR2D( aStepJob->m_xOrigin, aStepJob->m_yOrigin );
-        params.m_useDrillOrigin = aStepJob->m_useDrillOrigin;
-        params.m_useGridOrigin = aStepJob->m_useGridOrigin;
-        params.m_boardOnly = aStepJob->m_boardOnly;
-        params.m_optimizeStep = aStepJob->m_optimizeStep;
-        params.m_netFilter = aStepJob->m_netFilter;
+        EXPORTER_STEP_PARAMS params = aStepJob->m_3dparams;
 
         switch( aStepJob->m_format )
         {
         case JOB_EXPORT_PCB_3D::FORMAT::STEP:
-            params.m_format = EXPORTER_STEP_PARAMS::FORMAT::STEP;
+            params.m_Format = EXPORTER_STEP_PARAMS::FORMAT::STEP;
             break;
         case JOB_EXPORT_PCB_3D::FORMAT::BREP:
-            params.m_format = EXPORTER_STEP_PARAMS::FORMAT::BREP;
+            params.m_Format = EXPORTER_STEP_PARAMS::FORMAT::BREP;
             break;
         case JOB_EXPORT_PCB_3D::FORMAT::XAO:
-            params.m_format = EXPORTER_STEP_PARAMS::FORMAT::XAO;
+            params.m_Format = EXPORTER_STEP_PARAMS::FORMAT::XAO;
             break;
         case JOB_EXPORT_PCB_3D::FORMAT::GLB:
-            params.m_format = EXPORTER_STEP_PARAMS::FORMAT::GLB;
+            params.m_Format = EXPORTER_STEP_PARAMS::FORMAT::GLB;
             break;
         default:
             return CLI::EXIT_CODES::ERR_UNKNOWN; // shouldnt have gotten here
         }
 
         EXPORTER_STEP stepExporter( brd, params );
-        stepExporter.m_outputFile = aStepJob->m_outputFile;
+        stepExporter.m_outputFile = params.m_OutputFile;
 
         if( !stepExporter.Export() )
             return CLI::EXIT_CODES::ERR_UNKNOWN;
@@ -378,7 +359,7 @@ int PCBNEW_JOBS_HANDLER::JobExportRender( JOB* aJob )
         }
     }
 
-    GLubyte* rgbaBuffer = raytrace.GetBuffer();
+    uint8_t* rgbaBuffer = raytrace.GetBuffer();
     wxSize   realSize = raytrace.GetRealBufferSize();
     bool     success = !!rgbaBuffer;
 
@@ -451,6 +432,9 @@ int PCBNEW_JOBS_HANDLER::JobExportSvg( JOB* aJob )
     svgPlotOptions.m_printMaskLayer = aSvgJob->m_printMaskLayer;
     svgPlotOptions.m_plotFrame = aSvgJob->m_plotDrawingSheet;
     svgPlotOptions.m_sketchPadsOnFabLayers = aSvgJob->m_sketchPadsOnFabLayers;
+    svgPlotOptions.m_hideDNPFPsOnFabLayers = aSvgJob->m_hideDNPFPsOnFabLayers;
+    svgPlotOptions.m_sketchDNPFPsOnFabLayers = aSvgJob->m_sketchDNPFPsOnFabLayers;
+    svgPlotOptions.m_crossoutDNPFPsOnFabLayers = aSvgJob->m_crossoutDNPFPsOnFabLayers;
     svgPlotOptions.m_drillShapeOption = aSvgJob->m_drillShapeOption;
 
     if( aJob->IsCli() )
@@ -501,6 +485,7 @@ int PCBNEW_JOBS_HANDLER::JobExportDxf( JOB* aJob )
     plotOpts.SetFormat( PLOT_FORMAT::DXF );
 
     plotOpts.SetDXFPlotPolygonMode( aDxfJob->m_plotGraphicItemsUsingContours );
+    plotOpts.SetUseAuxOrigin( aDxfJob->m_useDrillOrigin );
 
     if( aDxfJob->m_dxfUnits == JOB_EXPORT_PCB_DXF::DXF_UNITS::MILLIMETERS )
         plotOpts.SetDXFPlotUnits( DXF_UNITS::MILLIMETERS );
@@ -593,6 +578,10 @@ int PCBNEW_JOBS_HANDLER::JobExportPdf( JOB* aJob )
         plotOpts.SetPlotPadNumbers( true );
     }
 
+    plotOpts.SetHideDNPFPsOnFabLayers( aPdfJob->m_hideDNPFPsOnFabLayers );
+    plotOpts.SetSketchDNPFPsOnFabLayers( aPdfJob->m_sketchDNPFPsOnFabLayers );
+    plotOpts.SetCrossoutDNPFPsOnFabLayers( aPdfJob->m_crossoutDNPFPsOnFabLayers );
+
     switch( aPdfJob->m_drillShapeOption )
     {
         default:
@@ -674,33 +663,32 @@ int PCBNEW_JOBS_HANDLER::JobExportGerbers( JOB* aJob )
     else
     {
         // default to the board enabled layers
-        if( aGerberJob->m_printMaskLayer == 0 )
+        if( aGerberJob->m_printMaskLayer.empty() )
             aGerberJob->m_printMaskLayer = brd->GetEnabledLayers().SeqStackupForPlotting();
 
         if( aGerberJob->m_layersIncludeOnAllSet )
             aGerberJob->m_layersIncludeOnAll = plotOnAllLayersSelection;
     }
 
-    for( LSEQ seq = LSET( aGerberJob->m_printMaskLayer ).UIOrder(); seq; ++seq )
+    for( PCB_LAYER_ID layer : LSET( aGerberJob->m_printMaskLayer ).UIOrder() )
     {
         LSEQ plotSequence;
 
         // Base layer always gets plotted first.
-        plotSequence.push_back( *seq );
+        plotSequence.push_back( layer );
 
         // Now all the "include on all" layers
-        for( LSEQ seqAll = aGerberJob->m_layersIncludeOnAll.UIOrder(); seqAll; ++seqAll )
+        for( PCB_LAYER_ID layer_all : aGerberJob->m_layersIncludeOnAll.UIOrder() )
         {
             // Don't plot the same layer more than once;
-            if( find( plotSequence.begin(), plotSequence.end(), *seqAll ) != plotSequence.end() )
+            if( find( plotSequence.begin(), plotSequence.end(), layer_all ) != plotSequence.end() )
                 continue;
 
-            plotSequence.push_back( *seqAll );
+            plotSequence.push_back( layer_all );
         }
 
         // Pick the basename from the board file
         wxFileName      fn( brd->GetFileName() );
-        PCB_LAYER_ID    layer = *seq;
         wxString        layerName = brd->GetLayerName( layer );
         wxString        sheetName;
         wxString        sheetPath;
@@ -1147,7 +1135,8 @@ int PCBNEW_JOBS_HANDLER::JobExportFpUpgrade( JOB* aJob )
     }
     else
     {
-        if( !PCB_IO_MGR::ConvertLibrary( nullptr, upgradeJob->m_libraryPath, upgradeJob->m_outputLibraryPath ) )
+        if( !PCB_IO_MGR::ConvertLibrary( nullptr, upgradeJob->m_libraryPath,
+                                         upgradeJob->m_outputLibraryPath, nullptr /* REPORTER */ ) )
         {
             m_reporter->Report( ( "Unable to convert library\n" ), RPT_SEVERITY_ERROR );
             return CLI::EXIT_CODES::ERR_UNKNOWN;
@@ -1272,6 +1261,9 @@ int PCBNEW_JOBS_HANDLER::doFpExportSvg( JOB_FP_EXPORT_SVG* aSvgJob, const FOOTPR
     svgPlotOptions.m_pageSizeMode = 2; // board bounding box
     svgPlotOptions.m_printMaskLayer = aSvgJob->m_printMaskLayer;
     svgPlotOptions.m_sketchPadsOnFabLayers = aSvgJob->m_sketchPadsOnFabLayers;
+    svgPlotOptions.m_hideDNPFPsOnFabLayers = aSvgJob->m_hideDNPFPsOnFabLayers;
+    svgPlotOptions.m_sketchDNPFPsOnFabLayers = aSvgJob->m_sketchDNPFPsOnFabLayers;
+    svgPlotOptions.m_crossoutDNPFPsOnFabLayers = aSvgJob->m_crossoutDNPFPsOnFabLayers;
     svgPlotOptions.m_plotFrame = false;
 
     if( !EXPORT_SVG::Plot( brd.get(), svgPlotOptions ) )
@@ -1470,7 +1462,7 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
         job->m_outputFile = fn.GetFullName();
     }
 
-    STRING_UTF8_MAP props;
+    std::map<std::string, UTF8> props;
     props["units"] = job->m_units == JOB_EXPORT_PCB_IPC2581::IPC2581_UNITS::MILLIMETERS ? "mm"
                                                                                         : "inch";
     props["sigfig"] = wxString::Format( "%d", job->m_precision );
@@ -1623,13 +1615,20 @@ void PCBNEW_JOBS_HANDLER::loadOverrideDrawingSheet( BOARD* aBrd, const wxString&
             [&]( const wxString& path ) -> bool
             {
                 BASE_SCREEN::m_DrawingSheetFileName = path;
-                wxString filename = DS_DATA_MODEL::ResolvePath( BASE_SCREEN::m_DrawingSheetFileName,
-                                                                aBrd->GetProject()->GetProjectPath() );
+                FILENAME_RESOLVER resolver;
+                resolver.SetProject( aBrd->GetProject() );
+                resolver.SetProgramBase( &Pgm() );
 
-                if( !DS_DATA_MODEL::GetTheInstance().LoadDrawingSheet( filename ) )
+                wxString filename = resolver.ResolvePath( BASE_SCREEN::m_DrawingSheetFileName,
+                                                          aBrd->GetProject()->GetProjectPath(),
+                                                          aBrd->GetEmbeddedFiles() );
+                wxString msg;
+
+                if( !DS_DATA_MODEL::GetTheInstance().LoadDrawingSheet( filename, &msg ) )
                 {
-                    m_reporter->Report( wxString::Format( _( "Error loading drawing sheet '%s'." ) + wxS( "\n" ),
-                                                          path ),
+                    m_reporter->Report( wxString::Format( _( "Error loading drawing sheet '%s'." ),
+                                                          path )
+                                            + wxS( "\n" ) + msg + wxS( "\n" ),
                                         RPT_SEVERITY_ERROR );
                     return false;
                 }

@@ -36,7 +36,6 @@
 #include <pgm_base.h>
 #include <progress_reporter.h>
 #include <settings/settings_manager.h>
-#include <string_utf8_map.h>
 #include <wx_fstream_progress.h>
 
 #include <geometry/shape_line_chain.h>
@@ -606,13 +605,11 @@ void PCB_IO_IPC2581::addKnockoutText( wxXmlNode* aContentNode, PCB_TEXT* aText )
 {
     SHAPE_POLY_SET finalPoly;
 
-    aText->TransformTextToPolySet( finalPoly, 0, ARC_HIGH_DEF,
-                                   ERROR_INSIDE );
+    aText->TransformTextToPolySet( finalPoly, 0, ARC_HIGH_DEF, ERROR_INSIDE );
     finalPoly.Fracture( SHAPE_POLY_SET::PM_FAST );
 
     for( int ii = 0; ii < finalPoly.OutlineCount(); ++ii )
         addContourNode( aContentNode, finalPoly, ii );
-
 }
 
 
@@ -757,10 +754,10 @@ void PCB_IO_IPC2581::addShape( wxXmlNode* aContentNode, const PAD& aPad, PCB_LAY
     wxString name;
     VECTOR2I expansion{ 0, 0 };
 
-    if( LSET( 2, F_Mask, B_Mask ).Contains( aLayer ) )
+    if( LSET( { F_Mask, B_Mask } ).Contains( aLayer ) )
         expansion.x = expansion.y = 2 * aPad.GetSolderMaskExpansion();
 
-    if( LSET( 2, F_Paste, B_Paste ).Contains( aLayer ) )
+    if( LSET( { F_Paste, B_Paste } ).Contains( aLayer ) )
         expansion = 2 * aPad.GetSolderPasteMargin();
 
     switch( aPad.GetShape() )
@@ -1080,7 +1077,7 @@ void PCB_IO_IPC2581::addShape( wxXmlNode* aContentNode, const PCB_SHAPE& aShape 
                                              aShape.GetBezierC2(), aShape.GetEnd() };
         BEZIER_POLY converter( ctrlPoints );
         std::vector<VECTOR2I> points;
-        converter.GetPoly( points, aShape.GetStroke().GetWidth() );
+        converter.GetPoly( points, ARC_HIGH_DEF );
 
         wxXmlNode* point_node = appendNode( polyline_node, "PolyBegin" );
         addXY( point_node, points[0] );
@@ -2416,17 +2413,12 @@ void PCB_IO_IPC2581::generateLayerFeatures( wxXmlNode* aStepNode )
         wxXmlNode* layerNode = appendNode( aStepNode, "LayerFeature" );
         addAttribute( layerNode,  "layerRef", m_layer_name_map[layer] );
 
-        for( const NETINFO_ITEM* net : nets )
+        auto process_net = [&] ( int net )
         {
-            if( m_progressReporter )
-            {
-                m_progressReporter->Report( wxString::Format( _( "Exporting Layer %s, Net %s" ),
-                                                               m_board->GetLayerName( layer ),
-                                                               net->GetNetname() ) );
-                m_progressReporter->AdvanceProgress();
-            }
+            std::vector<BOARD_ITEM*>& vec = elements[layer][net];
 
-            std::vector<BOARD_ITEM*>& vec = elements[layer][net->GetNetCode()];
+            if( vec.empty() )
+                return;
 
             std::stable_sort( vec.begin(), vec.end(),
                        []( BOARD_ITEM* a, BOARD_ITEM* b )
@@ -2437,10 +2429,20 @@ void PCB_IO_IPC2581::generateLayerFeatures( wxXmlNode* aStepNode )
                             return a->GetParentFootprint() < b->GetParentFootprint();
                        } );
 
-            if( vec.empty() )
-                continue;
-
             generateLayerSetNet( layerNode, layer, vec );
+        };
+
+        for( const NETINFO_ITEM* net : nets )
+        {
+            if( m_progressReporter )
+            {
+                m_progressReporter->Report( wxString::Format( _( "Exporting Layer %s, Net %s" ),
+                                                               m_board->GetLayerName( layer ),
+                                                               net->GetNetname() ) );
+                m_progressReporter->AdvanceProgress();
+            }
+
+            process_net( net->GetNetCode() );
         }
 
         if( layerNode->GetChildren() == nullptr )
@@ -2805,10 +2807,18 @@ void PCB_IO_IPC2581::generateLayerSetNet( wxXmlNode* aLayerNode, PCB_LAYER_ID aL
     if( specialNode->GetChildren() == nullptr )
     {
         featureSetNode->RemoveChild( specialNode );
-        layerSetNode->RemoveChild( featureSetNode );
-        aLayerNode->RemoveChild( layerSetNode );
         delete specialNode;
+    }
+
+    if( featureSetNode->GetChildren() == nullptr )
+    {
+        layerSetNode->RemoveChild( featureSetNode );
         delete featureSetNode;
+    }
+
+    if( layerSetNode->GetChildren() == nullptr )
+    {
+        aLayerNode->RemoveChild( layerSetNode );
         delete layerSetNode;
     }
 }
@@ -2908,7 +2918,7 @@ wxXmlNode* PCB_IO_IPC2581::generateAvlSection()
 
 
 void PCB_IO_IPC2581::SaveBoard( const wxString& aFileName, BOARD* aBoard,
-                                const STRING_UTF8_MAP* aProperties )
+                                const std::map<std::string, UTF8>* aProperties )
 {
     m_board = aBoard;
     m_units_str = "MILLIMETER";

@@ -2,7 +2,7 @@
  * This program source code file is part of KiCad, a free EDA CAD application.
  *
  * Copyright (C) 2019 Alexander Shuklin, jasuramme@gmail.com
- * Copyright (C) 2019-2023 KiCad Developers, see AUTHORS.txt for contributors.
+ * Copyright (C) 2019-2024 KiCad Developers, see AUTHORS.txt for contributors.
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -325,26 +325,8 @@ void DIALOG_BOARD_STATISTICS::getDataFromPCB()
     sort( m_drillTypes.begin(), m_drillTypes.end(),
           DRILL_LINE_ITEM::COMPARE( DRILL_LINE_ITEM::COL_COUNT, false ) );
 
-    bool           boundingBoxCreated = false; //flag if bounding box initialized
-    BOX2I          bbox;
     SHAPE_POLY_SET polySet;
     m_hasOutline = board->GetBoardPolygonOutlines( polySet );
-
-    // If board has no Edge Cuts lines, board->GetBoardPolygonOutlines will
-    // return small rectangle, so we double check that
-    bool edgeCutsExists = false;
-
-    for( BOARD_ITEM* drawing : board->Drawings() )
-    {
-        if( drawing->GetLayer() == Edge_Cuts )
-        {
-            edgeCutsExists = true;
-            break;
-        }
-    }
-
-    if( !edgeCutsExists )
-        m_hasOutline = false;
 
     if( m_hasOutline )
     {
@@ -391,17 +373,13 @@ void DIALOG_BOARD_STATISTICS::getDataFromPCB()
                     }
                 }
             }
-
-            if( boundingBoxCreated )
-            {
-                bbox.Merge( outline.BBox() );
-            }
-            else
-            {
-                bbox = outline.BBox();
-                boundingBoxCreated = true;
-            }
         }
+
+        // Compute the bounding box to get a rectangular size
+        // We use the polySet bounding box, not the board bounding box, because
+        // we do not want the thickness of graphic items defining the board outlines
+        // to be taken in account to calculate the physical board bbox
+        BOX2I bbox = polySet.BBox();
 
         m_boardWidth = bbox.GetWidth();
         m_boardHeight = bbox.GetHeight();

@@ -973,7 +973,7 @@ void PCB_IO_EASYEDA_PARSER::ParseToBoardItemContainer(
             else if( klayer == B_Cu )
             {
                 pad->SetLayer( B_Cu );
-                pad->SetLayerSet( FlipLayerMask( PAD::SMDMask() ) );
+                pad->SetLayerSet( PAD::SMDMask().Flip() );
                 pad->SetAttribute( PAD_ATTRIB::SMD );
             }
             else if( elayer == wxS( "11" ) )
@@ -984,7 +984,7 @@ void PCB_IO_EASYEDA_PARSER::ParseToBoardItemContainer(
             else
             {
                 pad->SetLayer( klayer );
-                pad->SetLayerSet( LSET( 1, klayer ) );
+                pad->SetLayerSet( LSET( klayer ) );
                 pad->SetAttribute( PAD_ATTRIB::SMD );
             }
 

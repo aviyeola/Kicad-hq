@@ -24,6 +24,7 @@
 
 #include "altium_pcb.h"
 #include "altium_parser_pcb.h"
+#include <altium_pcb_compound_file.h>
 #include <io/altium/altium_binary_parser.h>
 #include <io/altium/altium_parser_utils.h>
 
@@ -33,9 +34,11 @@
 #include <pad.h>
 #include <pcb_shape.h>
 #include <pcb_text.h>
+#include <pcb_textbox.h>
 #include <pcb_track.h>
 #include <core/profile.h>
 #include <string_utils.h>
+#include <tools/pad_tool.h>
 #include <zone.h>
 
 #include <board_stackup_manager/stackup_predefined_prms.h>
@@ -311,114 +314,114 @@ void ALTIUM_PCB::checkpoint()
     }
 }
 
-void ALTIUM_PCB::Parse( const ALTIUM_COMPOUND_FILE&                  altiumPcbFile,
+void ALTIUM_PCB::Parse( const ALTIUM_PCB_COMPOUND_FILE&                  altiumPcbFile,
                         const std::map<ALTIUM_PCB_DIR, std::string>& aFileMapping )
 {
     // this vector simply declares in which order which functions to call.
     const std::vector<std::tuple<bool, ALTIUM_PCB_DIR, PARSE_FUNCTION_POINTER_fp>> parserOrder = {
         { true, ALTIUM_PCB_DIR::FILE_HEADER,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseFileHeader( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::BOARD6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseBoard6Data( aFile, fileHeader );
           } },
         { false, ALTIUM_PCB_DIR::EXTENDPRIMITIVEINFORMATION,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseExtendedPrimitiveInformationData( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::COMPONENTS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseComponents6Data( aFile, fileHeader );
           } },
         { false, ALTIUM_PCB_DIR::MODELS,
-          [this, aFileMapping]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this, aFileMapping]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               std::vector<std::string> dir{ aFileMapping.at( ALTIUM_PCB_DIR::MODELS ) };
               this->ParseModelsData( aFile, fileHeader, dir );
           } },
         { true, ALTIUM_PCB_DIR::COMPONENTBODIES6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseComponentsBodies6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::NETS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseNets6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::CLASSES6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseClasses6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::RULES6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseRules6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::DIMENSIONS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseDimensions6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::POLYGONS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParsePolygons6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::ARCS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseArcs6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::PADS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParsePads6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::VIAS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseVias6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::TRACKS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseTracks6Data( aFile, fileHeader );
           } },
         { false, ALTIUM_PCB_DIR::WIDESTRINGS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseWideStrings6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::TEXTS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseTexts6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::FILLS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseFills6Data( aFile, fileHeader );
           } },
         { false, ALTIUM_PCB_DIR::BOARDREGIONS,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseBoardRegionsData( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::SHAPEBASEDREGIONS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseShapeBasedRegions6Data( aFile, fileHeader );
           } },
         { true, ALTIUM_PCB_DIR::REGIONS6,
-          [this]( const ALTIUM_COMPOUND_FILE& aFile, auto fileHeader )
+          [this]( const ALTIUM_PCB_COMPOUND_FILE& aFile, auto fileHeader )
           {
               this->ParseRegions6Data( aFile, fileHeader );
           } }
@@ -652,8 +655,8 @@ void ALTIUM_PCB::Parse( const ALTIUM_COMPOUND_FILE&                  altiumPcbFi
 }
 
 
-FOOTPRINT* ALTIUM_PCB::ParseFootprint( ALTIUM_COMPOUND_FILE& altiumLibFile,
-                                       const wxString&             aFootprintName )
+FOOTPRINT* ALTIUM_PCB::ParseFootprint( ALTIUM_PCB_COMPOUND_FILE& altiumLibFile,
+                                       const wxString&       aFootprintName )
 {
     std::unique_ptr<FOOTPRINT> footprint = std::make_unique<FOOTPRINT>( m_board );
 
@@ -673,7 +676,8 @@ FOOTPRINT* ALTIUM_PCB::ParseFootprint( ALTIUM_COMPOUND_FILE& altiumLibFile,
     //        ParseWideStrings6Data( altiumLibFile, unicodeStringsData );
     //    }
 
-    std::tuple<wxString, const CFB::COMPOUND_FILE_ENTRY*> ret = altiumLibFile.FindLibFootprintDirName(aFootprintName);
+    std::tuple<wxString, const CFB::COMPOUND_FILE_ENTRY*> ret =
+            altiumLibFile.FindLibFootprintDirName( aFootprintName );
 
     wxString fpDirName = std::get<0>( ret );
     const CFB::COMPOUND_FILE_ENTRY* footprintStream = std::get<1>( ret );
@@ -771,7 +775,7 @@ FOOTPRINT* ALTIUM_PCB::ParseFootprint( ALTIUM_COMPOUND_FILE& altiumLibFile,
         case ALTIUM_RECORD::VIA:
         {
             AVIA6 via( parser );
-            // TODO: implement
+            ConvertVias6ToFootprintItem( footprint.get(), via );
             break;
         }
         case ALTIUM_RECORD::TRACK:
@@ -801,12 +805,42 @@ FOOTPRINT* ALTIUM_PCB::ParseFootprint( ALTIUM_COMPOUND_FILE& altiumLibFile,
         case ALTIUM_RECORD::MODEL:
         {
             ACOMPONENTBODY6 componentBody( parser );
-            // Won't be supported for now, as we would need to extract the model
+            ConvertComponentBody6ToFootprintItem( altiumLibFile, footprint.get(), componentBody );
             break;
         }
         default:
             THROW_IO_ERROR( wxString::Format( _( "Record of unknown type: '%d'." ), recordtype ) );
         }
+    }
+
+
+    // Loop over this multiple times to catch pads that are jumpered to each other by multiple shapes
+    for( bool changes = true; changes; )
+    {
+        changes = false;
+
+        alg::for_all_pairs( footprint->Pads().begin(), footprint->Pads().end(),
+            [&changes]( PAD* aPad1, PAD* aPad2 )
+            {
+                if( !( aPad1->GetNumber().IsEmpty() ^ aPad2->GetNumber().IsEmpty() ) )
+                    return;
+
+                for( PCB_LAYER_ID layer : aPad1->GetLayerSet().Seq() )
+                {
+                    std::shared_ptr<SHAPE> shape1 = aPad1->GetEffectiveShape( layer );
+                    std::shared_ptr<SHAPE> shape2 = aPad2->GetEffectiveShape( layer );
+
+                    if( shape1->Collide( shape2.get() ) )
+                    {
+                        if( aPad1->GetNumber().IsEmpty() )
+                            aPad1->SetNumber( aPad2->GetNumber() );
+                        else
+                            aPad2->SetNumber( aPad1->GetNumber() );
+
+                        changes = true;
+                    }
+                }
+            } );
     }
 
     // Auto-position reference and value
@@ -877,7 +911,7 @@ const ARULE6* ALTIUM_PCB::GetRuleDefault( ALTIUM_RULE_KIND aKind ) const
     return nullptr;
 }
 
-void ALTIUM_PCB::ParseFileHeader( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseFileHeader( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                   const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     ALTIUM_BINARY_PARSER reader( aAltiumPcbFile, aEntry );
@@ -895,7 +929,7 @@ void ALTIUM_PCB::ParseFileHeader( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile
 }
 
 
-void ALTIUM_PCB::ParseExtendedPrimitiveInformationData( const ALTIUM_COMPOUND_FILE& aAltiumPcbFile,
+void ALTIUM_PCB::ParseExtendedPrimitiveInformationData( const ALTIUM_PCB_COMPOUND_FILE& aAltiumPcbFile,
                                                         const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -917,7 +951,7 @@ void ALTIUM_PCB::ParseExtendedPrimitiveInformationData( const ALTIUM_COMPOUND_FI
 }
 
 
-void ALTIUM_PCB::ParseBoard6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseBoard6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                   const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1077,7 +1111,7 @@ void ALTIUM_PCB::remapUnsureLayers( std::vector<ABOARD6_LAYER_STACKUP>& aStackup
         ALTIUM_LAYER           layer_num = static_cast<ALTIUM_LAYER>( ii + 1 );
         INPUT_LAYER_DESC       iLdesc;
 
-        if( ii > m_board->GetCopperLayerCount() && layer_num != ALTIUM_LAYER::BOTTOM_LAYER
+        if( ii >= m_board->GetCopperLayerCount() && layer_num != ALTIUM_LAYER::BOTTOM_LAYER
             && !( layer_num >= ALTIUM_LAYER::TOP_OVERLAY
                    && layer_num <= ALTIUM_LAYER::BOTTOM_SOLDER )
             && !( layer_num >= ALTIUM_LAYER::MECHANICAL_1
@@ -1169,7 +1203,7 @@ void ALTIUM_PCB::HelperCreateBoardOutline( const std::vector<ALTIUM_VERTICE>& aV
 }
 
 
-void ALTIUM_PCB::ParseClasses6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseClasses6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                     const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1188,14 +1222,11 @@ void ALTIUM_PCB::ParseClasses6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFi
 
             for( const wxString& name : elem.names )
             {
-                m_board->GetDesignSettings().m_NetSettings->m_NetClassPatternAssignments.push_back(
-                        {
-                            std::make_unique<EDA_COMBINED_MATCHER>( name, CTX_NETCLASS ),
-                            nc->GetName()
-                        } );
+                m_board->GetDesignSettings().m_NetSettings->SetNetclassPatternAssignment(
+                        name, nc->GetName() );
             }
 
-            if( m_board->GetDesignSettings().m_NetSettings->m_NetClasses.count( nc->GetName() ) )
+            if( m_board->GetDesignSettings().m_NetSettings->HasNetclass( nc->GetName() ) )
             {
                 // Name conflict, happens in some unknown circumstances
                 // unique_ptr will delete nc on this code path
@@ -1209,7 +1240,7 @@ void ALTIUM_PCB::ParseClasses6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFi
             }
             else
             {
-                m_board->GetDesignSettings().m_NetSettings->m_NetClasses[ nc->GetName() ] = nc;
+                m_board->GetDesignSettings().m_NetSettings->SetNetclass( nc->GetName(), nc );
             }
         }
     }
@@ -1221,7 +1252,7 @@ void ALTIUM_PCB::ParseClasses6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFi
 }
 
 
-void ALTIUM_PCB::ParseComponents6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseComponents6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                        const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1283,7 +1314,100 @@ double normalizeAngleDegrees( double Angle, double aMin, double aMax )
 }
 
 
-void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ConvertComponentBody6ToFootprintItem( const ALTIUM_PCB_COMPOUND_FILE& aAltiumPcbFile,
+                                                       FOOTPRINT* aFootprint,
+                                                       const ACOMPONENTBODY6& aElem )
+{
+    if( m_progressReporter )
+        m_progressReporter->Report( _( "Loading component 3D models..." ) );
+
+    if( !aElem.modelIsEmbedded )
+        return;
+
+    auto model = aAltiumPcbFile.GetLibModel( aElem.modelId );
+
+    if( !model )
+    {
+        if( m_reporter )
+        {
+            m_reporter->Report( wxString::Format( wxT( "Model %s not found for footprint %s" ),
+                                                  aElem.modelId, aFootprint->GetReference() ),
+                                RPT_SEVERITY_ERROR );
+        }
+
+        return;
+    }
+
+    const VECTOR2I& fpPosition = aFootprint->GetPosition();
+
+    EMBEDDED_FILES::EMBEDDED_FILE* file = new EMBEDDED_FILES::EMBEDDED_FILE();
+    file->name = aElem.modelName;
+
+    if( file->name.IsEmpty() )
+        file->name = model->first.name;
+
+    // Decompress the model data before assigning
+    std::vector<char>   decompressedData;
+    wxMemoryInputStream compressedStream( model->second.data(), model->second.size() );
+    wxZlibInputStream   zlibStream( compressedStream );
+
+    // Reserve some space, assuming decompressed data is larger -- STEP file
+    // compression is typically 5:1 using zlib like Altium does
+    decompressedData.resize( model->second.size() * 6 );
+    size_t offset = 0;
+
+    while( !zlibStream.Eof() )
+    {
+        zlibStream.Read( decompressedData.data() + offset, decompressedData.size() - offset );
+        size_t bytesRead = zlibStream.LastRead();
+
+        if( !bytesRead )
+            break;
+
+        offset += bytesRead;
+
+        if( offset >= decompressedData.size() )
+            decompressedData.resize( 2 * decompressedData.size() ); // Resizing is expensive, avoid if we can
+    }
+
+    decompressedData.resize( offset );
+
+    file->decompressedData = std::move( decompressedData );
+    file->type = EMBEDDED_FILES::EMBEDDED_FILE::FILE_TYPE::MODEL;
+
+    EMBEDDED_FILES::CompressAndEncode( *file );
+    aFootprint->GetEmbeddedFiles()->AddFile( file );
+
+    FP_3DMODEL modelSettings;
+
+    modelSettings.m_Filename = aFootprint->GetEmbeddedFiles()->GetEmbeddedFileLink( *file );
+
+    modelSettings.m_Offset.x = pcbIUScale.IUTomm( (int) aElem.modelPosition.x );
+    modelSettings.m_Offset.y = -pcbIUScale.IUTomm( (int) aElem.modelPosition.y );
+    modelSettings.m_Offset.z = pcbIUScale.IUTomm( (int) aElem.modelPosition.z );
+
+    EDA_ANGLE orientation = aFootprint->GetOrientation();
+
+    if( aFootprint->IsFlipped() )
+    {
+        modelSettings.m_Offset.y = -modelSettings.m_Offset.y;
+        orientation              = -orientation;
+    }
+
+    RotatePoint( &modelSettings.m_Offset.x, &modelSettings.m_Offset.y, orientation );
+
+    modelSettings.m_Rotation.x = normalizeAngleDegrees( -aElem.modelRotation.x, -180, 180 );
+    modelSettings.m_Rotation.y = normalizeAngleDegrees( -aElem.modelRotation.y, -180, 180 );
+    modelSettings.m_Rotation.z = normalizeAngleDegrees( -aElem.modelRotation.z + aElem.rotation
+                                                                               + orientation.AsDegrees(),
+                                                                                 -180, 180 );
+    modelSettings.m_Opacity = aElem.body_opacity_3d;
+
+    aFootprint->Models().push_back( modelSettings );
+}
+
+
+void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                              const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1294,7 +1418,7 @@ void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_COMPOUND_FILE&     aAl
     while( reader.GetRemainingBytes() >= 4 /* TODO: use Header section of file */ )
     {
         checkpoint();
-        ACOMPONENTBODY6 elem( reader ); // TODO: implement
+        ACOMPONENTBODY6 elem( reader );
 
         if( elem.component == ALTIUM_COMPONENT_NONE )
             continue; // TODO: we do not support components for the board yet
@@ -1302,7 +1426,7 @@ void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_COMPOUND_FILE&     aAl
         if( m_components.size() <= elem.component )
         {
             THROW_IO_ERROR( wxString::Format( wxT( "ComponentsBodies6 stream tries to access "
-                                                   "component id %d of %d existing components" ),
+                                                   "component id %d of %zu existing components" ),
                                               elem.component,
                                               m_components.size() ) );
         }
@@ -1310,9 +1434,9 @@ void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_COMPOUND_FILE&     aAl
         if( !elem.modelIsEmbedded )
             continue;
 
-        auto modelTuple = m_models.find( elem.modelId );
+        auto modelTuple = m_EmbeddedModels.find( elem.modelId );
 
-        if( modelTuple == m_models.end() )
+        if( modelTuple == m_EmbeddedModels.end() )
         {
             if( m_reporter )
             {
@@ -1325,16 +1449,33 @@ void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_COMPOUND_FILE&     aAl
             continue;
         }
 
-        FOOTPRINT*     footprint  = m_components.at( elem.component );
-        const VECTOR2I& fpPosition = footprint->GetPosition();
+        const ALTIUM_EMBEDDED_MODEL_DATA& modelData = modelTuple->second;
+        FOOTPRINT*                        footprint = m_components.at( elem.component );
+
+        EMBEDDED_FILES::EMBEDDED_FILE* file = new EMBEDDED_FILES::EMBEDDED_FILE();
+        file->name = modelData.m_modelname;
+
+        wxMemoryInputStream  compressedStream( modelData.m_data.data(), modelData.m_data.size() );
+        wxZlibInputStream    zlibStream( compressedStream );
+        wxMemoryOutputStream decompressedStream;
+
+        zlibStream.Read( decompressedStream );
+        file->decompressedData.resize( decompressedStream.GetSize() );
+        decompressedStream.CopyTo( file->decompressedData.data(), file->decompressedData.size() );
+
+        EMBEDDED_FILES::CompressAndEncode( *file );
+        footprint->GetEmbeddedFiles()->AddFile( file );
 
         FP_3DMODEL modelSettings;
 
-        modelSettings.m_Filename = modelTuple->second;
+        modelSettings.m_Filename = footprint->GetEmbeddedFiles()->GetEmbeddedFileLink( *file );
+        VECTOR2I fpPosition = footprint->GetPosition();
 
-        modelSettings.m_Offset.x = pcbIUScale.IUTomm((int) elem.modelPosition.x - fpPosition.x );
-        modelSettings.m_Offset.y = -pcbIUScale.IUTomm((int) elem.modelPosition.y - fpPosition.y );
-        modelSettings.m_Offset.z = pcbIUScale.IUTomm( (int) elem.modelPosition.z );
+        modelSettings.m_Offset.x =
+                pcbIUScale.IUTomm( KiROUND( elem.modelPosition.x - fpPosition.x ) );
+        modelSettings.m_Offset.y =
+                -pcbIUScale.IUTomm( KiROUND( elem.modelPosition.y - fpPosition.y ) );
+        modelSettings.m_Offset.z = pcbIUScale.IUTomm( KiROUND( elem.modelPosition.z ) );
 
         EDA_ANGLE orientation = footprint->GetOrientation();
 
@@ -1348,11 +1489,11 @@ void ALTIUM_PCB::ParseComponentsBodies6Data( const ALTIUM_COMPOUND_FILE&     aAl
 
         modelSettings.m_Rotation.x = normalizeAngleDegrees( -elem.modelRotation.x, -180, 180 );
         modelSettings.m_Rotation.y = normalizeAngleDegrees( -elem.modelRotation.y, -180, 180 );
-        modelSettings.m_Rotation.z = normalizeAngleDegrees( -elem.modelRotation.z
-                                                                        + elem.rotation
-                                                                        + orientation.AsDegrees(),
-                                                            -180, 180 );
-        modelSettings.m_Opacity = elem.bodyOpacity;
+        modelSettings.m_Rotation.z = normalizeAngleDegrees( -elem.modelRotation.z + elem.rotation
+                                                                                  + orientation.AsDegrees(),
+                                                                                   -180, 180 );
+
+        modelSettings.m_Opacity = elem.body_opacity_3d;
 
         footprint->Models().push_back( modelSettings );
     }
@@ -1724,7 +1865,7 @@ void ALTIUM_PCB::HelperParseDimensions6Center( const ADIMENSION6& aElem )
 }
 
 
-void ALTIUM_PCB::ParseDimensions6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseDimensions6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                        const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1808,7 +1949,7 @@ void ALTIUM_PCB::ParseDimensions6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPc
 }
 
 
-void ALTIUM_PCB::ParseModelsData( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseModelsData( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                   const CFB::COMPOUND_FILE_ENTRY* aEntry,
                                   const std::vector<std::string>& aRootDir )
 {
@@ -1819,37 +1960,6 @@ void ALTIUM_PCB::ParseModelsData( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile
 
     if( reader.GetRemainingBytes() == 0 )
         return;
-
-    wxString projectPath = wxPathOnly( m_board->GetFileName() );
-    // TODO: set KIPRJMOD always after import (not only when loading project)?
-    wxSetEnv( PROJECT_VAR_NAME, projectPath );
-
-    // TODO: make this path configurable?
-    const wxString altiumModelDir = wxT( "ALTIUM_EMBEDDED_MODELS" );
-
-    wxFileName altiumModelsPath = wxFileName::DirName( projectPath );
-    wxString   kicadModelPrefix = wxT( "${KIPRJMOD}/" ) + altiumModelDir + wxT( "/" );
-
-    if( !altiumModelsPath.AppendDir( altiumModelDir ) )
-        THROW_IO_ERROR( wxT( "Cannot construct directory path for step models" ) );
-
-    // Create dir if it does not exist
-    if( !altiumModelsPath.DirExists() )
-    {
-        if( !altiumModelsPath.Mkdir() )
-        {
-            if( m_reporter )
-            {
-                wxString msg;
-                msg.Printf( _( "Failed to create folder '%s'." ) + wxS( " " )
-                          + _( "No 3D-models will be imported." ),
-                            altiumModelsPath.GetFullPath() );
-                m_reporter->Report( msg, RPT_SEVERITY_ERROR );
-            }
-
-            return;
-        }
-    }
 
     int      idx = 0;
     wxString invalidChars = wxFileName::GetForbiddenChars();
@@ -1866,7 +1976,6 @@ void ALTIUM_PCB::ParseModelsData( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile
                                    wxString::npos == elem.name.find_first_of( invalidChars );
         wxString       storageName = !validName ? wxString::Format( wxT( "model_%d" ), idx )
                                                 : elem.name;
-        wxFileName     storagePath( altiumModelsPath.GetPath(), storageName );
 
         idx++;
 
@@ -1892,40 +2001,9 @@ void ALTIUM_PCB::ParseModelsData( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile
         aAltiumPcbFile.GetCompoundFileReader().ReadFile( stepEntry, 0, stepContent.data(),
                                                          stepSize );
 
-        if( !storagePath.IsDirWritable() )
-        {
-            if( m_reporter )
-            {
-                wxString msg;
-                msg.Printf( _( "Insufficient permissions to save file '%s'." ),
-                            storagePath.GetFullPath() );
-                m_reporter->Report( msg, RPT_SEVERITY_ERROR );
-            }
-
-            continue;
-        }
-
-        wxMemoryInputStream stepStream( stepContent.data(), stepSize );
-        wxZlibInputStream   zlibInputStream( stepStream );
-
-        wxFFileOutputStream outputStream( storagePath.GetFullPath() );
-
-        if( !outputStream.IsOk() )
-        {
-            if( m_reporter )
-            {
-                wxString msg;
-                msg.Printf( _( "Unable to write file '%s'." ), storagePath.GetFullPath() );
-                m_reporter->Report( msg, RPT_SEVERITY_ERROR );
-            }
-
-            continue;
-        }
-
-        outputStream.Write( zlibInputStream );
-        outputStream.Close();
-
-        m_models.insert( { elem.id, kicadModelPrefix + storageName } );
+        m_EmbeddedModels.insert( std::make_pair(
+                elem.id, ALTIUM_EMBEDDED_MODEL_DATA( storageName, elem.rotation, elem.z_offset,
+                                                     std::move( stepContent ) ) ) );
     }
 
     if( reader.GetRemainingBytes() != 0 )
@@ -1933,7 +2011,7 @@ void ALTIUM_PCB::ParseModelsData( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile
 }
 
 
-void ALTIUM_PCB::ParseNets6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseNets6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                  const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1959,7 +2037,7 @@ void ALTIUM_PCB::ParseNets6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
         THROW_IO_ERROR( wxT( "Nets6 stream is not fully parsed" ) );
 }
 
-void ALTIUM_PCB::ParsePolygons6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParsePolygons6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                      const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -1991,14 +2069,34 @@ void ALTIUM_PCB::ParsePolygons6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbF
             continue;
         }
 
-        std::unique_ptr<ZONE> zone = std::make_unique<ZONE>( m_board );
-        m_polygons.emplace_back( zone.get() );
+        SHAPE_POLY_SET outline( linechain );
+
+        if( elem.hatchstyle != ALTIUM_POLYGON_HATCHSTYLE::SOLID )
+        {
+            // Altium "Hatched" or "None" polygon outlines have thickness, convert it to KiCad's representation.
+            outline.Inflate( elem.trackwidth / 2, CORNER_STRATEGY::CHAMFER_ACUTE_CORNERS,
+                             ARC_HIGH_DEF, true );
+        }
+
+        if( outline.OutlineCount() != 1 && m_reporter )
+        {
+            wxString msg;
+            msg.Printf( _( "Polygon outline count is %d, expected 1." ), outline.OutlineCount() );
+
+            m_reporter->Report( msg, RPT_SEVERITY_ERROR );
+        }
+
+        if( outline.OutlineCount() == 0 )
+            continue;
+
+        std::unique_ptr<ZONE> zone = std::make_unique<ZONE>(m_board);
+        m_polygons.emplace_back(zone.get());
 
         zone->SetNetCode( GetNetCode( elem.net ) );
         zone->SetPosition( elem.vertices.at( 0 ).position );
         zone->SetLocked( elem.locked );
         zone->SetAssignedPriority( elem.pourindex > 0 ? elem.pourindex : 0 );
-        zone->Outline()->AddOutline( linechain );
+        zone->Outline()->AddOutline( outline.Outline( 0 ) );
 
         HelperSetZoneLayers( *zone, elem.layer );
 
@@ -2106,7 +2204,7 @@ void ALTIUM_PCB::ParsePolygons6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbF
         THROW_IO_ERROR( wxT( "Polygons6 stream is not fully parsed" ) );
 }
 
-void ALTIUM_PCB::ParseRules6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseRules6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                   const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -2174,7 +2272,7 @@ void ALTIUM_PCB::ParseRules6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile
         THROW_IO_ERROR( wxT( "Rules6 stream is not fully parsed" ) );
 }
 
-void ALTIUM_PCB::ParseBoardRegionsData( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseBoardRegionsData( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                         const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -2194,7 +2292,7 @@ void ALTIUM_PCB::ParseBoardRegionsData( const ALTIUM_COMPOUND_FILE&     aAltiumP
         THROW_IO_ERROR( wxT( "BoardRegions stream is not fully parsed" ) );
 }
 
-void ALTIUM_PCB::ParseShapeBasedRegions6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseShapeBasedRegions6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                               const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -2628,7 +2726,7 @@ void ALTIUM_PCB::ConvertShapeBasedRegions6ToFootprintItemOnLayer( FOOTPRINT*    
 }
 
 
-void ALTIUM_PCB::ParseRegions6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseRegions6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                     const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -2703,7 +2801,7 @@ void ALTIUM_PCB::ParseRegions6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFi
 }
 
 
-void ALTIUM_PCB::ParseArcs6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseArcs6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                  const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -2900,32 +2998,38 @@ void ALTIUM_PCB::ConvertArcs6ToBoardItemOnLayer( const AARC6& aElem, PCB_LAYER_I
 {
     if( IsCopperLayer( aLayer ) && aElem.net != ALTIUM_NET_UNCONNECTED )
     {
-        // TODO: This is not the actual board item. We use it for now to calculate the arc points. This could be improved!
-        PCB_SHAPE shape( nullptr, SHAPE_T::ARC );
-
         EDA_ANGLE includedAngle( aElem.endangle - aElem.startangle, DEGREES_T );
         EDA_ANGLE startAngle( aElem.endangle, DEGREES_T );
+
+        includedAngle.Normalize();
 
         VECTOR2I startOffset = VECTOR2I( KiROUND( startAngle.Cos() * aElem.radius ),
                                          -KiROUND( startAngle.Sin() * aElem.radius ) );
 
-        shape.SetCenter( aElem.center );
-        shape.SetStart( aElem.center + startOffset );
-        shape.SetArcAngleAndEnd( includedAngle.Normalize(), true );
+        if( includedAngle.AsDegrees() >= 0.1 )
+        {
+            // TODO: This is not the actual board item. We use it for now to calculate the arc points. This could be improved!
+            PCB_SHAPE shape( nullptr, SHAPE_T::ARC );
 
-        // Create actual arc
-        SHAPE_ARC shapeArc( shape.GetCenter(), shape.GetStart(), shape.GetArcAngle(), aElem.width );
-        std::unique_ptr<PCB_ARC>  arc = std::make_unique<PCB_ARC>( m_board, &shapeArc );
+            shape.SetCenter( aElem.center );
+            shape.SetStart( aElem.center + startOffset );
+            shape.SetArcAngleAndEnd( includedAngle, true );
 
-        arc->SetWidth( aElem.width );
-        arc->SetLayer( aLayer );
-        arc->SetNetCode( GetNetCode( aElem.net ) );
+            // Create actual arc
+            SHAPE_ARC shapeArc( shape.GetCenter(), shape.GetStart(), shape.GetArcAngle(),
+                                aElem.width );
+            std::unique_ptr<PCB_ARC> arc = std::make_unique<PCB_ARC>( m_board, &shapeArc );
 
-        m_board->Add( arc.release(), ADD_MODE::APPEND );
+            arc->SetWidth( aElem.width );
+            arc->SetLayer( aLayer );
+            arc->SetNetCode( GetNetCode( aElem.net ) );
+
+            m_board->Add( arc.release(), ADD_MODE::APPEND );
+        }
     }
     else
     {
-        std::unique_ptr<PCB_SHAPE> arc = std::make_unique<PCB_SHAPE>( m_board );
+        std::unique_ptr<PCB_SHAPE> arc = std::make_unique<PCB_SHAPE>(m_board);
 
         ConvertArcs6ToPcbShape( aElem, arc.get() );
         arc->SetStroke( STROKE_PARAMS( aElem.width, LINE_STYLE::SOLID ) );
@@ -2949,7 +3053,7 @@ void ALTIUM_PCB::ConvertArcs6ToFootprintItemOnLayer( FOOTPRINT* aFootprint, cons
 }
 
 
-void ALTIUM_PCB::ParsePads6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParsePads6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                  const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -2996,6 +3100,75 @@ void ALTIUM_PCB::ConvertPads6ToBoardItem( const APAD6& aElem )
 
         m_board->Add( footprint.release(), ADD_MODE::APPEND );
     }
+}
+
+
+void ALTIUM_PCB::ConvertVias6ToFootprintItem( FOOTPRINT* aFootprint, const AVIA6& aElem )
+{
+    std::unique_ptr<PAD> pad = std::make_unique<PAD>( aFootprint );
+
+    pad->SetNumber( "" );
+    pad->SetNetCode( GetNetCode( aElem.net ) );
+
+    pad->SetPosition( aElem.position );
+    pad->SetSize( VECTOR2I( aElem.diameter, aElem.diameter ) );
+    pad->SetDrillSize( VECTOR2I( aElem.holesize, aElem.holesize ) );
+    pad->SetDrillShape( PAD_DRILL_SHAPE::CIRCLE );
+    pad->SetShape( PAD_SHAPE::CIRCLE );
+    pad->SetAttribute( PAD_ATTRIB::PTH );
+
+    // Pads are always through holes in KiCad
+    pad->SetLayerSet( LSET().AllCuMask() );
+
+    if( aElem.viamode == ALTIUM_PAD_MODE::SIMPLE )
+        pad->Padstack().SetMode( PADSTACK::MODE::NORMAL );
+    else if( aElem.viamode == ALTIUM_PAD_MODE::TOP_MIDDLE_BOTTOM )
+    {
+        pad->Padstack().SetMode( PADSTACK::MODE::TOP_INNER_BOTTOM );
+        pad->Padstack().Size( In2_Cu ) = VECTOR2I( aElem.diameter_by_layer[1], aElem.diameter_by_layer[1] );
+    }
+    else
+    {
+        pad->Padstack().SetMode( PADSTACK::MODE::CUSTOM );
+
+        for( int ii = 0; ii < 32; ++ii )
+        {
+            VECTOR2I size( aElem.diameter_by_layer[ii], aElem.diameter_by_layer[ii] );
+            pad->Padstack().Size( static_cast<PCB_LAYER_ID>( F_Cu + ii ) ) = size;
+        }
+    }
+
+    if( aElem.is_tent_top )
+    {
+        pad->Padstack().FrontOuterLayers().has_solder_mask = true;
+    }
+    else
+    {
+        pad->Padstack().FrontOuterLayers().has_solder_mask = false;
+        pad->SetLayerSet( pad->GetLayerSet().set( F_Mask ) );
+    }
+
+    if( aElem.is_tent_bottom )
+    {
+        pad->Padstack().BackOuterLayers().has_solder_mask = true;
+    }
+    else
+    {
+        pad->Padstack().BackOuterLayers().has_solder_mask = false;
+        pad->SetLayerSet( pad->GetLayerSet().set( B_Mask ) );
+    }
+
+    if( aElem.is_locked )
+        pad->SetLocked( true );
+
+    if( aElem.soldermask_expansion_manual )
+    {
+        pad->Padstack().FrontOuterLayers().solder_mask_margin = aElem.soldermask_expansion_front;
+        pad->Padstack().BackOuterLayers().solder_mask_margin = aElem.soldermask_expansion_back;
+    }
+
+
+    aFootprint->Add( pad.release(), ADD_MODE::APPEND );
 }
 
 
@@ -3302,7 +3475,7 @@ void ALTIUM_PCB::ConvertPads6ToFootprintItemOnCopper( FOOTPRINT* aFootprint, con
 
     case ALTIUM_LAYER::BOTTOM_LAYER:
         pad->SetLayer( B_Cu );
-        pad->SetLayerSet( FlipLayerMask( PAD::SMDMask() ) );
+        pad->SetLayerSet( PAD::SMDMask().Flip() );
         break;
 
     case ALTIUM_LAYER::MULTI_LAYER:
@@ -3312,7 +3485,7 @@ void ALTIUM_PCB::ConvertPads6ToFootprintItemOnCopper( FOOTPRINT* aFootprint, con
     default:
         PCB_LAYER_ID klayer = GetKicadLayer( aElem.layer );
         pad->SetLayer( klayer );
-        pad->SetLayerSet( LSET( 1, klayer ) );
+        pad->SetLayerSet( LSET( klayer ) );
         break;
     }
 
@@ -3498,7 +3671,7 @@ void ALTIUM_PCB::HelperParsePad6NonCopper( const APAD6& aElem, PCB_LAYER_ID aLay
             {
                 // short vertical line
                 aShape->SetShape( SHAPE_T::SEGMENT );
-                VECTOR2I pointOffset( 0, ( aElem.topsize.y - aElem.topsize.x ) / 2 );
+                VECTOR2I pointOffset( 0, ( aElem.topsize.y / 2 - aElem.topsize.x / 2 ) );
                 aShape->SetStart( aElem.position + pointOffset );
                 aShape->SetEnd( aElem.position - pointOffset );
             }
@@ -3506,7 +3679,7 @@ void ALTIUM_PCB::HelperParsePad6NonCopper( const APAD6& aElem, PCB_LAYER_ID aLay
             {
                 // short horizontal line
                 aShape->SetShape( SHAPE_T::SEGMENT );
-                VECTOR2I pointOffset( ( aElem.topsize.x - aElem.topsize.y ) / 2, 0 );
+                VECTOR2I pointOffset( ( aElem.topsize.x / 2 - aElem.topsize.y / 2 ), 0 );
                 aShape->SetStart( aElem.position + pointOffset );
                 aShape->SetEnd( aElem.position - pointOffset );
             }
@@ -3534,13 +3707,13 @@ void ALTIUM_PCB::HelperParsePad6NonCopper( const APAD6& aElem, PCB_LAYER_ID aLay
 
             if( aElem.topsize.x < aElem.topsize.y )
             {
-                VECTOR2I offset( 0, ( aElem.topsize.y - aElem.topsize.x ) / 2 );
+                VECTOR2I offset( 0, ( aElem.topsize.y / 2 - aElem.topsize.x / 2 ) );
                 aShape->SetStart( aElem.position + offset );
                 aShape->SetEnd( aElem.position - offset );
             }
             else
             {
-                VECTOR2I offset( ( aElem.topsize.x - aElem.topsize.y ) / 2, 0 );
+                VECTOR2I offset( ( aElem.topsize.x / 2 - aElem.topsize.y / 2 ), 0 );
                 aShape->SetStart( aElem.position + offset );
                 aShape->SetEnd( aElem.position - offset );
             }
@@ -3589,7 +3762,7 @@ void ALTIUM_PCB::HelperParsePad6NonCopper( const APAD6& aElem, PCB_LAYER_ID aLay
 }
 
 
-void ALTIUM_PCB::ParseVias6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseVias6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                  const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -3649,6 +3822,14 @@ void ALTIUM_PCB::ParseVias6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
         // we need VIATYPE set!
         via->SetLayerPair( start_klayer, end_klayer );
 
+        if( elem.soldermask_expansion_manual )
+        {
+            via->SetFrontTentingMode( elem.is_tent_top ? TENTING_MODE::TENTED
+                                                       : TENTING_MODE::NOT_TENTED );
+            via->SetBackTentingMode( elem.is_tent_bottom ? TENTING_MODE::TENTED
+                                                         : TENTING_MODE::NOT_TENTED );
+        }
+
         m_board->Add( via.release(), ADD_MODE::APPEND );
     }
 
@@ -3656,7 +3837,7 @@ void ALTIUM_PCB::ParseVias6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
         THROW_IO_ERROR( wxT( "Vias6 stream is not fully parsed" ) );
 }
 
-void ALTIUM_PCB::ParseTracks6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseTracks6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                    const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -3873,7 +4054,7 @@ void ALTIUM_PCB::ConvertTracks6ToFootprintItemOnLayer( FOOTPRINT* aFootprint, co
 }
 
 
-void ALTIUM_PCB::ParseWideStrings6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseWideStrings6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                         const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -3887,7 +4068,7 @@ void ALTIUM_PCB::ParseWideStrings6Data( const ALTIUM_COMPOUND_FILE&     aAltiumP
         THROW_IO_ERROR( wxT( "WideStrings6 stream is not fully parsed" ) );
 }
 
-void ALTIUM_PCB::ParseTexts6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseTexts6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                   const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -3975,43 +4156,76 @@ void ALTIUM_PCB::ConvertTexts6ToFootprintItem( FOOTPRINT* aFootprint, const ATEX
 
 void ALTIUM_PCB::ConvertTexts6ToBoardItemOnLayer( const ATEXT6& aElem, PCB_LAYER_ID aLayer )
 {
-    std::unique_ptr<PCB_TEXT> pcbText = std::make_unique<PCB_TEXT>( m_board );
+    std::unique_ptr<PCB_TEXTBOX> pcbTextbox = std::make_unique<PCB_TEXTBOX>( m_board );
+    std::unique_ptr<PCB_TEXT>    pcbText = std::make_unique<PCB_TEXT>( m_board );
+
+    bool isTextbox = aElem.isFrame && !aElem.isInverted; // Textbox knockout is not supported
 
     static const std::map<wxString, wxString> variableMap = {
         { "LAYER_NAME", "LAYER" },
         { "PRINT_DATE", "CURRENT_DATE"},
     };
 
-    wxString  kicadText = AltiumPcbSpecialStringsToKiCadStrings( aElem.text, variableMap );
+    wxString    kicadText = AltiumPcbSpecialStringsToKiCadStrings( aElem.text, variableMap );
+    BOARD_ITEM* item = pcbText.get();
+    EDA_TEXT*   text = pcbText.get();
+    int         margin = aElem.isOffsetBorder ? aElem.text_offset_width : aElem.margin_border_width;
 
-    pcbText->SetText(kicadText);
-    pcbText->SetLayer( aLayer );
-    pcbText->SetPosition( aElem.position );
-    pcbText->SetTextAngle( EDA_ANGLE( aElem.rotation, DEGREES_T ) );
+    if( isTextbox )
+    {
+        item = pcbTextbox.get();
+        text = pcbTextbox.get();
 
-    ConvertTexts6ToEdaTextSettings( aElem, *pcbText );
+        ConvertTexts6ToEdaTextSettings( aElem, *text );
+        HelperSetTextboxAlignmentAndPos( aElem, pcbTextbox.get() );
+    }
+    else
+    {
+        ConvertTexts6ToEdaTextSettings( aElem, *text );
+        HelperSetTextAlignmentAndPos( aElem, text );
+    }
 
-    m_board->Add( pcbText.release(), ADD_MODE::APPEND );
+    text->SetText( kicadText );
+    item->SetLayer( aLayer );
+    item->SetIsKnockout( aElem.isInverted );
+
+    if( isTextbox )
+        m_board->Add( pcbTextbox.release(), ADD_MODE::APPEND );
+    else
+        m_board->Add( pcbText.release(), ADD_MODE::APPEND );
 }
 
 
 void ALTIUM_PCB::ConvertTexts6ToFootprintItemOnLayer( FOOTPRINT* aFootprint, const ATEXT6& aElem,
                                                       PCB_LAYER_ID aLayer )
 {
-    PCB_TEXT* fpText;
+    std::unique_ptr<PCB_TEXTBOX> fpTextbox = std::make_unique<PCB_TEXTBOX>( aFootprint );
+    std::unique_ptr<PCB_TEXT> fpText = std::make_unique<PCB_TEXT>( aFootprint );
+
+    BOARD_ITEM* item = fpText.get();
+    EDA_TEXT*   text = fpText.get();
+    PCB_FIELD*  field = nullptr;
+
+    bool isTextbox = aElem.isFrame && !aElem.isInverted; // Textbox knockout is not supported
+    bool toAdd = false;
 
     if( aElem.isDesignator )
     {
-        fpText = &aFootprint->Reference(); // TODO: handle multiple layers
+        item = &aFootprint->Reference(); // TODO: handle multiple layers
+        text = &aFootprint->Reference();
+        field = &aFootprint->Reference();
     }
     else if( aElem.isComment )
     {
-        fpText = &aFootprint->Value(); // TODO: handle multiple layers
+        item = &aFootprint->Value(); // TODO: handle multiple layers
+        text = &aFootprint->Value();
+        field = &aFootprint->Value();
     }
     else
     {
-        fpText = new PCB_TEXT( aFootprint );
-        aFootprint->Add( fpText, ADD_MODE::APPEND );
+        item = fpText.get();
+        text = fpText.get();
+        toAdd = true;
     }
 
     static const std::map<wxString, wxString> variableMap = {
@@ -4022,21 +4236,238 @@ void ALTIUM_PCB::ConvertTexts6ToFootprintItemOnLayer( FOOTPRINT* aFootprint, con
         { "PRINT_DATE", "CURRENT_DATE"},
     };
 
-    wxString  kicadText = AltiumPcbSpecialStringsToKiCadStrings( aElem.text, variableMap );
+    if( isTextbox )
+    {
+        item = fpTextbox.get();
+        text = fpTextbox.get();
 
-    fpText->SetText(kicadText);
-    fpText->SetKeepUpright( false );
-    fpText->SetLayer( aLayer );
-    fpText->SetPosition( aElem.position );
-    fpText->SetTextAngle( EDA_ANGLE( aElem.rotation, DEGREES_T ) );
+        ConvertTexts6ToEdaTextSettings( aElem, *text );
+        HelperSetTextboxAlignmentAndPos( aElem, fpTextbox.get() );
+    }
+    else
+    {
+        ConvertTexts6ToEdaTextSettings( aElem, *text );
+        HelperSetTextAlignmentAndPos( aElem, text );
+    }
 
-    ConvertTexts6ToEdaTextSettings( aElem, *fpText );
+    wxString kicadText = AltiumPcbSpecialStringsToKiCadStrings( aElem.text, variableMap );
+
+    text->SetText( kicadText );
+    text->SetKeepUpright( false );
+    item->SetLayer( aLayer );
+    item->SetIsKnockout( aElem.isInverted );
+
+    if( toAdd )
+    {
+        if( isTextbox )
+            aFootprint->Add( fpTextbox.release(), ADD_MODE::APPEND );
+        else
+            aFootprint->Add( fpText.release(), ADD_MODE::APPEND );
+    }
+}
+
+
+void ALTIUM_PCB::HelperSetTextboxAlignmentAndPos( const ATEXT6& aElem, PCB_TEXTBOX* aTextbox )
+{
+    int margin = aElem.isOffsetBorder ? aElem.text_offset_width : aElem.margin_border_width;
+
+    // Altium textboxes do not have borders
+    aTextbox->SetBorderEnabled( false );
+
+    // Calculate position
+    VECTOR2I kposition = aElem.position;
+
+    if( aElem.isMirrored )
+        kposition.x -= aElem.textbox_rect_width;
+
+    kposition.y -= aElem.textbox_rect_height;
+
+#if 0
+    // Compensate for KiCad's textbox margin
+    int charWidth = aTextbox->GetTextWidth();
+    int charHeight = aTextbox->GetTextHeight();
+
+    VECTOR2I kicadMargin;
+
+    if( !aTextbox->GetFont() || aTextbox->GetFont()->IsStroke() )
+        kicadMargin = VECTOR2I( charWidth * 0.933, charHeight * 0.67 );
+    else
+        kicadMargin = VECTOR2I( charWidth * 0.808, charHeight * 0.844 );
+
+    aTextbox->SetEnd( VECTOR2I( aElem.textbox_rect_width, aElem.textbox_rect_height )
+                        + kicadMargin * 2 - margin * 2 );
+
+    kposition = kposition - kicadMargin + margin;
+#else
+    aTextbox->SetMarginBottom( margin );
+    aTextbox->SetMarginLeft( margin );
+    aTextbox->SetMarginRight( margin );
+    aTextbox->SetMarginTop( margin );
+
+    aTextbox->SetEnd( VECTOR2I( aElem.textbox_rect_width, aElem.textbox_rect_height ) );
+#endif
+
+    RotatePoint( kposition, aElem.position, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
+
+    aTextbox->SetPosition( kposition );
+
+    ALTIUM_TEXT_POSITION justification = aElem.isJustificationValid
+                                                 ? aElem.textbox_rect_justification
+                                                 : ALTIUM_TEXT_POSITION::CENTER_CENTER;
+
+    switch( justification )
+    {
+    case ALTIUM_TEXT_POSITION::LEFT_TOP:
+    case ALTIUM_TEXT_POSITION::LEFT_CENTER:
+    case ALTIUM_TEXT_POSITION::LEFT_BOTTOM:
+        aTextbox->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+        aTextbox->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+        break;
+    case ALTIUM_TEXT_POSITION::CENTER_TOP:
+    case ALTIUM_TEXT_POSITION::CENTER_CENTER:
+    case ALTIUM_TEXT_POSITION::CENTER_BOTTOM:
+        aTextbox->SetHorizJustify( GR_TEXT_H_ALIGN_CENTER );
+        aTextbox->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+        break;
+    case ALTIUM_TEXT_POSITION::RIGHT_TOP:
+    case ALTIUM_TEXT_POSITION::RIGHT_CENTER:
+    case ALTIUM_TEXT_POSITION::RIGHT_BOTTOM:
+        aTextbox->SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+        aTextbox->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+        break;
+    default:
+        if( m_reporter )
+        {
+            wxString msg;
+            msg.Printf( _( "Unknown textbox justification %d, aText %s" ), justification,
+                        aElem.text );
+            m_reporter->Report( msg, RPT_SEVERITY_DEBUG );
+        }
+
+        aTextbox->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+        aTextbox->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+        break;
+    }
+
+    aTextbox->SetTextAngle( EDA_ANGLE( aElem.rotation, DEGREES_T ) );
+}
+
+
+void ALTIUM_PCB::HelperSetTextAlignmentAndPos( const ATEXT6& aElem, EDA_TEXT* aText )
+{
+    VECTOR2I kposition = aElem.position;
+
+    int margin = aElem.isOffsetBorder ? aElem.text_offset_width : aElem.margin_border_width;
+    int rectWidth = aElem.textbox_rect_width - margin * 2;
+    int rectHeight = aElem.height;
+
+    if( aElem.isMirrored )
+        rectWidth = -rectWidth; 
+
+    ALTIUM_TEXT_POSITION justification = aElem.isJustificationValid
+                                                 ? aElem.textbox_rect_justification
+                                                 : ALTIUM_TEXT_POSITION::LEFT_BOTTOM;
+
+    switch( justification )
+    {
+    case ALTIUM_TEXT_POSITION::LEFT_TOP:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+
+        kposition.y -= rectHeight;
+        break;
+    case ALTIUM_TEXT_POSITION::LEFT_CENTER:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_CENTER );
+
+        kposition.y -= rectHeight / 2;
+        break;
+    case ALTIUM_TEXT_POSITION::LEFT_BOTTOM:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
+        break;
+    case ALTIUM_TEXT_POSITION::CENTER_TOP:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_CENTER );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+
+        kposition.x += rectWidth / 2;
+        kposition.y -= rectHeight;
+        break;
+    case ALTIUM_TEXT_POSITION::CENTER_CENTER:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_CENTER );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_CENTER );
+
+        kposition.x += rectWidth / 2;
+        kposition.y -= rectHeight / 2;
+        break;
+    case ALTIUM_TEXT_POSITION::CENTER_BOTTOM:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_CENTER );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
+
+        kposition.x += rectWidth / 2;
+        break;
+    case ALTIUM_TEXT_POSITION::RIGHT_TOP:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+
+        kposition.x += rectWidth;
+        kposition.y -= rectHeight;
+        break;
+    case ALTIUM_TEXT_POSITION::RIGHT_CENTER:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_CENTER );
+
+        kposition.x += rectWidth;
+        kposition.y -= rectHeight / 2;
+        break;
+    case ALTIUM_TEXT_POSITION::RIGHT_BOTTOM:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
+
+        kposition.x += rectWidth;
+        break;
+    default:
+        aText->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+        aText->SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
+        break;
+    }
+
+    int charWidth = aText->GetTextWidth();
+    int charHeight = aText->GetTextHeight();
+
+    // Correct for KiCad's baseline offset.
+    // Text height and font must be set correctly before calling.
+    if( !aText->GetFont() || aText->GetFont()->IsStroke() )
+    {
+        switch( aText->GetVertJustify() )
+        {
+        case GR_TEXT_V_ALIGN_TOP: kposition.y -= charHeight * 0.0407; break;
+        case GR_TEXT_V_ALIGN_CENTER: kposition.y += charHeight * 0.0355; break;
+        case GR_TEXT_V_ALIGN_BOTTOM: kposition.y += charHeight * 0.1225; break;
+        default: break;
+        }
+    }
+    else
+    {
+        switch( aText->GetVertJustify() )
+        {
+        case GR_TEXT_V_ALIGN_TOP: kposition.y -= charWidth * 0.016; break;
+        case GR_TEXT_V_ALIGN_CENTER: kposition.y += charWidth * 0.085; break;
+        case GR_TEXT_V_ALIGN_BOTTOM: kposition.y += charWidth * 0.17; break;
+        default: break;
+        }
+    }
+
+    RotatePoint( kposition, aElem.position, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
+
+    aText->SetTextPos( kposition );
+    aText->SetTextAngle( EDA_ANGLE( aElem.rotation, DEGREES_T ) );
 }
 
 
 void ALTIUM_PCB::ConvertTexts6ToEdaTextSettings( const ATEXT6& aElem, EDA_TEXT& aEdaText )
 {
-    aEdaText.SetTextSize( VECTOR2I( aElem.height, aElem.height ) ); // TODO: parse text width
+    aEdaText.SetTextSize( VECTOR2I( aElem.height, aElem.height ) );
 
     if( aElem.fonttype == ALTIUM_TEXT_TYPE::TRUETYPE )
     {
@@ -4057,16 +4488,10 @@ void ALTIUM_PCB::ConvertTexts6ToEdaTextSettings( const ATEXT6& aElem, EDA_TEXT& 
     aEdaText.SetBoldFlag( aElem.isBold );
     aEdaText.SetItalic( aElem.isItalic );
     aEdaText.SetMirrored( aElem.isMirrored );
-
-    // Altium position always specifies the bottom left corner
-    aEdaText.SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
-    aEdaText.SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
-
-    // TODO: correct the position and set proper justification
 }
 
 
-void ALTIUM_PCB::ParseFills6Data( const ALTIUM_COMPOUND_FILE&     aAltiumPcbFile,
+void ALTIUM_PCB::ParseFills6Data( const ALTIUM_PCB_COMPOUND_FILE&     aAltiumPcbFile,
                                   const CFB::COMPOUND_FILE_ENTRY* aEntry )
 {
     if( m_progressReporter )
@@ -4109,8 +4534,8 @@ void ALTIUM_PCB::ConvertFills6ToBoardItem( const AFILL6& aElem )
 
         if( aElem.rotation != 0. )
         {
-            VECTOR2I center( ( aElem.pos1.x + aElem.pos2.x ) / 2,
-                             ( aElem.pos1.y + aElem.pos2.y ) / 2 );
+            VECTOR2I center( aElem.pos1.x / 2 + aElem.pos2.x / 2,
+                             aElem.pos1.y / 2 + aElem.pos2.y / 2 );
             shape.Rotate( center, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
         }
 
@@ -4140,8 +4565,8 @@ void ALTIUM_PCB::ConvertFills6ToFootprintItem( FOOTPRINT* aFootprint, const AFIL
 
         if( aElem.rotation != 0. )
         {
-            VECTOR2I center( ( aElem.pos1.x + aElem.pos2.x ) / 2,
-                             ( aElem.pos1.y + aElem.pos2.y ) / 2 );
+            VECTOR2I center( aElem.pos1.x / 2 + aElem.pos2.x / 2,
+                             aElem.pos1.y / 2 + aElem.pos2.y / 2 );
             shape.Rotate( center, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
         }
 
@@ -4182,7 +4607,8 @@ void ALTIUM_PCB::ConvertFills6ToBoardItemOnLayer( const AFILL6& aElem, PCB_LAYER
     if( aElem.rotation != 0. )
     {
         // TODO: Do we need SHAPE_T::POLY for non 90° rotations?
-        VECTOR2I center( ( aElem.pos1.x + aElem.pos2.x ) / 2, ( aElem.pos1.y + aElem.pos2.y ) / 2 );
+        VECTOR2I center( aElem.pos1.x / 2 + aElem.pos2.x / 2,
+                         aElem.pos1.y / 2 + aElem.pos2.y / 2 );
         fill->Rotate( center, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
     }
 
@@ -4193,23 +4619,83 @@ void ALTIUM_PCB::ConvertFills6ToBoardItemOnLayer( const AFILL6& aElem, PCB_LAYER
 void ALTIUM_PCB::ConvertFills6ToFootprintItemOnLayer( FOOTPRINT* aFootprint, const AFILL6& aElem,
                                                       PCB_LAYER_ID aLayer )
 {
-    std::unique_ptr<PCB_SHAPE> fill = std::make_unique<PCB_SHAPE>( aFootprint, SHAPE_T::RECTANGLE );
-
-    fill->SetFilled( true );
-    fill->SetLayer( aLayer );
-    fill->SetStroke( STROKE_PARAMS( 0 ) );
-
-    fill->SetStart( aElem.pos1 );
-    fill->SetEnd( aElem.pos2 );
-
-    if( aElem.rotation != 0. )
+    if( aLayer == F_Cu || aLayer == B_Cu )
     {
-        // TODO: Do we need SHAPE_T::POLY for non 90° rotations?
-        VECTOR2I center( ( aElem.pos1.x + aElem.pos2.x ) / 2, ( aElem.pos1.y + aElem.pos2.y ) / 2 );
-        fill->Rotate( center, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
-    }
+        std::unique_ptr<PAD> pad = std::make_unique<PAD>( aFootprint );
 
-    aFootprint->Add( fill.release(), ADD_MODE::APPEND );
+        LSET padLayers;
+        padLayers.set( aLayer );
+
+        pad->SetAttribute( PAD_ATTRIB::SMD );
+        EDA_ANGLE rotation( aElem.rotation, DEGREES_T );
+
+        // Handle rotation multiples of 90 degrees
+        if( rotation.IsCardinal() )
+        {
+            pad->SetShape( PAD_SHAPE::RECTANGLE );
+
+            int width = std::abs( aElem.pos2.x - aElem.pos1.x );
+            int height = std::abs( aElem.pos2.y - aElem.pos1.y );
+
+            // Swap width and height for 90 or 270 degree rotations
+            if( rotation.IsCardinal90() )
+                std::swap( width, height );
+
+            pad->SetSize( { width, height } );
+            pad->SetPosition( aElem.pos1 / 2 + aElem.pos2 / 2 );
+        }
+        else
+        {
+            pad->SetShape( PAD_SHAPE::CUSTOM );
+
+            int      anchorSize = std::min( std::abs( aElem.pos2.x - aElem.pos1.x ),
+                                            std::abs( aElem.pos2.y - aElem.pos1.y ) );
+            VECTOR2I anchorPos = aElem.pos1;
+
+            pad->SetAnchorPadShape( PAD_SHAPE::CIRCLE );
+            pad->SetSize( { anchorSize, anchorSize } );
+            pad->SetPosition( anchorPos );
+
+            SHAPE_POLY_SET shapePolys;
+            shapePolys.NewOutline();
+            shapePolys.Append( aElem.pos1.x - anchorPos.x, aElem.pos1.y - anchorPos.y );
+            shapePolys.Append( aElem.pos2.x - anchorPos.x, aElem.pos1.y - anchorPos.y );
+            shapePolys.Append( aElem.pos2.x - anchorPos.x, aElem.pos2.y - anchorPos.y );
+            shapePolys.Append( aElem.pos1.x - anchorPos.x, aElem.pos2.y - anchorPos.y );
+            shapePolys.Outline( 0 ).SetClosed( true );
+
+            VECTOR2I center( aElem.pos1.x / 2 + aElem.pos2.x / 2 - anchorPos.x,
+                             aElem.pos1.y / 2 + aElem.pos2.y / 2 - anchorPos.y );
+            shapePolys.Rotate( EDA_ANGLE( aElem.rotation, DEGREES_T ), center );
+            pad->AddPrimitivePoly( shapePolys, 0, true );
+        }
+
+        pad->SetThermalSpokeAngle( ANGLE_90 );
+        pad->SetLayerSet( padLayers );
+
+        aFootprint->Add( pad.release(), ADD_MODE::APPEND );
+    }
+    else
+    {
+        std::unique_ptr<PCB_SHAPE> fill =
+                std::make_unique<PCB_SHAPE>( aFootprint, SHAPE_T::RECTANGLE );
+
+        fill->SetFilled( true );
+        fill->SetLayer( aLayer );
+        fill->SetStroke( STROKE_PARAMS( 0 ) );
+
+        fill->SetStart( aElem.pos1 );
+        fill->SetEnd( aElem.pos2 );
+
+        if( aElem.rotation != 0. )
+        {
+            VECTOR2I center( aElem.pos1.x / 2 + aElem.pos2.x / 2,
+                             aElem.pos1.y / 2 + aElem.pos2.y / 2 );
+            fill->Rotate( center, EDA_ANGLE( aElem.rotation, DEGREES_T ) );
+        }
+
+        aFootprint->Add( fill.release(), ADD_MODE::APPEND );
+    }
 }
 
 

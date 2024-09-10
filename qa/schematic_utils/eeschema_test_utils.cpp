@@ -32,6 +32,7 @@
 #include <eeschema/sch_screen.h>
 #include <eeschema/schematic.h>
 #include <eeschema/connection_graph.h>
+#include <eeschema/sch_rule_area.h>
 
 
 void KI_TEST::SCHEMATIC_TEST_FIXTURE::LoadSchematic( const wxString& aBaseName )
@@ -47,7 +48,7 @@ void KI_TEST::SCHEMATIC_TEST_FIXTURE::LoadSchematic( const wxString& aBaseName )
     m_schematic.Reset();
     m_manager.LoadProject( pro.GetFullPath() );
 
-    m_manager.Prj().SetElem( PROJECT::ELEM_SCH_SYMBOL_LIBS, nullptr );
+    m_manager.Prj().SetElem( PROJECT::ELEM::SCH_SYMBOL_LIBS, nullptr );
 
     m_schematic.SetProject( &m_manager.Prj() );
     m_schematic.SetRoot( m_pi->LoadSchematicFile( fn.GetFullPath(), &m_schematic ) );
@@ -61,7 +62,7 @@ void KI_TEST::SCHEMATIC_TEST_FIXTURE::LoadSchematic( const wxString& aBaseName )
     for( SCH_SCREEN* screen = screens.GetFirst(); screen; screen = screens.GetNext() )
         screen->UpdateLocalLibSymbolLinks();
 
-    SCH_SHEET_LIST sheets = m_schematic.GetSheets();
+    SCH_SHEET_LIST sheets = m_schematic.BuildSheetListSortedByPageNumbers();
 
     // Restore all of the loaded symbol instances from the root sheet screen.
     if( m_schematic.RootScreen()->GetFileFormatVersionAtLoad() < 20221002 )
@@ -87,6 +88,13 @@ void KI_TEST::SCHEMATIC_TEST_FIXTURE::LoadSchematic( const wxString& aBaseName )
 
     // NOTE: SchematicCleanUp is not called; QA schematics must already be clean or else
     // SchematicCleanUp must be freed from its UI dependencies.
+
+    std::unordered_set<SCH_SCREEN*> all_screens;
+
+    for( const SCH_SHEET_PATH& path : sheets )
+        all_screens.insert( path.LastScreen() );
+
+    SCH_RULE_AREA::UpdateRuleAreasInScreens( all_screens, nullptr );
 
     m_schematic.ConnectionGraph()->Recalculate( sheets, true );
 }
@@ -125,13 +133,12 @@ void TEST_NETLIST_EXPORTER_FIXTURE<Exporter>::WriteNetlist()
     if( wxFileExists( GetNetlistPath( true ) ) )
         wxRemoveFile( GetNetlistPath( true ) );
 
-    wxString                  errors;
-    WX_STRING_REPORTER        reporter( &errors );
+    WX_STRING_REPORTER        reporter;
     std::unique_ptr<Exporter> exporter = std::make_unique<Exporter>( &m_schematic );
 
     bool success = exporter->WriteNetlist( GetNetlistPath( true ), GetNetlistOptions(), reporter );
 
-    BOOST_REQUIRE( success && errors.IsEmpty() );
+    BOOST_REQUIRE( success && reporter.GetMessages().IsEmpty() );
 }
 
 

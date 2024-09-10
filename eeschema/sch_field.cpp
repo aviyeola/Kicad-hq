@@ -32,6 +32,8 @@
 
 #include <wx/log.h>
 #include <wx/menu.h>
+
+#include <advanced_config.h>
 #include <base_units.h>
 #include <common.h>     // for ExpandTextVars
 #include <sch_edit_frame.h>
@@ -51,6 +53,9 @@
 #include <tools/sch_navigate_tool.h>
 #include <font/outline_font.h>
 #include "sim/sim_lib_mgr.h"
+
+static const std::vector<KICAD_T> labelTypes = { SCH_LABEL_LOCATE_ANY_T };
+
 
 SCH_FIELD::SCH_FIELD( const VECTOR2I& aPos, int aFieldId, SCH_ITEM* aParent,
                       const wxString& aName ) :
@@ -173,7 +178,7 @@ void SCH_FIELD::SetId( int aId )
         default:              SetLayer( LAYER_FIELDS );        break;
         }
     }
-    else if( m_parent && m_parent->IsType( { SCH_LABEL_LOCATE_ANY_T } ) )
+    else if( m_parent && m_parent->IsType( labelTypes ) )
     {
         // We can't use defined IDs for labels because there can be multiple net class
         // assignments.
@@ -261,9 +266,14 @@ wxString SCH_FIELD::GetShownText( const SCH_SHEET_PATH* aPath, bool aAllowExtraT
     if( text == wxS( "~" ) ) // Legacy placeholder for empty string
         text = wxS( "" );
 
+    // The iteration here it to allow for nested variables in the
+    // text strings (e.g. ${${VAR}}).  Although the symbols and sheets
+    // and labels recurse, text that is none of those types such as text
+    // boxes and labels do not.  This only loops if there is still a
+    // variable to resolve.
     for( int ii = 0; ii < 10 && text.Contains( wxT( "${" ) ); ++ii )
     {
-        if( aDepth < 10 )
+        if( aDepth < ADVANCED_CFG::GetCfg().m_ResolveTextRecursionDepth )
         {
             if( m_parent && m_parent->Type() == LIB_SYMBOL_T )
                 text = ExpandTextVars( text, &libSymbolResolver );
@@ -271,7 +281,7 @@ wxString SCH_FIELD::GetShownText( const SCH_SHEET_PATH* aPath, bool aAllowExtraT
                 text = ExpandTextVars( text, &symbolResolver );
             else if( m_parent && m_parent->Type() == SCH_SHEET_T )
                 text = ExpandTextVars( text, &sheetResolver );
-            else if( m_parent && m_parent->IsType( { SCH_LABEL_LOCATE_ANY_T } ) )
+            else if( m_parent && m_parent->IsType( labelTypes ) )
                 text = ExpandTextVars( text, &labelResolver );
             else if( Schematic() )
             {
@@ -855,11 +865,10 @@ void SCH_FIELD::OnScintillaCharAdded( SCINTILLA_TRICKS* aScintillaTricks,
             }
             else
             {
-                SCH_SHEET_LIST     sheets = schematic->GetSheets();
                 SCH_REFERENCE_LIST refs;
                 SCH_SYMBOL*        refSymbol = nullptr;
 
-                sheets.GetSymbols( refs );
+                schematic->BuildUnorderedSheetList().GetSymbols( refs );
 
                 for( size_t jj = 0; jj < refs.GetCount(); jj++ )
                 {
@@ -1008,11 +1017,54 @@ bool SCH_FIELD::Replace( const EDA_SEARCH_DATA& aSearchData, void* aAuxData )
 
 void SCH_FIELD::Rotate( const VECTOR2I& aCenter, bool aRotateCCW )
 {
+    const GR_TEXT_H_ALIGN_T horizJustify = GetHorizJustify();
+
+    if( GetTextAngle().IsVertical() )
+    {
+        switch( horizJustify )
+        {
+        case GR_TEXT_H_ALIGN_LEFT:
+            if( aRotateCCW )
+                SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+
+            break;
+        case GR_TEXT_H_ALIGN_RIGHT:
+            if( aRotateCCW )
+                SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+            break;
+        case GR_TEXT_H_ALIGN_CENTER:
+        case GR_TEXT_H_ALIGN_INDETERMINATE: break;
+        }
+        SetTextAngle( ANGLE_HORIZONTAL );
+    }
+    else if( GetTextAngle().IsHorizontal() )
+    {
+        switch( horizJustify )
+        {
+        case GR_TEXT_H_ALIGN_LEFT:
+            if( !aRotateCCW )
+                SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+            break;
+        case GR_TEXT_H_ALIGN_RIGHT:
+            if( !aRotateCCW )
+                SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+            break;
+        case GR_TEXT_H_ALIGN_CENTER:
+        case GR_TEXT_H_ALIGN_INDETERMINATE: break;
+        }
+        SetTextAngle( ANGLE_VERTICAL );
+    }
+    else
+    {
+        wxASSERT_MSG(
+                false,
+                wxString::Format( wxT( "SCH_FIELD text angle is not horizontal or vertical: %d" ),
+                                  GetTextAngle().AsDegrees() ) );
+    }
+
     VECTOR2I pt = GetPosition();
     RotatePoint( pt, aCenter, aRotateCCW ? ANGLE_90 : ANGLE_270 );
     SetPosition( pt );
-
-    SetTextAngle( GetTextAngle() != ANGLE_HORIZONTAL ? ANGLE_HORIZONTAL : ANGLE_VERTICAL );
 }
 
 
@@ -1052,9 +1104,11 @@ void SCH_FIELD::CalcEdit( const VECTOR2I& aPosition )
 }
 
 
-wxString SCH_FIELD::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString SCH_FIELD::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
-    return wxString::Format( "%s '%s'", UnescapeString( GetName() ), KIUI::EllipsizeMenuText( GetText() ) );
+    return wxString::Format( _( "Field %s '%s'" ),
+                             UnescapeString( GetName() ),
+                             aFull ? GetShownText( false ) : KIUI::EllipsizeMenuText( GetText() ) );
 }
 
 
@@ -1155,7 +1209,11 @@ void SCH_FIELD::SetText( const wxString& aText )
     if( m_isNamedVariable )
         return;
 
-    EDA_TEXT::SetText( aText );
+    // Mandatory fields should not have leading or trailing whitespace.
+    if( IsMandatory() )
+        EDA_TEXT::SetText( aText.Strip( wxString::both ) );
+    else
+        EDA_TEXT::SetText( aText );
 }
 
 
@@ -1175,7 +1233,7 @@ wxString SCH_FIELD::GetName( bool aUseDefaultName ) const
         else if( m_name.IsEmpty() && aUseDefaultName )
             return SCH_SHEET::GetDefaultFieldName( m_id );
     }
-    else if( m_parent && m_parent->IsType( { SCH_LABEL_LOCATE_ANY_T } ) )
+    else if( m_parent && m_parent->IsType( labelTypes ) )
     {
         return SCH_LABEL_BASE::GetDefaultFieldName( m_name, aUseDefaultName );
     }
@@ -1198,7 +1256,7 @@ wxString SCH_FIELD::GetCanonicalName() const
         else if( m_id == SHEETFILENAME )
             return wxT( "Sheetfile" );
     }
-    else if( m_parent && m_parent->IsType( { SCH_LABEL_LOCATE_ANY_T } ) )
+    else if( m_parent && m_parent->IsType( labelTypes ) )
     {
         // These should be stored in canonical format, but just in case:
         if( m_name == _( "Net Class" ) || m_name == wxT( "Net Class" ) )

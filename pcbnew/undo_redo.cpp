@@ -34,6 +34,7 @@ using namespace std::placeholders;
 #include <pcb_generator.h>
 #include <pcb_target.h>
 #include <footprint.h>
+#include <lset.h>
 #include <pad.h>
 #include <origin_viewitem.h>
 #include <connectivity/connectivity_data.h>
@@ -277,7 +278,8 @@ void PCB_BASE_EDIT_FRAME::PutDataInPreviousState( PICKED_ITEMS_LIST* aList )
 
     std::unordered_map<EDA_ITEM*, ITEM_CHANGE_TYPE> item_changes;
 
-    auto update_item_change_state = [&]( EDA_ITEM* item, ITEM_CHANGE_TYPE change_type )
+    auto update_item_change_state =
+            [&]( EDA_ITEM* item, ITEM_CHANGE_TYPE change_type )
             {
                 auto item_itr = item_changes.find( item );
 
@@ -504,8 +506,10 @@ void PCB_BASE_EDIT_FRAME::PutDataInPreviousState( PICKED_ITEMS_LIST* aList )
         case UNDO_REDO::REGROUP:    /* grouped items are ungrouped */
             aList->SetPickedItemStatus( UNDO_REDO::UNGROUP, ii );
 
-            if( BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( eda_item ) )
+            if( eda_item->IsBOARD_ITEM() )
             {
+                BOARD_ITEM* boardItem = static_cast<BOARD_ITEM*>( eda_item );
+
                 if( PCB_GROUP* group = boardItem->GetParentGroup() )
                 {
                     aList->SetPickedItemGroupId( group->m_Uuid, ii );
@@ -519,8 +523,10 @@ void PCB_BASE_EDIT_FRAME::PutDataInPreviousState( PICKED_ITEMS_LIST* aList )
         case UNDO_REDO::UNGROUP:    /* ungrouped items are re-added to their previuos groups */
             aList->SetPickedItemStatus( UNDO_REDO::REGROUP, ii );
 
-            if( BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( eda_item ) )
+            if( eda_item->IsBOARD_ITEM() )
             {
+                BOARD_ITEM* boardItem = static_cast<BOARD_ITEM*>( eda_item );
+
                 PCB_GROUP* group = dynamic_cast<PCB_GROUP*>(
                         GetBoard()->GetItem( aList->GetPickedItemGroupId( ii ) ) );
 
@@ -588,25 +594,21 @@ void PCB_BASE_EDIT_FRAME::PutDataInPreviousState( PICKED_ITEMS_LIST* aList )
     // Invoke bulk BOARD_LISTENER callbacks
     std::vector<BOARD_ITEM*> added_items, deleted_items, changed_items;
 
-    for( auto& item_itr : item_changes )
+    for( auto& [item, changeType] : item_changes )
     {
-        switch( item_itr.second )
+        switch( changeType )
         {
         case ITEM_CHANGE_TYPE::ADDED:
-        {
-            added_items.push_back( static_cast<BOARD_ITEM*>( item_itr.first ) );
+            added_items.push_back( static_cast<BOARD_ITEM*>( item ) );
             break;
-        }
+
         case ITEM_CHANGE_TYPE::DELETED:
-        {
-            deleted_items.push_back( static_cast<BOARD_ITEM*>( item_itr.first ) );
+            deleted_items.push_back( static_cast<BOARD_ITEM*>( item ) );
             break;
-        }
+
         case ITEM_CHANGE_TYPE::CHANGED:
-        {
-            changed_items.push_back( static_cast<BOARD_ITEM*>( item_itr.first ) );
+            changed_items.push_back( static_cast<BOARD_ITEM*>( item ) );
             break;
-        }
         }
     }
 
@@ -650,8 +652,8 @@ void PCB_BASE_EDIT_FRAME::ClearListAndDeleteItems( PICKED_ITEMS_LIST* aList )
                 wxASSERT_MSG( item->HasFlag( UR_TRANSIENT ),
                               "Item on undo/redo list not owned by undo/redo!" );
 
-                if( BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( item ) )
-                    boardItem->SetParentGroup( nullptr );
+                if( item->IsBOARD_ITEM() )
+                    static_cast<BOARD_ITEM*>( item )->SetParentGroup( nullptr );
 
                 delete item;
             } );

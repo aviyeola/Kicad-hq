@@ -27,6 +27,7 @@
 
 #include <pcb_base_frame.h>
 #include <board.h>
+#include <lset.h>
 #include <settings/color_settings.h>
 #include <zones.h>
 
@@ -82,6 +83,7 @@ ZONE_SETTINGS::ZONE_SETTINGS()
     SetDoNotAllowFootprints( false );
 
     m_TeardropType = TEARDROP_TYPE::TD_NONE;
+    m_ruleAreaType = RULE_AREA_TYPE::KEEPOUT; // for backwards compatibility
 }
 
 
@@ -151,6 +153,8 @@ ZONE_SETTINGS& ZONE_SETTINGS::operator << ( const ZONE& aSource )
     m_cornerSmoothingType         = aSource.GetCornerSmoothingType();
     m_cornerRadius                = aSource.GetCornerRadius();
     m_isRuleArea                  = aSource.GetIsRuleArea();
+    m_ruleAreaExpression = aSource.GetRuleAreaExpression();
+    m_ruleAreaType = aSource.GetRuleAreaType();
     m_keepoutDoNotAllowCopperPour = aSource.GetDoNotAllowCopperPour();
     m_keepoutDoNotAllowVias       = aSource.GetDoNotAllowVias();
     m_keepoutDoNotAllowTracks     = aSource.GetDoNotAllowTracks();
@@ -189,6 +193,8 @@ void ZONE_SETTINGS::ExportSetting( ZONE& aTarget, bool aFullExport ) const
     aTarget.SetCornerSmoothingType( m_cornerSmoothingType );
     aTarget.SetCornerRadius( m_cornerRadius );
     aTarget.SetIsRuleArea( GetIsRuleArea() );
+    aTarget.SetRuleAreaType( GetRuleAreaType() );
+    aTarget.SetRuleAreaExpression( GetRuleAreaExpression() );
     aTarget.SetDoNotAllowCopperPour( GetDoNotAllowCopperPour() );
     aTarget.SetDoNotAllowVias( GetDoNotAllowVias() );
     aTarget.SetDoNotAllowTracks( GetDoNotAllowTracks() );
@@ -268,9 +274,8 @@ void ZONE_SETTINGS::SetupLayersList( wxDataViewListCtrl* aList, PCB_BASE_FRAME* 
 
     int textWidth = 0;
 
-    for( LSEQ layer = aLayers.UIOrder(); layer; ++layer )
+    for( PCB_LAYER_ID layerID : aLayers.UIOrder() )
     {
-        PCB_LAYER_ID layerID = *layer;
         wxString layerName = board->GetLayerName( layerID );
 
         if( aFpEditorMode && layerID == In1_Cu )

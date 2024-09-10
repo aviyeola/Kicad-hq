@@ -12,14 +12,16 @@
 #include <wx/intl.h>
 class STD_BITMAP_BUTTON;
 class WX_GRID;
+class WX_INFOBAR;
 
 #include "dialog_shim.h"
-#include <wx/string.h>
-#include <wx/radiobut.h>
+#include <wx/infobar.h>
 #include <wx/gdicmn.h>
 #include <wx/font.h>
 #include <wx/colour.h>
 #include <wx/settings.h>
+#include <wx/string.h>
+#include <wx/radiobut.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 #include <wx/bmpbuttn.h>
@@ -28,9 +30,11 @@ class WX_GRID;
 #include <wx/icon.h>
 #include <wx/button.h>
 #include <wx/sizer.h>
-#include <wx/choice.h>
+#include <wx/srchctrl.h>
+#include <wx/listbox.h>
 #include <wx/combobox.h>
 #include <wx/checkbox.h>
+#include <wx/choice.h>
 #include <wx/gbsizer.h>
 #include <wx/propgrid/propgrid.h>
 #include <wx/propgrid/manager.h>
@@ -52,6 +56,7 @@ class DIALOG_SIM_MODEL_BASE : public DIALOG_SHIM
 	private:
 
 	protected:
+		WX_INFOBAR* m_infoBar;
 		wxNotebook* m_notebook;
 		wxPanel* m_modelPanel;
 		wxRadioButton* m_rbLibraryModel;
@@ -59,7 +64,8 @@ class DIALOG_SIM_MODEL_BASE : public DIALOG_SHIM
 		wxTextCtrl* m_libraryPathText;
 		STD_BITMAP_BUTTON* m_browseButton;
 		wxStaticText* m_modelNameLabel;
-		wxChoice* m_modelNameChoice;
+		wxSearchCtrl* m_modelFilter;
+		wxListBox* m_modelListBox;
 		wxStaticText* m_pinLabel;
 		wxComboBox* m_pinCombobox;
 		wxCheckBox* m_differentialCheckbox;
@@ -91,11 +97,13 @@ class DIALOG_SIM_MODEL_BASE : public DIALOG_SHIM
 		virtual void onRadioButton( wxCommandEvent& event ) { event.Skip(); }
 		virtual void onLibraryPathLabelUpdate( wxUpdateUIEvent& event ) { event.Skip(); }
 		virtual void onLibraryPathTextKillFocus( wxFocusEvent& event ) { event.Skip(); }
-		virtual void onLibrarayPathText( wxCommandEvent& event ) { event.Skip(); }
+		virtual void onLibraryPathText( wxCommandEvent& event ) { event.Skip(); }
 		virtual void onLibraryPathTextEnter( wxCommandEvent& event ) { event.Skip(); }
 		virtual void onBrowseButtonClick( wxCommandEvent& event ) { event.Skip(); }
 		virtual void onBrowseButtonUpdate( wxUpdateUIEvent& event ) { event.Skip(); }
 		virtual void onModelNameLabelUpdate( wxUpdateUIEvent& event ) { event.Skip(); }
+		virtual void onFilterCharHook( wxKeyEvent& event ) { event.Skip(); }
+		virtual void onModelFilter( wxCommandEvent& event ) { event.Skip(); }
 		virtual void onModelNameChoice( wxCommandEvent& event ) { event.Skip(); }
 		virtual void onIbisPinLabelUpdate( wxUpdateUIEvent& event ) { event.Skip(); }
 		virtual void onPinCombobox( wxCommandEvent& event ) { event.Skip(); }

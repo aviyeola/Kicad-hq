@@ -197,7 +197,8 @@ bool PNS_PCBNEW_RULE_RESOLVER::IsNetTieExclusion( const PNS::ITEM* aItem,
                                                   const VECTOR2I& aCollisionPos,
                                                   const PNS::ITEM* aCollidingItem )
 {
-    wxCHECK( aItem && aCollidingItem, false );
+    if( !aItem || !aCollidingItem )
+        return false;
 
     std::shared_ptr<DRC_ENGINE> drcEngine = m_board->GetDesignSettings().m_DRCEngine;
     BOARD_ITEM*                 item = aItem->BoardItem();
@@ -254,7 +255,7 @@ bool PNS_PCBNEW_RULE_RESOLVER::IsKeepout( const PNS::ITEM* aObstacle, const PNS:
     {
         const ZONE* zone = static_cast<ZONE*>( aObstacle->Parent() );
 
-        if( zone->GetIsRuleArea() )
+        if( zone->GetIsRuleArea() && zone->GetRuleAreaType() == RULE_AREA_TYPE::KEEPOUT )
         {
             *aEnforce = checkKeepout( zone, getBoardItem( aItem, aObstacle->Layer() ) );
             return true;
@@ -298,11 +299,8 @@ static bool isEdge( const PNS::ITEM* aItem )
 
 bool PNS_PCBNEW_RULE_RESOLVER::IsDrilledHole( const PNS::ITEM* aItem )
 {
-    if( isHole( aItem ) )
-    {
-        if( BOARD_ITEM* item = dynamic_cast<BOARD_ITEM*>( aItem->Parent() ) )
-            return item->HasDrilledHole();
-    }
+    if( isHole( aItem ) && aItem->Parent() )
+        return aItem->Parent()->HasDrilledHole();
 
     return false;
 }
@@ -648,7 +646,7 @@ bool PNS_KICAD_IFACE_BASE::inheritTrackWidth( PNS::ITEM* aItem, int* aInheritedW
 
 
 bool PNS_KICAD_IFACE_BASE::ImportSizes( PNS::SIZES_SETTINGS& aSizes, PNS::ITEM* aStartItem,
-                                        PNS::NET_HANDLE aNet )
+                                        PNS::NET_HANDLE aNet, VECTOR2D aStartPosition )
 {
     BOARD_DESIGN_SETTINGS& bds = m_board->GetDesignSettings();
     PNS::CONSTRAINT        constraint;
@@ -660,13 +658,34 @@ bool PNS_KICAD_IFACE_BASE::ImportSizes( PNS::SIZES_SETTINGS& aSizes, PNS::ITEM* 
     aSizes.SetMinClearance( bds.m_MinClearance );
     aSizes.SetClearanceSource( _( "board minimum clearance" ) );
 
-    if( m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_CLEARANCE, aStartItem, nullptr,
-                                         m_startLayer, &constraint ) )
+    int      startAnchor = 0;
+    VECTOR2I startPosInt( aStartPosition.x, aStartPosition.y );
+
+    if( aStartItem && aStartItem->Kind() == PNS::ITEM::SEGMENT_T )
     {
-        if( constraint.m_Value.Min() > bds.m_MinClearance )
+        // Find the start anchor which is closest to the start mouse location
+        double anchor0Distance = startPosInt.Distance( aStartItem->Anchor( 0 ) );
+        double anchor1Distance = startPosInt.Distance( aStartItem->Anchor( 1 ) );
+
+        if( anchor1Distance < anchor0Distance )
+            startAnchor = 1;
+    }
+
+    if( aStartItem )
+    {
+        PNS::SEGMENT dummyTrack;
+        dummyTrack.SetEnds( aStartItem->Anchor( startAnchor ), aStartItem->Anchor( startAnchor ) );
+        dummyTrack.SetLayer( ToLAYER_ID( m_startLayer ) );
+        dummyTrack.SetNet( static_cast<NETINFO_ITEM*>( aStartItem->Net() ) );
+
+        if( m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_CLEARANCE, &dummyTrack,
+                                             nullptr, m_startLayer, &constraint ) )
         {
-            aSizes.SetClearance( constraint.m_Value.Min() );
-            aSizes.SetClearanceSource( constraint.m_RuleName );
+            if( constraint.m_Value.Min() >= bds.m_MinClearance )
+            {
+                aSizes.SetClearance( constraint.m_Value.Min() );
+                aSizes.SetClearanceSource( constraint.m_RuleName );
+            }
         }
     }
 
@@ -684,7 +703,12 @@ bool PNS_KICAD_IFACE_BASE::ImportSizes( PNS::SIZES_SETTINGS& aSizes, PNS::ITEM* 
 
     if( !found && bds.UseNetClassTrack() && aStartItem )
     {
-        if( m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_WIDTH, aStartItem, nullptr,
+        PNS::SEGMENT dummyTrack;
+        dummyTrack.SetEnds( aStartItem->Anchor( startAnchor ), aStartItem->Anchor( startAnchor ) );
+        dummyTrack.SetLayer( ToLAYER_ID( m_startLayer ) );
+        dummyTrack.SetNet( static_cast<NETINFO_ITEM*>( aStartItem->Net() ) );
+
+        if( m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_WIDTH, &dummyTrack, nullptr,
                                              m_startLayer, &constraint ) )
         {
             trackWidth = std::max( trackWidth, constraint.m_Value.Opt() );
@@ -759,8 +783,21 @@ bool PNS_KICAD_IFACE_BASE::ImportSizes( PNS::SIZES_SETTINGS& aSizes, PNS::ITEM* 
     // Next, pick up gap from netclass, and width also if we didn't get a starting width above
     if( bds.UseNetClassDiffPair() && aStartItem )
     {
-        if( !found && m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_WIDTH, aStartItem,
-                                                       nullptr, m_startLayer, &constraint ) )
+        PNS::NET_HANDLE coupledNet = m_ruleResolver->DpCoupledNet( aStartItem->Net() );
+
+        PNS::SEGMENT dummyTrack;
+        dummyTrack.SetEnds( aStartItem->Anchor( 0 ), aStartItem->Anchor( 0 ) );
+        dummyTrack.SetLayer( ToLAYER_ID( m_startLayer ) );
+        dummyTrack.SetNet( static_cast<NETINFO_ITEM*>( aStartItem->Net() ) );
+
+        PNS::SEGMENT coupledTrack;
+        dummyTrack.SetEnds( aStartItem->Anchor( 0 ), aStartItem->Anchor( 0 ) );
+        dummyTrack.SetLayer( ToLAYER_ID( m_startLayer ) );
+        dummyTrack.SetNet( static_cast<NETINFO_ITEM*>( coupledNet ) );
+
+        if( !found
+            && m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_WIDTH, &dummyTrack,
+                                                &coupledTrack, m_startLayer, &constraint ) )
         {
             diffPairWidth = std::max( diffPairWidth, constraint.m_Value.Opt() );
 
@@ -768,8 +805,8 @@ bool PNS_KICAD_IFACE_BASE::ImportSizes( PNS::SIZES_SETTINGS& aSizes, PNS::ITEM* 
                 aSizes.SetDiffPairWidthSource( constraint.m_RuleName );
         }
 
-        if( m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_DIFF_PAIR_GAP, aStartItem,
-                                             nullptr, m_startLayer, &constraint ) )
+        if( m_ruleResolver->QueryConstraint( PNS::CONSTRAINT_TYPE::CT_DIFF_PAIR_GAP, &dummyTrack,
+                                             &coupledTrack, m_startLayer, &constraint ) )
         {
             diffPairGap = std::max( diffPairGap, constraint.m_Value.Opt() );
             diffPairViaGap = std::max( diffPairViaGap, constraint.m_Value.Opt() );
@@ -1252,7 +1289,7 @@ bool PNS_KICAD_IFACE_BASE::syncZone( PNS::NODE* aWorld, ZONE* aZone, SHAPE_POLY_
     static wxString msg;
     SHAPE_POLY_SET* poly;
 
-    if( !aZone->GetIsRuleArea() )
+    if( !aZone->GetIsRuleArea() || aZone->GetRuleAreaType() != RULE_AREA_TYPE::KEEPOUT )
         return false;
 
     LSET layers = aZone->GetLayerSet();
@@ -1263,7 +1300,7 @@ bool PNS_KICAD_IFACE_BASE::syncZone( PNS::NODE* aWorld, ZONE* aZone, SHAPE_POLY_
     if( !poly->IsTriangulationUpToDate() )
     {
         UNITS_PROVIDER unitsProvider( pcbIUScale, GetUnits() );
-        msg.Printf( _( "%s is malformed." ), aZone->GetItemDescription( &unitsProvider ) );
+        msg.Printf( _( "%s is malformed." ), aZone->GetItemDescription( &unitsProvider, true ) );
 
         KIDIALOG dlg( nullptr, msg, KIDIALOG::KD_WARNING );
         dlg.ShowDetailedText( _( "This zone cannot be handled by the router.\n"
@@ -1736,17 +1773,26 @@ void PNS_KICAD_IFACE::DisplayRatline( const SHAPE_LINE_CHAIN& aRatline, PNS::NET
     std::shared_ptr<CONNECTIVITY_DATA>  connectivity = m_board->GetConnectivity();
     std::set<int>                       highlightedNets = rs->GetHighlightNetCodes();
     std::map<int, KIGFX::COLOR4D>&      netColors = rs->GetNetColorMap();
-    std::map<wxString, KIGFX::COLOR4D>& ncColors = rs->GetNetclassColorMap();
-    const std::map<int, wxString>&      ncMap = connectivity->GetNetclassMap();
     int                                 netCode = -1;
 
     if( NETINFO_ITEM* net = static_cast<NETINFO_ITEM*>( aNet ) )
         netCode = net->GetNetCode();
 
+    const NETCLASS*     nc = nullptr;
+    const NET_SETTINGS* netSettings = connectivity->GetNetSettings();
+
+    if( connectivity->HasNetNameForNetCode( netCode ) )
+    {
+        const wxString& netName = connectivity->GetNetNameForNetCode( netCode );
+
+        if( netSettings && netSettings->HasEffectiveNetClass( netName ) )
+            nc = netSettings->GetCachedEffectiveNetClass( netName ).get();
+    }
+
     if( colorByNet && netColors.count( netCode ) )
         color = netColors.at( netCode );
-    else if( colorByNet && ncMap.count( netCode ) && ncColors.count( ncMap.at( netCode ) ) )
-        color = ncColors.at( ncMap.at( netCode ) );
+    else if( colorByNet && nc && nc->HasPcbColor() )
+        color = nc->GetPcbColor();
     else
         color = defaultColor;
 
@@ -1968,7 +2014,7 @@ BOARD_CONNECTED_ITEM* PNS_KICAD_IFACE::createBoardItem( PNS::ITEM* aItem )
         NETINFO_ITEM* newNetInfo = newBoardItem->GetNet();
 
         newNetInfo->SetParent( m_board );
-        newNetInfo->SetNetClass( m_board->GetDesignSettings().m_NetSettings->m_DefaultNetClass );
+        newNetInfo->SetNetClass( m_board->GetDesignSettings().m_NetSettings->GetDefaultNetclass() );
     }
 
     return newBoardItem;

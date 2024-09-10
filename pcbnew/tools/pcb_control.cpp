@@ -2,7 +2,7 @@
  * This program source code file is part of KiCad, a free EDA CAD application.
  *
  * Copyright (C) 2014-2016 CERN
- * Copyright (C) 2019-2023 KiCad Developers, see AUTHORS.txt for contributors.
+ * Copyright (C) 2019-2024 KiCad Developers, see AUTHORS.txt for contributors.
  * @author Maciej Suminski <maciej.suminski@cern.ch>
  *
  * This program is free software; you can redistribute it and/or
@@ -42,7 +42,9 @@
 #include <pcb_dimension.h>
 #include <gal/graphics_abstraction_layer.h>
 #include <footprint.h>
+#include <layer_pairs.h>
 #include <pcb_group.h>
+#include <pcb_layer_presentation.h>
 #include <pcb_textbox.h>
 #include <pcb_track.h>
 #include <pcb_generator.h>
@@ -57,7 +59,6 @@
 #include <origin_viewitem.h>
 #include <pcb_edit_frame.h>
 #include <pcb_painter.h>
-#include <string_utf8_map.h>
 #include <settings/color_settings.h>
 #include <string>
 #include <tool/tool_manager.h>
@@ -67,6 +68,7 @@
 #include <widgets/wx_progress_reporters.h>
 #include <widgets/wx_infobar.h>
 #include <wx/hyperlink.h>
+
 
 using namespace std::placeholders;
 
@@ -560,6 +562,88 @@ int PCB_CONTROL::LayerAlphaDec( const TOOL_EVENT& aEvent )
 }
 
 
+int PCB_CONTROL::CycleLayerPresets( const TOOL_EVENT& aEvent )
+{
+    PCB_EDIT_FRAME* editFrame = dynamic_cast<PCB_EDIT_FRAME*>( m_frame );
+
+    if( !editFrame )
+        return 0;
+
+    LAYER_PAIR_SETTINGS* settings = editFrame->GetLayerPairSettings();
+
+    if( !settings )
+        return 0;
+
+    int                          currentIndex;
+    std::vector<LAYER_PAIR_INFO> presets = settings->GetEnabledLayerPairs( currentIndex );
+
+    if( presets.size() < 2 )
+        return 0;
+
+    if( currentIndex < 0 )
+    {
+        wxASSERT_MSG( false, "Current layer pair not found in layer settings" );
+        currentIndex = 0;
+    }
+
+    const int         nextIndex = ( currentIndex + 1 ) % presets.size();
+    const LAYER_PAIR& nextPair = presets[nextIndex].GetLayerPair();
+
+    settings->SetCurrentLayerPair( nextPair );
+
+    m_toolMgr->PostEvent( PCB_EVENTS::LayerPairPresetChangedByKeyEvent );
+    return 0;
+}
+
+
+int PCB_CONTROL::LayerPresetFeedback( const TOOL_EVENT& aEvent )
+{
+    if( !Pgm().GetCommonSettings()->m_Input.hotkey_feedback )
+        return 0;
+
+    PCB_EDIT_FRAME* editFrame = dynamic_cast<PCB_EDIT_FRAME*>( m_frame );
+
+    if( !editFrame )
+        return 0;
+
+    LAYER_PAIR_SETTINGS* settings = editFrame->GetLayerPairSettings();
+
+    if( !settings )
+        return 0;
+
+    PCB_LAYER_PRESENTATION layerPresentation( editFrame );
+
+    int                          currentIndex;
+    std::vector<LAYER_PAIR_INFO> presets = settings->GetEnabledLayerPairs( currentIndex );
+
+    wxArrayString labels;
+    for( const LAYER_PAIR_INFO& layerPairInfo : presets )
+    {
+        wxString label = layerPresentation.getLayerPairName( layerPairInfo.GetLayerPair() );
+
+        if( layerPairInfo.GetName() )
+        {
+            label += wxT( " (" ) + *layerPairInfo.GetName() + wxT( ")" );
+        }
+
+        labels.Add( label );
+    }
+
+    if( !editFrame->GetHotkeyPopup() )
+        editFrame->CreateHotkeyPopup();
+
+    HOTKEY_CYCLE_POPUP* popup = editFrame->GetHotkeyPopup();
+
+    if( popup )
+    {
+        int selection = currentIndex;
+        popup->Popup( _( "Preset Layer Pairs" ), labels, selection );
+    }
+
+    return 0;
+}
+
+
 void PCB_CONTROL::DoSetGridOrigin( KIGFX::VIEW* aView, PCB_BASE_FRAME* aFrame,
                                    EDA_ITEM* originViewItem, const VECTOR2D& aPoint )
 {
@@ -820,64 +904,20 @@ void PCB_CONTROL::pruneItemLayers( std::vector<BOARD_ITEM*>& aItems )
     std::vector<BOARD_ITEM*> returnItems;
     bool                     fpItemDeleted = false;
 
-    auto processFPItem =
-            [&]( FOOTPRINT* aFootprint, BOARD_ITEM* aItem )
-            {
-                LSET allowed = aItem->GetLayerSet() & enabledLayers;
-
-                if( allowed.any() )
-                {
-                    // Don't prune internal copper layers on items with holes
-                    if( aItem->HasHole() && aItem->IsOnCopperLayer() )
-                        allowed |= LSET::InternalCuMask();
-
-                    aItem->SetLayerSet( allowed );
-                }
-                else
-                {
-                    aFootprint->Remove( aItem );
-                    fpItemDeleted = true;
-                }
-            };
-
     for( BOARD_ITEM* item : aItems )
     {
         if( item->Type() == PCB_FOOTPRINT_T )
         {
             FOOTPRINT* fp = static_cast<FOOTPRINT*>( item );
 
-            if( !enabledLayers.test( fp->Reference().GetLayer() ) )
-                fp->Reference().SetLayer( fp->IsFlipped() ? B_SilkS : F_SilkS );
-
-            if( !enabledLayers.test( fp->Value().GetLayer() ) )
-                fp->Value().SetLayer( fp->IsFlipped() ? B_Fab : F_Fab );
-
-            // NOTE: all traversals from the back as processFPItem() might delete the item
-
-            for( int ii = static_cast<int>( fp->Fields().size() ) - 1; ii >= 0; ii-- )
-                processFPItem( fp, fp->Fields()[ii] );
-
-            for( int ii = static_cast<int>( fp->Pads().size() ) - 1; ii >= 0; ii-- )
-                processFPItem( fp, fp->Pads()[ii] );
-
-            for( int ii = static_cast<int>( fp->Zones().size() ) - 1; ii >= 0; ii-- )
-                processFPItem( fp, fp->Zones()[ii] );
-
-            for( int ii = static_cast<int>( fp->GraphicalItems().size() ) - 1; ii >= 0; ii-- )
-                processFPItem( fp, fp->GraphicalItems()[ii] );
-
-            if( fp->Fields().size()
-                || fp->GraphicalItems().size()
-                || fp->Pads().size()
-                || fp->Zones().size() )
-            {
-                returnItems.push_back( fp );
-            }
-            else
-            {
-                if( PCB_GROUP* parentGroup = fp->GetParentGroup() )
-                    parentGroup->RemoveItem( item );
-            }
+            // Items living in a parent footprint are never removed, even if their
+            // layer does not exist in the board editor
+            // Otherwise the parent footprint could be seriously broken especially
+            // if some layers are later re-enabled.
+            // Moreover a fp lives in a fp library, that does not know the enabled
+            // layers of a given board, so fp items are just ignored when on not
+            // enabled layers in board editor
+            returnItems.push_back( fp );
         }
         else if( item->Type() == PCB_GROUP_T || item->Type() == PCB_GENERATOR_T )
         {
@@ -1330,7 +1370,7 @@ int PCB_CONTROL::AppendBoard( PCB_IO& pi, wxString& fileName )
     // Load the data
     try
     {
-        STRING_UTF8_MAP props;
+        std::map<std::string, UTF8> props;
 
         // PCB_IO_EAGLE can use this info to center the BOARD, but it does not yet.
 
@@ -1352,7 +1392,7 @@ int PCB_CONTROL::AppendBoard( PCB_IO& pi, wxString& fileName )
 
         WX_PROGRESS_REPORTER progressReporter( editFrame, _( "Loading PCB" ), 1 );
 
-        editFrame->GetDesignSettings().m_NetSettings->m_NetClasses.clear();
+        editFrame->GetDesignSettings().m_NetSettings->ClearNetclasses();
         pi.SetProgressReporter( &progressReporter );
         pi.LoadBoard( fileName, brd, &props, nullptr );
     }
@@ -1566,8 +1606,8 @@ int PCB_CONTROL::UpdateMessagePanel( const TOOL_EVENT& aEvent )
         BOARD_ITEM* a = static_cast<BOARD_ITEM*>( selection[0] );
         BOARD_ITEM* b = static_cast<BOARD_ITEM*>( selection[1] );
 
-        msgItems.emplace_back( MSG_PANEL_ITEM( a->GetItemDescription( m_frame ),
-                                               b->GetItemDescription( m_frame ) ) );
+        msgItems.emplace_back( MSG_PANEL_ITEM( a->GetItemDescription( m_frame, false ),
+                                               b->GetItemDescription( m_frame, false ) ) );
 
         BOARD_CONNECTED_ITEM* a_conn = dyn_cast<BOARD_CONNECTED_ITEM*>( a );
         BOARD_CONNECTED_ITEM* b_conn = dyn_cast<BOARD_CONNECTED_ITEM*>( b );
@@ -1759,7 +1799,7 @@ int PCB_CONTROL::FlipPcbView( const TOOL_EVENT& aEvent )
     return 0;
 }
 
-
+// clang-format off
 void PCB_CONTROL::setTransitions()
 {
     Go( &PCB_CONTROL::AddLibrary,           ACTIONS::newLibrary.MakeEvent() );
@@ -1823,6 +1863,9 @@ void PCB_CONTROL::setTransitions()
     Go( &PCB_CONTROL::LayerAlphaInc,        PCB_ACTIONS::layerAlphaInc.MakeEvent() );
     Go( &PCB_CONTROL::LayerAlphaDec,        PCB_ACTIONS::layerAlphaDec.MakeEvent() );
 
+    Go( &PCB_CONTROL::CycleLayerPresets,    PCB_ACTIONS::layerPairPresetsCycle.MakeEvent() );
+    Go( &PCB_CONTROL::LayerPresetFeedback,  PCB_EVENTS::LayerPairPresetChangedByKeyEvent );
+
     // Grid control
     Go( &PCB_CONTROL::GridPlaceOrigin,      ACTIONS::gridSetOrigin.MakeEvent() );
     Go( &PCB_CONTROL::GridResetOrigin,      ACTIONS::gridResetOrigin.MakeEvent() );
@@ -1857,3 +1900,4 @@ void PCB_CONTROL::setTransitions()
     Go( &PCB_CONTROL::DdAddLibrary,         ACTIONS::ddAddLibrary.MakeEvent() );
     Go( &PCB_CONTROL::DdImportFootprint,    PCB_ACTIONS::ddImportFootprint.MakeEvent() );
 }
+// clang-format on

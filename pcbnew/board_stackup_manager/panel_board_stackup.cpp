@@ -28,8 +28,9 @@
 #include <board_design_settings.h>
 #include <dialogs/dialog_color_picker.h>
 #include <widgets/paged_dialog.h>
-#include <widgets/layer_box_selector.h>
+#include <widgets/layer_presentation.h>
 #include <widgets/wx_panel.h>
+#include <wx/bmpcbox.h>
 #include <wx/log.h>
 #include <wx/rawbmp.h>
 #include <wx/clipbrd.h>
@@ -684,7 +685,7 @@ void PANEL_SETUP_BOARD_STACKUP::synchronizeWithBoard( bool aFullSync )
                 {
                     bm_combo->SetString( selected, item->GetColor( sub_item ) );
                     wxBitmap layerbmp( m_colorSwatchesSize.x, m_colorSwatchesSize.y );
-                    LAYER_SELECTOR::DrawColorSwatch( layerbmp, COLOR4D(), custom_color );
+                    LAYER_PRESENTATION::DrawColorSwatch( layerbmp, COLOR4D(), custom_color );
                     bm_combo->SetItemBitmap( selected, layerbmp );
                 }
             }
@@ -1137,14 +1138,12 @@ bool PANEL_SETUP_BOARD_STACKUP::transferDataFromUIToStackup()
     wxString error_msg;
     bool success = true;
     double value;
-    int row = 0;
 
     for( BOARD_STACKUP_ROW_UI_ITEM& ui_item : m_rowUiItemsList )
     {
         // Skip stackup items useless for the current board
         if( !ui_item.m_isEnabled )
         {
-            row++;
             continue;
         }
 
@@ -1262,8 +1261,6 @@ bool PANEL_SETUP_BOARD_STACKUP::transferDataFromUIToStackup()
                     item->SetColor( GetStandardColorName( item->GetType(), idx ), sub_item );
             }
         }
-
-        row++;
     }
 
     if( !success )
@@ -1408,7 +1405,7 @@ void PANEL_SETUP_BOARD_STACKUP::onColorSelected( wxCommandEvent& event )
             combo->SetString( idx, color.ToHexString() );
 
             wxBitmap layerbmp( m_colorSwatchesSize.x, m_colorSwatchesSize.y );
-            LAYER_SELECTOR::DrawColorSwatch( layerbmp, COLOR4D( 0, 0, 0, 0 ), color );
+            LAYER_PRESENTATION::DrawColorSwatch( layerbmp, COLOR4D( 0, 0, 0, 0 ), color );
             combo->SetItemBitmap( combo->GetCount() - 1, layerbmp );
 
             combo->SetSelection( idx );
@@ -1658,7 +1655,7 @@ wxBitmapComboBox* PANEL_SETUP_BOARD_STACKUP::createColorBox( BOARD_STACKUP_ITEM*
         }
 
         wxBitmap layerbmp( m_colorSwatchesSize.x, m_colorSwatchesSize.y );
-        LAYER_SELECTOR::DrawColorSwatch( layerbmp, COLOR4D( 0, 0, 0, 0 ), curr_color );
+        LAYER_PRESENTATION::DrawColorSwatch( layerbmp, COLOR4D( 0, 0, 0, 0 ), curr_color );
 
         combo->Append( label, layerbmp );
     }

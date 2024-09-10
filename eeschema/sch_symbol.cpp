@@ -22,6 +22,8 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA
  */
 
+#include <ee_collectors.h>
+#include <sch_commit.h>
 #include <sch_edit_frame.h>
 #include <widgets/msgpanel.h>
 #include <bitmaps.h>
@@ -417,6 +419,19 @@ void SCH_SYMBOL::UpdatePins()
             pin->SetSelected();
     }
 
+}
+
+
+void SCH_SYMBOL::SetBodyStyleUnconditional( int aBodyStyle )
+{
+    if( m_bodyStyle != aBodyStyle )
+    {
+        m_bodyStyle = ( m_bodyStyle == BODY_STYLE::BASE ) ? BODY_STYLE::DEMORGAN
+                                                          : BODY_STYLE::BASE;
+
+        // The body style may have a different pin layout so the update the pin map.
+        UpdatePins();
+    }
 }
 
 
@@ -1090,6 +1105,115 @@ void SCH_SYMBOL::UpdateFields( const SCH_SHEET_PATH* aPath, bool aUpdateStyle, b
 }
 
 
+void SCH_SYMBOL::SyncOtherUnits( const SCH_SHEET_PATH& aSourceSheet, SCH_COMMIT& aCommit,
+                                 PROPERTY_BASE* aProperty )
+{
+    bool updateValue = true;
+    bool updateExclFromBOM = true;
+    bool updateExclFromBoard = true;
+    bool updateDNP = true;
+    bool updateOtherFields = true;
+    bool updatePins = true;
+
+    if( aProperty )
+    {
+        updateValue = aProperty->Name() == _HKI( "Value" );
+        updateExclFromBoard = aProperty->Name() == _HKI( "Exclude From Board" );
+        updateExclFromBOM = aProperty->Name() == _HKI( "Exclude From Bill of Materials" );
+        updateDNP = aProperty->Name() == _HKI( "Do not Populate" );
+        updateOtherFields = false;
+        updatePins = false;
+    }
+
+    if( !updateValue
+            && !updateExclFromBOM
+            && !updateExclFromBoard
+            && !updateDNP
+            && !updateOtherFields
+            && !updatePins )
+    {
+        return;
+    }
+
+    // Keep fields other than the reference, include/exclude flags, and alternate pin assignements
+    // in sync in multi-unit parts.
+    if( GetUnitCount() > 1 && IsAnnotated( &aSourceSheet ) )
+    {
+        wxString ref = GetRef( &aSourceSheet );
+
+        for( SCH_SHEET_PATH& sheet : Schematic()->BuildUnorderedSheetList() )
+        {
+            SCH_SCREEN*              screen = sheet.LastScreen();
+            std::vector<SCH_SYMBOL*> otherUnits;
+
+            CollectOtherUnits( ref, m_unit, m_lib_id, sheet, &otherUnits );
+
+            for( SCH_SYMBOL* otherUnit : otherUnits )
+            {
+                aCommit.Modify( otherUnit, screen );
+
+                if( updateValue )
+                    otherUnit->SetValueFieldText( GetField( VALUE_FIELD )->GetText() );
+
+                if( updateOtherFields )
+                {
+                    otherUnit->SetFootprintFieldText( GetField( FOOTPRINT_FIELD )->GetText() );
+
+                    for( size_t ii = DATASHEET_FIELD; ii < m_fields.size(); ++ii )
+                    {
+                        SCH_FIELD* otherField = otherUnit->FindField( m_fields[ii].GetName() );
+
+                        if( otherField )
+                        {
+                            otherField->SetText( m_fields[ii].GetText() );
+                        }
+                        else
+                        {
+                            SCH_FIELD newField( m_fields[ii] );
+                            const_cast<KIID&>( newField.m_Uuid ) = KIID();
+
+                            newField.Offset( -GetPosition() );
+                            newField.Offset( otherUnit->GetPosition() );
+
+                            newField.SetParent( otherUnit );
+                            otherUnit->AddField( newField );
+                        }
+                    }
+
+                    for( size_t ii = otherUnit->GetFields().size() - 1; ii > DATASHEET_FIELD; ii-- )
+                    {
+                        SCH_FIELD& otherField = otherUnit->GetFields().at( ii );
+
+                        if( !FindField( otherField.GetName() ) )
+                            otherUnit->GetFields().erase( otherUnit->GetFields().begin() + ii );
+                    }
+                }
+
+                if( updateExclFromBOM )
+                    otherUnit->SetExcludedFromBOM( m_excludedFromBOM );
+
+                if( updateExclFromBoard )
+                    otherUnit->SetExcludedFromBoard( m_excludedFromBoard );
+
+                if( updateDNP )
+                    otherUnit->SetDNP( m_DNP );
+
+                if( updatePins )
+                {
+                    for( const std::unique_ptr<SCH_PIN>& model_pin : m_pins )
+                    {
+                        SCH_PIN* src_pin = otherUnit->GetPin( model_pin->GetNumber() );
+
+                        if( src_pin )
+                            src_pin->SetAlt( model_pin->GetAlt() );
+                    }
+                }
+            }
+        }
+    }
+}
+
+
 void SCH_SYMBOL::RunOnChildren( const std::function<void( SCH_ITEM* )>& aFunction )
 {
     for( const std::unique_ptr<SCH_PIN>& pin : m_pins )
@@ -1263,6 +1387,7 @@ void SCH_SYMBOL::GetContextualTextVars( wxArrayString* aVars ) const
     aVars->push_back( wxT( "FOOTPRINT_LIBRARY" ) );
     aVars->push_back( wxT( "FOOTPRINT_NAME" ) );
     aVars->push_back( wxT( "UNIT" ) );
+    aVars->push_back( wxT( "SHORT_REFERENCE" ) );
     aVars->push_back( wxT( "SYMBOL_LIBRARY" ) );
     aVars->push_back( wxT( "SYMBOL_NAME" ) );
     aVars->push_back( wxT( "SYMBOL_DESCRIPTION" ) );
@@ -1364,9 +1489,21 @@ bool SCH_SYMBOL::ResolveTextVar( const SCH_SHEET_PATH* aPath, wxString* token, i
             return true;
     }
 
+    wxString upperToken = token->Upper();
+
     for( int i = 0; i < MANDATORY_FIELDS; ++i )
     {
-        if( token->IsSameAs( m_fields[ i ].GetCanonicalName().Upper() ) )
+        wxString field = m_fields[i].GetCanonicalName();
+
+        wxString textToken = m_fields[i].GetText();
+        textToken.Replace( " ", wxEmptyString );
+        wxString tokenString = "${" + field + "}";
+
+        // If the field data is just a reference to the field, don't resolve
+        if( textToken.IsSameAs( tokenString, false ) )
+            return true;
+
+        if( token->IsSameAs( field, false ) )
         {
             if( i == REFERENCE_FIELD )
                 *token = GetRef( aPath, true );
@@ -1379,8 +1516,16 @@ bool SCH_SYMBOL::ResolveTextVar( const SCH_SHEET_PATH* aPath, wxString* token, i
 
     for( size_t i = MANDATORY_FIELDS; i < m_fields.size(); ++i )
     {
-        if( token->IsSameAs( m_fields[ i ].GetName() )
-            || token->IsSameAs( m_fields[ i ].GetName().Upper() ) )
+        wxString field = m_fields[ i ].GetName();
+
+        wxString textToken = m_fields[i].GetText();
+        textToken.Replace( " ", wxEmptyString );
+        wxString tokenString = "${" + field + "}";
+
+        if( textToken.IsSameAs( tokenString, false ) )
+            return true;
+
+        if( token->IsSameAs( field, false ) )
         {
             *token = m_fields[ i ].GetShownText( aPath, false, aDepth + 1 );
             return true;
@@ -1441,6 +1586,11 @@ bool SCH_SYMBOL::ResolveTextVar( const SCH_SHEET_PATH* aPath, wxString* token, i
     else if( token->IsSameAs( wxT( "UNIT" ) ) )
     {
         *token = SubReference( GetUnitSelection( aPath ) );
+        return true;
+    }
+    else if( token->IsSameAs( wxT( "SHORT_REFERENCE" ) ) )
+    {
+        GetRef( aPath, false );
         return true;
     }
     else if( token->IsSameAs( wxT( "SYMBOL_LIBRARY" ) ) )
@@ -1868,11 +2018,9 @@ BOX2I SCH_SYMBOL::GetBodyBoundingBox() const
     {
         return doGetBoundingBox( false, false );
     }
-    catch( const boost::bad_pointer& exc )
+    catch( const boost::bad_pointer& e )
     {
-        // This may be overkill and could be an assertion but we are more likely to
-        // find any boost pointer container errors this way.
-        wxLogError( wxT( "Boost bad pointer exception '%s' occurred." ), exc.what() );
+        wxFAIL_MSG( wxString::Format( wxT( "Boost pointer exception occurred: %s" ), e.what() ) );
         return BOX2I();
     }
 }
@@ -2233,7 +2381,7 @@ SCH_ITEM* SCH_SYMBOL::GetDrawItem( const VECTOR2I& aPosition, KICAD_T aType )
 }
 
 
-wxString SCH_SYMBOL::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString SCH_SYMBOL::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
     return wxString::Format( _( "Symbol %s [%s]" ),
                              KIUI::EllipsizeMenuText( GetField( REFERENCE_FIELD )->GetText() ),

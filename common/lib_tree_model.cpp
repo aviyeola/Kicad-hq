@@ -130,7 +130,7 @@ bool LIB_TREE_NODE::Compare( LIB_TREE_NODE const& aNode1, LIB_TREE_NODE const& a
 
 LIB_TREE_NODE::LIB_TREE_NODE()
     : m_Parent( nullptr ),
-      m_Type( INVALID ),
+      m_Type( TYPE::INVALID ),
       m_IntrinsicRank( 0 ),
       m_Score( 0 ),
       m_Pinned( false ),
@@ -154,7 +154,7 @@ LIB_TREE_NODE_UNIT::LIB_TREE_NODE_UNIT( LIB_TREE_NODE* aParent, LIB_TREE_ITEM* a
     }
 
     m_Parent = aParent;
-    m_Type = UNIT;
+    m_Type = TYPE::UNIT;
 
     m_Unit = aUnit;
     m_LibId = aParent->m_LibId;
@@ -189,7 +189,7 @@ void LIB_TREE_NODE_UNIT::UpdateScore( EDA_COMBINED_MATCHER* aMatcher, const wxSt
 
 LIB_TREE_NODE_ITEM::LIB_TREE_NODE_ITEM( LIB_TREE_NODE* aParent, LIB_TREE_ITEM* aItem )
 {
-    m_Type = ITEM;
+    m_Type = TYPE::ITEM;
     m_Parent = aParent;
 
     m_LibId.SetLibNickname( aItem->GetLibNickname() );
@@ -277,7 +277,7 @@ void LIB_TREE_NODE_ITEM::UpdateScore( EDA_COMBINED_MATCHER* aMatcher, const wxSt
 LIB_TREE_NODE_LIBRARY::LIB_TREE_NODE_LIBRARY( LIB_TREE_NODE* aParent, wxString const& aName,
                                               wxString const& aDesc )
 {
-    m_Type = LIBRARY;
+    m_Type = TYPE::LIBRARY;
     m_Name = aName;
     m_Desc = aDesc;
     m_Parent = aParent;
@@ -300,26 +300,21 @@ void LIB_TREE_NODE_LIBRARY::UpdateScore( EDA_COMBINED_MATCHER* aMatcher, const w
 {
     int maxChildScore = 0;
 
-    for( std::unique_ptr<LIB_TREE_NODE>& child: m_Children )
+    // children are additive
+    if( !m_Children.empty() )
     {
-        child->UpdateScore( aMatcher, aLib, aFilter );
-        maxChildScore = std::max( maxChildScore, child->m_Score );
-    }
+        for( std::unique_ptr<LIB_TREE_NODE>& child: m_Children )
+        {
+            child->UpdateScore( aMatcher, aLib, aFilter );
+            maxChildScore = std::max( maxChildScore, child->m_Score );
+        }
 
-    // Each time UpdateScore is called for a library, child (item) scores may go up or down.
-    // If the all go down to zero, we need to make sure to drop the library from the list.
-    if( maxChildScore > 0 )
         m_Score = std::max( m_Score, maxChildScore );
-    else
-        m_Score = 0;
-
-    // aLib test is additive, but only when we've already accumulated some score from children
-    if( !aLib.IsEmpty()
-        && m_Name.Lower().Matches( aLib )
-        && ( m_Score > 0 || m_Children.empty() ) )
-    {
-        m_Score += 1;
     }
+
+    // aLib test is additive
+    if( !aLib.IsEmpty() && m_Name.Lower().Matches( aLib ) )
+        m_Score += 1;
 
     // aMatcher test is additive
     if( aMatcher )
@@ -327,13 +322,22 @@ void LIB_TREE_NODE_LIBRARY::UpdateScore( EDA_COMBINED_MATCHER* aMatcher, const w
         int ownScore = aMatcher->ScoreTerms( m_SearchTerms );
         m_Score += ownScore;
 
-        // If we have a hit on a library, show all children in that library
+        // If we have a hit on a library, show all children in that library that pass the filter
         if( maxChildScore <= 0 && ownScore > 0 )
         {
             for( std::unique_ptr<LIB_TREE_NODE>& child: m_Children )
-                child->ForceScore( 1 );
+            {
+                if( !aFilter || (*aFilter)( *this ) )
+                    child->ForceScore( 1 );
+
+                maxChildScore = std::max( maxChildScore, child->m_Score );
+            }
         }
     }
+
+    // If all children are excluded for one reason or another, drop the library from the list
+    if( !m_Children.empty() && maxChildScore <= 0 )
+        m_Score = 0;
 
     // show all nodes if no search/filter/etc. criteria are given
     if( m_Children.empty() && !aMatcher && aLib.IsEmpty() && ( !aFilter || (*aFilter)(*this) ) )
@@ -343,7 +347,7 @@ void LIB_TREE_NODE_LIBRARY::UpdateScore( EDA_COMBINED_MATCHER* aMatcher, const w
 
 LIB_TREE_NODE_ROOT::LIB_TREE_NODE_ROOT()
 {
-    m_Type = ROOT;
+    m_Type = TYPE::ROOT;
 }
 
 

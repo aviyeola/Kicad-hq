@@ -1224,9 +1224,13 @@ void SCH_SCREEN::EnsureAlternateReferencesExist()
 
 void SCH_SCREEN::GetHierarchicalItems( std::vector<SCH_ITEM*>* aItems ) const
 {
+    static const std::vector<KICAD_T> hierarchicalTypes = { SCH_SYMBOL_T,
+                                                            SCH_SHEET_T,
+                                                            SCH_LABEL_LOCATE_ANY_T };
+
     for( SCH_ITEM* item : Items() )
     {
-        if( item->IsType( { SCH_SYMBOL_T, SCH_SHEET_T, SCH_LABEL_LOCATE_ANY_T } ) )
+        if( item->IsType( hierarchicalTypes ) )
             aItems->push_back( item );
     }
 }
@@ -1481,6 +1485,28 @@ void SCH_SCREEN::AddLibSymbol( LIB_SYMBOL* aLibSymbol )
     }
 
     m_libSymbols[libSymbolName] = aLibSymbol;
+}
+
+
+void SCH_SCREEN::FixupEmbeddedData()
+{
+    SCHEMATIC* schematic = Schematic();
+
+    for( auto& [name, libSym] : m_libSymbols )
+    {
+        for( auto& [filename, embeddedFile] : libSym->EmbeddedFileMap() )
+        {
+            EMBEDDED_FILES::EMBEDDED_FILE* file = schematic->GetEmbeddedFile( filename );
+
+            if( file )
+            {
+                embeddedFile->compressedEncodedData = file->compressedEncodedData;
+                embeddedFile->decompressedData = file->decompressedData;
+                embeddedFile->data_sha = file->data_sha;
+                embeddedFile->is_valid = file->is_valid;
+            }
+        }
+    }
 }
 
 
@@ -1756,7 +1782,7 @@ void SCH_SCREENS::ClearAnnotationOfNewSheetPaths( SCH_SHEET_LIST& aInitialSheetP
 
     // Search for new sheet paths, not existing in aInitialSheetPathList
     // and existing in sheetpathList
-    for( SCH_SHEET_PATH& sheetpath : sch->GetSheets() )
+    for( SCH_SHEET_PATH& sheetpath : sch->BuildSheetListSortedByPageNumbers() )
     {
         bool path_exists = false;
 
@@ -1896,7 +1922,7 @@ void SCH_SCREENS::UpdateSymbolLinks( REPORTER* aReporter )
 
     wxCHECK_RET( sch, "Null schematic in SCH_SCREENS::UpdateSymbolLinks" );
 
-    SCH_SHEET_LIST sheets = sch->GetSheets();
+    SCH_SHEET_LIST sheets = sch->BuildSheetListSortedByPageNumbers();
 
     // All of the library symbols have been replaced with copies so the connection graph
     // pointers are stale.
@@ -1995,7 +2021,7 @@ void SCH_SCREENS::BuildClientSheetPathList()
     for( SCH_SCREEN* curr_screen = GetFirst(); curr_screen; curr_screen = GetNext() )
         curr_screen->GetClientSheetPaths().clear();
 
-    for( SCH_SHEET_PATH& sheetpath : sch->GetSheets() )
+    for( SCH_SHEET_PATH& sheetpath : sch->BuildSheetListSortedByPageNumbers() )
     {
         SCH_SCREEN* used_screen = sheetpath.LastScreen();
 

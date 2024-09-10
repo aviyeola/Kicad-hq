@@ -50,7 +50,9 @@ DIALOG_FOOTPRINT_CHOOSER::DIALOG_FOOTPRINT_CHOOSER( PCB_BASE_FRAME* aParent,
     m_parent = aParent;
     m_showFpMode = true;
 
+    // This is also the main sizer:
     wxBoxSizer* m_SizerTop = new wxBoxSizer( wxVERTICAL );
+
     m_chooserPanel = new PANEL_FOOTPRINT_CHOOSER( aParent, this, aFootprintHistoryList,
             // Filter
             []( LIB_TREE_NODE& aNode ) -> bool
@@ -68,7 +70,7 @@ DIALOG_FOOTPRINT_CHOOSER::DIALOG_FOOTPRINT_CHOOSER( PCB_BASE_FRAME* aParent,
                 EndModal( wxID_CANCEL );
             } );
 
-    m_SizerTop->Add( m_chooserPanel, 1, wxEXPAND, 5 );
+    m_SizerTop->Add( m_chooserPanel, 1, wxEXPAND | wxRIGHT, 5 );
     FOOTPRINT_PREVIEW_WIDGET* viewerFpPanel = m_chooserPanel->GetViewerPanel();
 
     viewerFpPanel->Show( m_showFpMode );
@@ -77,6 +79,7 @@ DIALOG_FOOTPRINT_CHOOSER::DIALOG_FOOTPRINT_CHOOSER( PCB_BASE_FRAME* aParent,
 
     m_preview3DCanvas->Show( !m_showFpMode );
 
+    // bSizerBottom shows all buttons to the bottom of window
     wxBoxSizer* bSizerBottom;
     bSizerBottom = new wxBoxSizer( wxHORIZONTAL );
 
@@ -125,6 +128,8 @@ DIALOG_FOOTPRINT_CHOOSER::DIALOG_FOOTPRINT_CHOOSER( PCB_BASE_FRAME* aParent,
     SetupStandardButtons();
 
     m_chooserPanel->FinishSetup();
+    // Ensure a reasonable min size that shows all widgets in this dialog
+    SetMinSize( wxSize( 400, 300 ) );
     Layout();
 
     // Connect Events
@@ -183,7 +188,7 @@ void DIALOG_FOOTPRINT_CHOOSER::build3DCanvas()
     // TODO(JE) use all control options
     m_boardAdapter.m_MousewheelPanning = settings->m_Input.scroll_modifier_zoom != 0;
 
-    EDA_3D_VIEWER_SETTINGS* cfg = Pgm().GetSettingsManager().GetAppSettings<EDA_3D_VIEWER_SETTINGS>();
+    auto* cfg = Pgm().GetSettingsManager().GetAppSettings<EDA_3D_VIEWER_SETTINGS>( "3d_viewer" );
 
     if( cfg )
     {
@@ -204,6 +209,7 @@ void DIALOG_FOOTPRINT_CHOOSER::build3DCanvas()
         cfg->m_Render.show_solderpaste = true;
         cfg->m_Render.show_zones = true;
         cfg->m_Render.show_board_body = true;
+        cfg->m_Render.use_board_editor_copper_colors = false;
     }
 
     m_chooserPanel->m_RightPanelSizer->Add( m_preview3DCanvas, 1, wxEXPAND, 5 );

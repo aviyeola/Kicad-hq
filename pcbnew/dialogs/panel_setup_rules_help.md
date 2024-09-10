@@ -1,9 +1,8 @@
 ### Top-level Clauses
 
-    (version <number>)
+    (version 1)
 
     (rule <rule_name> <rule_clause> ...)
-
 
 <br>
 
@@ -179,6 +178,11 @@ the canonical name (ie: `F.Cu`).
 NB: this returns true if `A` is on the given layer, independently
 of whether or not the rule is being evaluated for that layer.
 For the latter use a `(layer "layer_name")` clause in the rule.
+<br><br>
+
+    A.hasNetclass('<netclass_name>')
+True if `A` has had the given netclass assigned to it, either by an explicit netclass label 
+or through a pattern match assignment.
 <br><br>
 
 ### More Examples

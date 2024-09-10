@@ -27,12 +27,14 @@
 #include <pcb_io/easyeda/pcb_io_easyeda_parser.h>
 #include <pcb_io/pcb_io.h>
 
+#include <font/fontconfig.h>
 #include <progress_reporter.h>
 #include <common.h>
 #include <macros.h>
 #include <board.h>
 #include <footprint.h>
 #include <board_design_settings.h>
+#include <reporter.h>
 
 #include <wx/log.h>
 #include <wx/wfstream.h>
@@ -133,12 +135,14 @@ bool PCB_IO_EASYEDA::CanReadLibrary( const wxString& aFileName ) const
 
 
 BOARD* PCB_IO_EASYEDA::LoadBoard( const wxString& aFileName, BOARD* aAppendToMe,
-                                  const STRING_UTF8_MAP* aProperties, PROJECT* aProject )
+                                  const std::map<std::string, UTF8>* aProperties, PROJECT* aProject )
 {
     m_loadedFootprints.clear();
 
     m_props = aProperties;
     m_board = aAppendToMe ? aAppendToMe : new BOARD();
+
+    fontconfig::FONTCONFIG::SetReporter( &WXLOG_REPORTER::GetInstance() );
 
     // Give the filename to the board if it's new
     if( !aAppendToMe )
@@ -196,7 +200,7 @@ BOARD* PCB_IO_EASYEDA::LoadBoard( const wxString& aFileName, BOARD* aAppendToMe,
             m_board->SetLayerName( klayer, name );
 
         BOARD_DESIGN_SETTINGS&    bds = m_board->GetDesignSettings();
-        std::shared_ptr<NETCLASS> defNetclass = bds.m_NetSettings->m_DefaultNetClass;
+        std::shared_ptr<NETCLASS> defNetclass = bds.m_NetSettings->GetDefaultNetclass();
 
         if( pcbDoc.DRCRULE )
         {
@@ -281,7 +285,7 @@ long long PCB_IO_EASYEDA::GetLibraryTimestamp( const wxString& aLibraryPath ) co
 
 void PCB_IO_EASYEDA::FootprintEnumerate( wxArrayString&  aFootprintNames,
                                          const wxString& aLibraryPath, bool aBestEfforts,
-                                         const STRING_UTF8_MAP* aProperties )
+                                         const std::map<std::string, UTF8>* aProperties )
 {
     try
     {
@@ -377,8 +381,10 @@ void PCB_IO_EASYEDA::FootprintEnumerate( wxArrayString&  aFootprintNames,
 
 FOOTPRINT* PCB_IO_EASYEDA::FootprintLoad( const wxString& aLibraryPath,
                                           const wxString& aFootprintName, bool aKeepUUID,
-                                          const STRING_UTF8_MAP* aProperties )
+                                          const std::map<std::string, UTF8>* aProperties )
 {
+    fontconfig::FONTCONFIG::SetReporter( nullptr );
+
     PCB_IO_EASYEDA_PARSER parser( nullptr );
 
     m_loadedFootprints.clear();

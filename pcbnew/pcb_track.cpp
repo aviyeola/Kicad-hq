@@ -31,6 +31,7 @@
 #include <convert_basic_shapes_to_polygon.h>
 #include <pcb_track.h>
 #include <base_units.h>
+#include <lset.h>
 #include <string_utils.h>
 #include <view/view.h>
 #include <settings/color_settings.h>
@@ -56,8 +57,6 @@ PCB_TRACK::PCB_TRACK( BOARD_ITEM* aParent, KICAD_T idtype ) :
     BOARD_CONNECTED_ITEM( aParent, idtype )
 {
     m_Width = pcbIUScale.mmToIU( 0.2 );     // Gives a reasonable default width
-    m_CachedScale = -1.0;                   // Set invalid to force update
-    m_CachedLOD = 0.0;                      // Set to always display
 }
 
 
@@ -83,7 +82,8 @@ EDA_ITEM* PCB_ARC::Clone() const
 
 
 PCB_VIA::PCB_VIA( BOARD_ITEM* aParent ) :
-        PCB_TRACK( aParent, PCB_VIA_T )
+        PCB_TRACK( aParent, PCB_VIA_T ),
+        m_padStack( this )
 {
     SetViaType( VIATYPE::THROUGH );
     Padstack().Drill().start = F_Cu;
@@ -105,7 +105,8 @@ PCB_VIA::PCB_VIA( BOARD_ITEM* aParent ) :
 
 
 PCB_VIA::PCB_VIA( const PCB_VIA& aOther ) :
-        PCB_TRACK( aOther.GetParent(), PCB_VIA_T )
+        PCB_TRACK( aOther.GetParent(), PCB_VIA_T ),
+        m_padStack( this )
 {
     PCB_VIA::operator=( aOther );
 
@@ -118,11 +119,8 @@ PCB_VIA& PCB_VIA::operator=( const PCB_VIA &aOther )
 {
     BOARD_CONNECTED_ITEM::operator=( aOther );
 
-    m_Width = aOther.m_Width;
     m_Start = aOther.m_Start;
     m_End = aOther.m_End;
-    m_CachedLOD = aOther.m_CachedLOD;
-    m_CachedScale = aOther.m_CachedScale;
 
     m_viaType = aOther.m_viaType;
     m_padStack = aOther.m_padStack;
@@ -138,7 +136,7 @@ EDA_ITEM* PCB_VIA::Clone() const
 }
 
 
-wxString PCB_VIA::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString PCB_VIA::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
     wxString formatStr;
 
@@ -159,12 +157,12 @@ BITMAPS PCB_VIA::GetMenuImage() const
 }
 
 
-bool PCB_TRACK::operator==( const BOARD_ITEM& aOther ) const
+bool PCB_TRACK::operator==( const BOARD_ITEM& aBoardItem ) const
 {
-    if( aOther.Type() != Type() )
+    if( aBoardItem.Type() != Type() )
         return false;
 
-    const PCB_TRACK& other = static_cast<const PCB_TRACK&>( aOther );
+    const PCB_TRACK& other = static_cast<const PCB_TRACK&>( aBoardItem );
 
     return *this == other;
 }
@@ -173,9 +171,9 @@ bool PCB_TRACK::operator==( const BOARD_ITEM& aOther ) const
 bool PCB_TRACK::operator==( const PCB_TRACK& aOther ) const
 {
     return m_Start == aOther.m_Start
-        && m_End == aOther.m_End
-        && m_layer == aOther.m_layer
-        && m_Width == aOther.m_Width;
+            && m_End == aOther.m_End
+            && m_layer == aOther.m_layer
+            && m_Width == aOther.m_Width;
 }
 
 
@@ -204,15 +202,24 @@ double PCB_TRACK::Similarity( const BOARD_ITEM& aOther ) const
 }
 
 
-bool PCB_ARC::operator==( const BOARD_ITEM& aOther ) const
+bool PCB_ARC::operator==( const BOARD_ITEM& aBoardItem ) const
 {
-    if( aOther.Type() != Type() )
+    if( aBoardItem.Type() != Type() )
         return false;
 
-    const PCB_ARC& other = static_cast<const PCB_ARC&>( aOther );
+    const PCB_ARC& other = static_cast<const PCB_ARC&>( aBoardItem );
 
-    return m_Start == other.m_Start && m_End == other.m_End && m_Mid == other.m_Mid &&
-           m_layer == other.m_layer && m_Width == other.m_Width;
+    return *this == other;
+}
+
+
+bool PCB_ARC::operator==( const PCB_ARC& aOther ) const
+{
+    return m_Start == aOther.m_Start
+            && m_End == aOther.m_End
+            && m_Mid == aOther.m_Mid
+            && m_layer == aOther.m_layer
+            && m_Width == aOther.m_Width;
 }
 
 
@@ -244,12 +251,12 @@ double PCB_ARC::Similarity( const BOARD_ITEM& aOther ) const
 }
 
 
-bool PCB_VIA::operator==( const BOARD_ITEM& aOther ) const
+bool PCB_VIA::operator==( const BOARD_ITEM& aBoardItem ) const
 {
-    if( aOther.Type() != Type() )
+    if( aBoardItem.Type() != Type() )
         return false;
 
-    const PCB_VIA& other = static_cast<const PCB_VIA&>( aOther );
+    const PCB_VIA& other = static_cast<const PCB_VIA&>( aBoardItem );
 
     return *this == other;
 }
@@ -257,9 +264,12 @@ bool PCB_VIA::operator==( const BOARD_ITEM& aOther ) const
 
 bool PCB_VIA::operator==( const PCB_VIA& aOther ) const
 {
-    return m_Start == aOther.m_Start && m_End == aOther.m_End && m_layer == aOther.m_layer
-           && m_padStack == aOther.m_padStack && m_Width == aOther.m_Width
-           && m_viaType == aOther.m_viaType && m_zoneLayerOverrides == aOther.m_zoneLayerOverrides;
+    return m_Start == aOther.m_Start
+            && m_End == aOther.m_End
+            && m_layer == aOther.m_layer
+            && m_padStack == aOther.m_padStack
+            && m_viaType == aOther.m_viaType
+            && m_zoneLayerOverrides == aOther.m_zoneLayerOverrides;
 }
 
 
@@ -273,9 +283,6 @@ double PCB_VIA::Similarity( const BOARD_ITEM& aOther ) const
     double similarity = 1.0;
 
     if( m_layer != other.m_layer )
-        similarity *= 0.9;
-
-    if( m_Width != other.m_Width )
         similarity *= 0.9;
 
     if( m_Start != other.m_Start )
@@ -294,6 +301,18 @@ double PCB_VIA::Similarity( const BOARD_ITEM& aOther ) const
         similarity *= 0.9;
 
     return similarity;
+}
+
+
+void PCB_VIA::SetWidth( int aWidth )
+{
+    m_padStack.Size() = { aWidth, aWidth };
+}
+
+
+int PCB_VIA::GetWidth() const
+{
+    return m_padStack.Size().x;
 }
 
 
@@ -387,10 +406,6 @@ void PCB_VIA::Serialize( google::protobuf::Any &aContainer ) const
     via.mutable_position()->set_y_nm( GetPosition().y );
 
     PADSTACK padstack = Padstack();
-
-    // Via width is currently stored in PCB_TRACK::m_Width rather than in the
-    // padstack object; so hack it in here unless/until that changes
-    padstack.Size() = { m_Width, m_Width };
 
     google::protobuf::Any padStackWrapper;
     padstack.Serialize( padStackWrapper );
@@ -687,8 +702,7 @@ void PCB_TRACK::Flip( const VECTOR2I& aCentre, bool aFlipLeftRight )
         m_End.y   = aCentre.y - ( m_End.y - aCentre.y );
     }
 
-    int copperLayerCount = GetBoard()->GetCopperLayerCount();
-    SetLayer( FlipLayer( GetLayer(), copperLayerCount ) );
+    SetLayer( GetBoard()->FlipLayer( GetLayer() ) );
 }
 
 
@@ -707,8 +721,7 @@ void PCB_ARC::Flip( const VECTOR2I& aCentre, bool aFlipLeftRight )
         m_Mid.y = aCentre.y - ( m_Mid.y - aCentre.y );
     }
 
-    int copperLayerCount = GetBoard()->GetCopperLayerCount();
-    SetLayer( FlipLayer( GetLayer(), copperLayerCount ) );
+    SetLayer( GetBoard()->FlipLayer( GetLayer() ) );
 }
 
 
@@ -737,12 +750,11 @@ void PCB_VIA::Flip( const VECTOR2I& aCentre, bool aFlipLeftRight )
 
     if( GetViaType() != VIATYPE::THROUGH )
     {
-        int          copperLayerCount = GetBoard()->GetCopperLayerCount();
         PCB_LAYER_ID top_layer;
         PCB_LAYER_ID bottom_layer;
         LayerPair( &top_layer, &bottom_layer );
-        top_layer    = FlipLayer( top_layer, copperLayerCount );
-        bottom_layer = FlipLayer( bottom_layer, copperLayerCount );
+        top_layer    = GetBoard()->FlipLayer( top_layer );
+        bottom_layer = GetBoard()->FlipLayer( bottom_layer );
         SetLayerPair( top_layer, bottom_layer );
     }
 }
@@ -770,12 +782,72 @@ std::shared_ptr<SHAPE_SEGMENT> PCB_VIA::GetEffectiveHoleShape() const
 }
 
 
-bool PCB_VIA::IsTented() const
+void PCB_VIA::SetFrontTentingMode( TENTING_MODE aMode )
 {
+    switch( aMode )
+    {
+    case TENTING_MODE::FROM_RULES: m_padStack.FrontOuterLayers().has_solder_mask.reset();  break;
+    case TENTING_MODE::TENTED:     m_padStack.FrontOuterLayers().has_solder_mask = true;   break;
+    case TENTING_MODE::NOT_TENTED: m_padStack.FrontOuterLayers().has_solder_mask = false;  break;
+    }
+}
+
+
+TENTING_MODE PCB_VIA::GetFrontTentingMode() const
+{
+    if( m_padStack.FrontOuterLayers().has_solder_mask.has_value() )
+    {
+        return *m_padStack.FrontOuterLayers().has_solder_mask ?
+            TENTING_MODE::TENTED : TENTING_MODE::NOT_TENTED;
+    }
+
+    return TENTING_MODE::FROM_RULES;
+}
+
+
+void PCB_VIA::SetBackTentingMode( TENTING_MODE aMode )
+{
+    switch( aMode )
+    {
+    case TENTING_MODE::FROM_RULES: m_padStack.BackOuterLayers().has_solder_mask.reset();  break;
+    case TENTING_MODE::TENTED:     m_padStack.BackOuterLayers().has_solder_mask = true;   break;
+    case TENTING_MODE::NOT_TENTED: m_padStack.BackOuterLayers().has_solder_mask = false;  break;
+    }
+}
+
+
+TENTING_MODE PCB_VIA::GetBackTentingMode() const
+{
+    if( m_padStack.BackOuterLayers().has_solder_mask.has_value() )
+    {
+        return *m_padStack.BackOuterLayers().has_solder_mask ?
+            TENTING_MODE::TENTED : TENTING_MODE::NOT_TENTED;
+    }
+
+    return TENTING_MODE::FROM_RULES;
+}
+
+
+bool PCB_VIA::IsTented( PCB_LAYER_ID aLayer ) const
+{
+    wxCHECK_MSG( IsFrontLayer( aLayer ) || IsBackLayer( aLayer ), true,
+                 "Invalid layer passed to IsTented" );
+
+    bool front = IsFrontLayer( aLayer );
+
+    if( front && m_padStack.FrontOuterLayers().has_solder_mask.has_value() )
+        return *m_padStack.FrontOuterLayers().has_solder_mask;
+
+    if( !front && m_padStack.BackOuterLayers().has_solder_mask.has_value() )
+        return *m_padStack.BackOuterLayers().has_solder_mask;
+
     if( const BOARD* board = GetBoard() )
-        return board->GetTentVias();
-    else
-        return true;
+    {
+        return front ? board->GetDesignSettings().m_TentViasFront
+                     : board->GetDesignSettings().m_TentViasBack;
+    }
+
+    return true;
 }
 
 
@@ -798,13 +870,10 @@ bool PCB_VIA::IsOnLayer( PCB_LAYER_ID aLayer ) const
     if( aLayer >= Padstack().Drill().start && aLayer <= Padstack().Drill().end )
         return true;
 
-    if( !IsTented() )
-    {
-        if( aLayer == F_Mask )
-            return IsOnLayer( F_Cu );
-        else if( aLayer == B_Mask )
-            return IsOnLayer( B_Cu );
-    }
+    if( aLayer == F_Mask )
+        return !IsTented( F_Mask );
+    else if( aLayer == B_Mask )
+        return !IsTented( B_Mask );
 
     return false;
 }
@@ -838,37 +907,35 @@ LSET PCB_VIA::GetLayerSet() const
     for( int id = Padstack().Drill().start; id <= Padstack().Drill().end; ++id )
         layermask.set( id );
 
-    if( !IsTented() )
-    {
-        if( layermask.test( F_Cu ) )
-            layermask.set( F_Mask );
+    if( !IsTented( F_Mask ) && layermask.test( F_Cu ) )
+        layermask.set( F_Mask );
 
-        if( layermask.test( B_Cu ) )
-            layermask.set( B_Mask );
-    }
+    if( !IsTented( B_Mask ) && layermask.test( B_Cu ) )
+        layermask.set( B_Mask );
 
     return layermask;
 }
 
 
-void PCB_VIA::SetLayerSet( LSET aLayerSet )
+void PCB_VIA::SetLayerSet( const LSET& aLayerSet )
 {
     bool first = true;
 
-    for( PCB_LAYER_ID layer : aLayerSet.Seq() )
-    {
-        // m_layer and m_bottomLayer are copper layers, so consider only copper layers in aLayerSet
-        if( !IsCopperLayer( layer ) )
-            continue;
+    aLayerSet.RunOnLayers(
+            [&]( PCB_LAYER_ID layer )
+            {
+                // m_layer and m_bottomLayer are copper layers, so consider only copper layers
+                if( IsCopperLayer( layer ) )
+                {
+                    if( first )
+                    {
+                        Padstack().Drill().start = layer;
+                        first = false;
+                    }
 
-        if( first )
-        {
-            Padstack().Drill().start = layer;
-            first = false;
-        }
-
-        Padstack().Drill().end = layer;
-    }
+                    Padstack().Drill().end = layer;
+                }
+            } );
 }
 
 
@@ -942,10 +1009,15 @@ void PCB_VIA::SanitizeLayers()
 
 bool PCB_VIA::FlashLayer( LSET aLayers ) const
 {
-    for( PCB_LAYER_ID layer : aLayers.Seq() )
+    for( size_t ii = 0; ii < aLayers.size(); ++ii )
     {
-        if( FlashLayer( layer ) )
-            return true;
+        if( aLayers.test( ii ) )
+        {
+            PCB_LAYER_ID layer = PCB_LAYER_ID( ii );
+
+            if( FlashLayer( layer ) )
+                return true;
+        }
     }
 
     return false;
@@ -1063,24 +1135,20 @@ double PCB_TRACK::ViewGetLOD( int aLayer, KIGFX::VIEW* aView ) const
                 return HIDE;
         }
 
-        // Pick the approximate size of the netname (square chars)
-        wxString netName = GetUnescapedShortNetname();
-        size_t  num_chars = netName.size();
-
-        if( GetLength() < num_chars * GetWidth() )
-            return HIDE;
-
-        // When drawing netnames, clip the track to the viewport
         VECTOR2I start( GetStart() );
         VECTOR2I end( GetEnd() );
-        BOX2D    viewport = aView->GetViewport();
-        BOX2I    clipBox = BOX2ISafe( viewport );
+
+        // Calc the approximate size of the netname (assume square chars)
+        SEG::ecoord nameSize = GetDisplayNetname().size() * GetWidth();
+
+        if( VECTOR2I( end - start ).SquaredEuclideanNorm() < nameSize * nameSize )
+            return HIDE;
+
+        BOX2I clipBox = BOX2ISafe( aView->GetViewport() );
 
         ClipLine( &clipBox, start.x, start.y, end.x, end.y );
 
-        VECTOR2I line = ( end - start );
-
-        if( line.EuclideanNorm() == 0 )
+        if( VECTOR2I( end - start ).SquaredEuclideanNorm() == 0 )
             return HIDE;
 
         // Netnames will be shown only if zoom is appropriate
@@ -1165,6 +1233,8 @@ double PCB_VIA::ViewGetLOD( int aLayer, KIGFX::VIEW* aView ) const
     if( const BOARD* board = GetBoard() )
         visible = board->GetVisibleLayers() & board->GetEnabledLayers();
 
+    int width = GetWidth();
+
     // In high contrast mode don't show vias that don't cross the high-contrast layer
     if( renderSettings->GetHighContrast() )
     {
@@ -1175,24 +1245,36 @@ double PCB_VIA::ViewGetLOD( int aLayer, KIGFX::VIEW* aView ) const
         else if( LSET::BackTechMask().Contains( highContrastLayer ) )
             highContrastLayer = B_Cu;
 
-        if( !GetLayerSet().Contains( highContrastLayer ) )
+        if( !IsCopperLayer( highContrastLayer ) )
             return HIDE;
+
+        if( GetViaType() != VIATYPE::THROUGH )
+        {
+            if( highContrastLayer < Padstack().Drill().start
+                || highContrastLayer > Padstack().Drill().end )
+            {
+                return HIDE;
+            }
+        }
     }
 
     if( IsHoleLayer( aLayer ) )
     {
-        if( m_viaType == VIATYPE::BLIND_BURIED || m_viaType == VIATYPE::MICROVIA )
-        {
-            // Show a blind or micro via's hole if it crosses a visible layer
-            if( !( visible & GetLayerSet() ).any() )
-                return HIDE;
-        }
-        else
+        if( m_viaType == VIATYPE::THROUGH )
         {
             // Show a through via's hole if any physical layer is shown
             if( !( visible & LSET::PhysicalLayersMask() ).any() )
                 return HIDE;
         }
+        else
+        {
+            // Show a blind or micro via's hole if it crosses a visible layer
+            if( !( visible & GetLayerSet() ).any() )
+                return HIDE;
+        }
+
+        // The hole won't be visible anyway at this scale
+        return (double) pcbIUScale.mmToIU( 0.25 ) / GetDrillValue();
     }
     else if( IsNetnameLayer( aLayer ) )
     {
@@ -1210,11 +1292,13 @@ double PCB_VIA::ViewGetLOD( int aLayer, KIGFX::VIEW* aView ) const
         }
 
         // Netnames will be shown only if zoom is appropriate
-        return m_Width == 0 ? HIDE : ( (double)pcbIUScale.mmToIU( 10 ) / m_Width );
+        return width == 0 ? HIDE : ( (double)pcbIUScale.mmToIU( 10 ) / width );
     }
 
-    // Passed all tests; show.
-    return 0.0;
+    if( IsCopperLayer( aLayer ) )
+        return (double) pcbIUScale.mmToIU( 1 ) / width;
+    else
+        return (double) pcbIUScale.mmToIU( 0.6 ) / width;
 }
 
 
@@ -1307,7 +1391,7 @@ void PCB_VIA::GetMsgPanelInfo( EDA_DRAW_FRAME* aFrame, std::vector<MSG_PANEL_ITE
     GetMsgPanelInfoBase_Common( aFrame, aList );
 
     aList.emplace_back( _( "Layer" ), layerMaskDescribe() );
-    aList.emplace_back( _( "Diameter" ), aFrame->MessageTextFromValue( m_Width ) );
+    aList.emplace_back( _( "Diameter" ), aFrame->MessageTextFromValue( GetWidth() ) );
     aList.emplace_back( _( "Hole" ), aFrame->MessageTextFromValue( GetDrillValue() ) );
 
     wxString  source;
@@ -1407,7 +1491,7 @@ bool PCB_ARC::HitTest( const VECTOR2I& aPosition, int aAccuracy ) const
 
 bool PCB_VIA::HitTest( const VECTOR2I& aPosition, int aAccuracy ) const
 {
-    int max_dist = aAccuracy + ( m_Width / 2 );
+    int max_dist = aAccuracy + ( GetWidth() / 2 );
 
     // rel_pos is aPosition relative to m_Start (or the center of the via)
     VECTOR2I rel_pos = aPosition - m_Start;
@@ -1461,7 +1545,7 @@ bool PCB_VIA::HitTest( const BOX2I& aRect, bool aContained, int aAccuracy ) cons
 }
 
 
-wxString PCB_TRACK::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString PCB_TRACK::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
     return wxString::Format( Type() == PCB_ARC_T ? _("Track (arc) %s on %s, length %s" )
                                                  : _("Track %s on %s, length %s" ),
@@ -1581,7 +1665,7 @@ std::shared_ptr<SHAPE> PCB_VIA::GetEffectiveShape( PCB_LAYER_ID aLayer, FLASHING
     if( aFlash == FLASHING::ALWAYS_FLASHED
             || ( aFlash == FLASHING::DEFAULT && FlashLayer( aLayer ) ) )
     {
-        return std::make_shared<SHAPE_CIRCLE>( m_Start, m_Width / 2 );
+        return std::make_shared<SHAPE_CIRCLE>( m_Start, GetWidth() / 2 );
     }
     else
     {
@@ -1607,7 +1691,7 @@ void PCB_TRACK::TransformShapeToPolygon( SHAPE_POLY_SET& aBuffer, PCB_LAYER_ID a
     {
     case PCB_VIA_T:
     {
-        int radius = ( m_Width / 2 ) + aClearance;
+        int radius = ( static_cast<const PCB_VIA*>( this )->GetWidth() / 2 ) + aClearance;
         TransformCircleToPolygon( aBuffer, m_Start, radius, aError, aErrorLoc );
         break;
     }
@@ -1643,14 +1727,20 @@ static struct TRACK_VIA_DESC
             .Map( VIATYPE::BLIND_BURIED, _HKI( "Blind/buried" ) )
             .Map( VIATYPE::MICROVIA,     _HKI( "Micro" ) );
 
+        ENUM_MAP<TENTING_MODE>::Instance()
+            .Undefined( TENTING_MODE::FROM_RULES )
+            .Map( TENTING_MODE::FROM_RULES, _HKI( "From design rules" ) )
+            .Map( TENTING_MODE::TENTED,     _HKI( "Tented" ) )
+            .Map( TENTING_MODE::NOT_TENTED, _HKI( "Not tented" ) );
+
         ENUM_MAP<PCB_LAYER_ID>& layerEnum = ENUM_MAP<PCB_LAYER_ID>::Instance();
 
         if( layerEnum.Choices().GetCount() == 0 )
         {
             layerEnum.Undefined( UNDEFINED_LAYER );
 
-            for( LSEQ seq = LSET::AllLayersMask().Seq(); seq; ++seq )
-                layerEnum.Map( *seq, LSET::Name( *seq ) );
+            for( PCB_LAYER_ID layer : LSET::AllLayersMask().Seq() )
+                layerEnum.Map( layer, LSET::Name( layer ) );
         }
 
         PROPERTY_MANAGER& propMgr = PROPERTY_MANAGER::Instance();
@@ -1689,9 +1779,8 @@ static struct TRACK_VIA_DESC
 
         propMgr.Mask( TYPE_HASH( PCB_VIA ), TYPE_HASH( BOARD_CONNECTED_ITEM ), _HKI( "Layer" ) );
 
-        propMgr.ReplaceProperty( TYPE_HASH( PCB_TRACK ), _HKI( "Width" ),
-            new PROPERTY<PCB_VIA, int, PCB_TRACK>( _HKI( "Diameter" ),
-            &PCB_VIA::SetWidth, &PCB_VIA::GetWidth, PROPERTY_DISPLAY::PT_SIZE ) );
+        propMgr.AddProperty( new PROPERTY<PCB_VIA, int>( _HKI( "Diameter" ),
+            &PCB_VIA::SetWidth, &PCB_VIA::GetWidth, PROPERTY_DISPLAY::PT_SIZE ), groupVia );
         propMgr.AddProperty( new PROPERTY<PCB_VIA, int>( _HKI( "Hole" ),
             &PCB_VIA::SetDrill, &PCB_VIA::GetDrillValue, PROPERTY_DISPLAY::PT_SIZE ), groupVia );
         propMgr.AddProperty( new PROPERTY_ENUM<PCB_VIA, PCB_LAYER_ID>( _HKI( "Layer Top" ),
@@ -1700,7 +1789,12 @@ static struct TRACK_VIA_DESC
             &PCB_VIA::SetBottomLayer, &PCB_VIA::BottomLayer ), groupVia );
         propMgr.AddProperty( new PROPERTY_ENUM<PCB_VIA, VIATYPE>( _HKI( "Via Type" ),
             &PCB_VIA::SetViaType, &PCB_VIA::GetViaType ), groupVia );
+        propMgr.AddProperty( new PROPERTY_ENUM<PCB_VIA, TENTING_MODE>( _HKI( "Front tenting" ),
+            &PCB_VIA::SetFrontTentingMode, &PCB_VIA::GetFrontTentingMode ), groupVia );
+        propMgr.AddProperty( new PROPERTY_ENUM<PCB_VIA, TENTING_MODE>( _HKI( "Back tenting" ),
+            &PCB_VIA::SetBackTentingMode, &PCB_VIA::GetBackTentingMode ), groupVia );
     }
 } _TRACK_VIA_DESC;
 
 ENUM_TO_WXANY( VIATYPE );
+ENUM_TO_WXANY( TENTING_MODE );

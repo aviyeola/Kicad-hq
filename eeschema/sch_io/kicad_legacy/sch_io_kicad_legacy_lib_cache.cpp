@@ -650,7 +650,7 @@ void SCH_IO_KICAD_LEGACY_LIB_CACHE::loadField( std::unique_ptr<LIB_SYMBOL>& aSym
             wxChar attr_2 = attributes[2];
 
             if( attr_1 == 'I' )        // Italic
-                field->SetItalic( true );
+                field->SetItalicFlag( true );
             else if( attr_1 != 'N' )   // No italics is default, check for error.
                 SCH_PARSE_ERROR( "invalid field text italic parameter", aReader, line );
 
@@ -1014,7 +1014,7 @@ SCH_TEXT* SCH_IO_KICAD_LEGACY_LIB_CACHE::loadText( LINE_READER& aReader,
              && !is_eol( *line ) )
     {
         if( strCompare( "Italic", line, &line ) )
-            text->SetItalic( true );
+            text->SetItalicFlag( true );
         else if( !strCompare( "Normal", line, &line ) )
             SCH_PARSE_ERROR( "invalid text stype, expected 'Normal' or 'Italic'", aReader, line );
 
@@ -1381,7 +1381,7 @@ SCH_SHAPE* SCH_IO_KICAD_LEGACY_LIB_CACHE::loadBezier( LINE_READER& aReader )
     pt.y = -schIUScale.MilsToIU( parseInt( aReader, line, &line ) );
     bezier->SetEnd( pt );
 
-    bezier->RebuildBezierToSegmentsPointsList( bezier->GetWidth() );
+    bezier->RebuildBezierToSegmentsPointsList( bezier->GetWidth() / 2 );
 
     if( *line != 0 )
         bezier->SetFillMode( parseFillMode( aReader, line, &line ) );
@@ -1758,12 +1758,23 @@ void SCH_IO_KICAD_LEGACY_LIB_CACHE::savePin( const SCH_PIN* aPin, OUTPUTFORMATTE
     else
         aFormatter.Print( 0, "X ~" );
 
+    int pin_orient = 'L';   // Printed as a char in lib file
+
+    switch( aPin->GetOrientation() )
+    {
+        case PIN_ORIENTATION::PIN_RIGHT: pin_orient = 'R'; break;
+        case PIN_ORIENTATION::PIN_LEFT: pin_orient = 'L'; break;
+        case PIN_ORIENTATION::PIN_UP: pin_orient = 'U'; break;
+        case PIN_ORIENTATION::PIN_DOWN: pin_orient = 'D'; break;
+        case PIN_ORIENTATION::INHERIT: pin_orient = 'L'; break;     // Should not happens
+    }
+
     aFormatter.Print( 0, " %s %d %d %d %c %d %d %d %d %c",
                       aPin->GetNumber().IsEmpty() ? "~" : TO_UTF8( aPin->GetNumber() ),
                       schIUScale.IUToMils( aPin->GetPosition().x ),
                       schIUScale.IUToMils( -aPin->GetPosition().y ),
                       schIUScale.IUToMils( (int) aPin->GetLength() ),
-                      (int) aPin->GetOrientation(),
+                      pin_orient,
                       schIUScale.IUToMils( aPin->GetNumberTextSize() ),
                       schIUScale.IUToMils( aPin->GetNameTextSize() ),
                       aPin->GetUnit(),

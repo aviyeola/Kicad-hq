@@ -27,6 +27,7 @@
 #include <board_connected_item.h>
 #include <board_design_settings.h>
 #include <connectivity/connectivity_data.h>
+#include <lset.h>
 #include <properties/property_validators.h>
 #include <string_utils.h>
 #include <i18n_utility.h>
@@ -100,13 +101,19 @@ NETCLASS* BOARD_CONNECTED_ITEM::GetEffectiveNetClass() const
     if( m_netinfo && m_netinfo->GetNetClass() )
         return m_netinfo->GetNetClass();
     else
-        return GetBoard()->GetDesignSettings().m_NetSettings->m_DefaultNetClass.get();
+        return GetBoard()->GetDesignSettings().m_NetSettings->GetDefaultNetclass().get();
 }
 
 
 wxString BOARD_CONNECTED_ITEM::GetNetClassName() const
 {
     return GetEffectiveNetClass()->GetName();
+}
+
+
+wxString BOARD_CONNECTED_ITEM::GetNetClassVariableSubstitutionName() const
+{
+    return GetEffectiveNetClass()->GetVariableSubstitutionName();
 }
 
 
@@ -132,15 +139,28 @@ wxString BOARD_CONNECTED_ITEM::GetNetnameMsg() const
 }
 
 
-wxString BOARD_CONNECTED_ITEM::GetShortNetname() const
+const wxString& BOARD_CONNECTED_ITEM::GetShortNetname() const
 {
-    return m_netinfo ? m_netinfo->GetShortNetname() : wxString();
+    static wxString emptyString;
+
+    return m_netinfo ? m_netinfo->GetShortNetname() : emptyString;
 }
 
 
-wxString BOARD_CONNECTED_ITEM::GetUnescapedShortNetname() const
+const wxString& BOARD_CONNECTED_ITEM::GetDisplayNetname() const
 {
-    return m_netinfo ? m_netinfo->GetUnescapedShortNetname() : wxString();
+    static wxString emptyString;
+
+    if( !m_netinfo )
+        return emptyString;
+
+    if( const BOARD* board = GetBoard() )
+    {
+        if( board->GetNetInfo().m_DisplayNetnamesDirty )
+            board->GetNetInfo().RebuildDisplayNetnames();
+    }
+
+    return m_netinfo->GetDisplayNetname();
 }
 
 
@@ -154,8 +174,8 @@ static struct BOARD_CONNECTED_ITEM_DESC
         {
             layerEnum.Undefined( UNDEFINED_LAYER );
 
-            for( LSEQ seq = LSET::AllLayersMask().Seq(); seq; ++seq )
-                layerEnum.Map( *seq, LSET::Name( *seq ) );
+            for( PCB_LAYER_ID layer : LSET::AllLayersMask().Seq() )
+                layerEnum.Map( layer, LSET::Name( layer ) );
         }
 
         PROPERTY_MANAGER& propMgr = PROPERTY_MANAGER::Instance();
@@ -266,9 +286,9 @@ static struct BOARD_CONNECTED_ITEM_DESC
         maxWidth->SetAvailableFunc( supportsTeardrops );
         propMgr.AddProperty( maxWidth, groupTeardrops );
 
-        auto curvePts = new PROPERTY<BOARD_CONNECTED_ITEM, int>( _HKI( "Curve Points" ),
-                         &BOARD_CONNECTED_ITEM::SetTeardropCurvePts,
-                         &BOARD_CONNECTED_ITEM::GetTeardropCurvePts );
+        auto curvePts = new PROPERTY<BOARD_CONNECTED_ITEM, bool>( _HKI( "Curved Teardrops" ),
+                         &BOARD_CONNECTED_ITEM::SetTeardropCurved,
+                         &BOARD_CONNECTED_ITEM::GetTeardropCurved );
         curvePts->SetAvailableFunc( supportsTeardrops );
         propMgr.AddProperty( curvePts, groupTeardrops );
 

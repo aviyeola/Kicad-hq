@@ -69,6 +69,20 @@ TOOL_ACTION ACTIONS::open( TOOL_ACTION_ARGS()
         .Tooltip( _( "Open existing document" ) )
         .Icon( BITMAPS::directory_open ) );
 
+TOOL_ACTION ACTIONS::openWithTextEditor( TOOL_ACTION_ARGS()
+        .Name( "common.Control.openWithTextEditor" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Edit in a Text Editor..." ) )
+        .Tooltip( _( "Open a library file with a text editor" ) )
+        .Icon( BITMAPS::editor ) );
+
+TOOL_ACTION ACTIONS::openDirectory( TOOL_ACTION_ARGS()
+        .Name( "common.Control.openDirectory" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Open in file explorer..." ) )
+        .Tooltip( _( "Open a library file with system file explorer" ) )
+        .Icon( BITMAPS::directory_browser ) );
+
 TOOL_ACTION ACTIONS::save( TOOL_ACTION_ARGS()
         .Name( "common.Control.save" )
         .Scope( AS_GLOBAL )
@@ -172,7 +186,6 @@ TOOL_ACTION ACTIONS::undo( TOOL_ACTION_ARGS()
         .DefaultHotkey( MD_CTRL + 'Z' )
         .LegacyHotkeyName( "Undo" )
         .FriendlyName( _( "Undo" ) )
-        .Tooltip( _( "Undo last edit" ) )
         .Icon( BITMAPS::undo ) );
 
 TOOL_ACTION ACTIONS::redo( TOOL_ACTION_ARGS()
@@ -185,7 +198,6 @@ TOOL_ACTION ACTIONS::redo( TOOL_ACTION_ARGS()
 #endif
         .LegacyHotkeyName( "Redo" )
         .FriendlyName( _( "Redo" ) )
-        .Tooltip( _( "Redo last edit" ) )
         .Icon( BITMAPS::redo ) );
 
 // The following actions need to have a hard-coded UI ID using a wx-specific ID
@@ -265,7 +277,7 @@ TOOL_ACTION ACTIONS::doDelete( TOOL_ACTION_ARGS()
 #endif
         .LegacyHotkeyName( "Delete Item" )
         .FriendlyName( _( "Delete" ) )
-        .Tooltip( _( "Deletes selected item(s)" ) )
+        .Tooltip( _( "Delete selected item(s)" ) )  // differentiation from deleteTool, below
         .Icon( BITMAPS::trash )
         .Parameter( ACTIONS::REMOVE_FLAGS::NORMAL ) );
 
@@ -420,7 +432,6 @@ TOOL_ACTION ACTIONS::find( TOOL_ACTION_ARGS()
         .DefaultHotkey( MD_CTRL + 'F' )
         .LegacyHotkeyName( "Find" )
         .FriendlyName( _( "Find" ) )
-        .Tooltip( _( "Find text" ) )
         .Icon( BITMAPS::find ) );
 
 TOOL_ACTION ACTIONS::findAndReplace( TOOL_ACTION_ARGS()
@@ -429,7 +440,6 @@ TOOL_ACTION ACTIONS::findAndReplace( TOOL_ACTION_ARGS()
         .DefaultHotkey( MD_CTRL + MD_ALT + 'F' )
         .LegacyHotkeyName( "Find and Replace" )
         .FriendlyName( _( "Find and Replace" ) )
-        .Tooltip( _( "Find and replace text" ) )
         .Icon( BITMAPS::find_replace ) );
 
 TOOL_ACTION ACTIONS::findNext( TOOL_ACTION_ARGS()
@@ -438,7 +448,6 @@ TOOL_ACTION ACTIONS::findNext( TOOL_ACTION_ARGS()
         .DefaultHotkey( WXK_F3 )
         .LegacyHotkeyName( "Find Next" )
         .FriendlyName( _( "Find Next" ) )
-        .Tooltip( _( "Find next match" ) )
         .Icon( BITMAPS::find ) );
 
 TOOL_ACTION ACTIONS::findPrevious( TOOL_ACTION_ARGS()
@@ -447,7 +456,6 @@ TOOL_ACTION ACTIONS::findPrevious( TOOL_ACTION_ARGS()
         .DefaultHotkey( MD_SHIFT + static_cast<int>( WXK_F3 ) )
         .LegacyHotkeyName( "Find Previous" )
         .FriendlyName( _( "Find Previous" ) )
-        .Tooltip( _( "Find previous match" ) )
         .Icon( BITMAPS::find ) );
 
 TOOL_ACTION ACTIONS::findNextMarker( TOOL_ACTION_ARGS()
@@ -462,14 +470,12 @@ TOOL_ACTION ACTIONS::replaceAndFindNext( TOOL_ACTION_ARGS()
         .Name( "common.Interactive.replaceAndFindNext" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Replace and Find Next" ) )
-        .Tooltip( _( "Replace current match and find next" ) )
         .Icon( BITMAPS::find_replace ) );
 
 TOOL_ACTION ACTIONS::replaceAll( TOOL_ACTION_ARGS()
         .Name( "common.Interactive.replaceAll" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Replace All" ) )
-        .Tooltip( _( "Replace all matches" ) )
         .Icon( BITMAPS::find_replace ) );
 
 TOOL_ACTION ACTIONS::updateFind( TOOL_ACTION_ARGS()
@@ -482,14 +488,12 @@ TOOL_ACTION ACTIONS::prevMarker( TOOL_ACTION_ARGS()
         .Name( "common.Checker.prevMarker" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Previous Marker" ) )
-        .Tooltip( _( "Go to previous marker in Checker window" ) )
         .Icon( BITMAPS::marker_previous ) );
 
 TOOL_ACTION ACTIONS::nextMarker( TOOL_ACTION_ARGS()
         .Name( "common.Checker.nextMarker" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Next Marker" ) )
-        .Tooltip( _( "Go to next marker in Checker window" ) )
         .Icon( BITMAPS::marker_next ) );
 
 TOOL_ACTION ACTIONS::excludeMarker( TOOL_ACTION_ARGS()
@@ -510,7 +514,6 @@ TOOL_ACTION ACTIONS::zoomRedraw( TOOL_ACTION_ARGS()
 #endif
         .LegacyHotkeyName( "Zoom Redraw" )
         .FriendlyName( _( "Refresh" ) )
-        .Tooltip( _( "Refresh" ) )
         .Icon( BITMAPS::refresh ) );
 
 TOOL_ACTION ACTIONS::zoomFitScreen( TOOL_ACTION_ARGS()
@@ -572,28 +575,28 @@ TOOL_ACTION ACTIONS::zoomInHorizontally( TOOL_ACTION_ARGS()
         .Name( "common.Control.zoomInHorizontally" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Zoom In Horizontally" ) )
-        .Tooltip( _( "Zoom In Horizontally" ) )
+        .Tooltip( _( "Zoom in horizontally the plot area" ) )
         .Icon( BITMAPS::zoom_in_horizontally ) );
 
 TOOL_ACTION ACTIONS::zoomOutHorizontally( TOOL_ACTION_ARGS()
         .Name( "common.Control.zoomOutHorizontally" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Zoom Out Horizontally" ) )
-        .Tooltip( _( "Zoom Out Horizontally" ) )
+        .Tooltip( _( "Zoom out horizontally the plot area" ) )
         .Icon( BITMAPS::zoom_out_horizontally ) );
 
 TOOL_ACTION ACTIONS::zoomInVertically( TOOL_ACTION_ARGS()
         .Name( "common.Control.zoomInVertically" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Zoom In Vertically" ) )
-        .Tooltip( _( "Zoom In Vertically" ) )
+        .Tooltip( _( "Zoom in vertically the plot area" ) )
         .Icon( BITMAPS::zoom_in_vertically ) );
 
 TOOL_ACTION ACTIONS::zoomOutVertically( TOOL_ACTION_ARGS()
         .Name( "common.Control.zoomOutVertically" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Zoom Out Vertically" ) )
-        .Tooltip( _( "Zoom Out Vertically" ) )
+        .Tooltip( _( "Zoom out vertically the plot area" ) )
         .Icon( BITMAPS::zoom_out_vertically ) );
 
 TOOL_ACTION ACTIONS::zoomCenter( TOOL_ACTION_ARGS()
@@ -738,6 +741,24 @@ TOOL_ACTION ACTIONS::unpinLibrary( TOOL_ACTION_ARGS()
         .FriendlyName( _( "Unpin Library" ) )
         .Tooltip( _( "No longer keep the library at the top of the list" ) ) );
 
+TOOL_ACTION ACTIONS::showLibraryTree( TOOL_ACTION_ARGS()
+        .Name( "common.Control.showLibraryTree" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Show Library Tree" ) )
+        .Icon( BITMAPS::search_tree ) );
+
+TOOL_ACTION ACTIONS::hideLibraryTree( TOOL_ACTION_ARGS()
+        .Name( "common.Control.hideLibraryTree" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Hide Library Tree" ) )
+        .Icon( BITMAPS::search_tree ) );
+
+TOOL_ACTION ACTIONS::libraryTreeSearch( TOOL_ACTION_ARGS()
+        .Name( "common.Control.libraryTreeSearch" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Focus Library Tree Search Field" ) )
+        .DefaultHotkey( MD_CTRL + 'L' ) );
+
 TOOL_ACTION ACTIONS::panUp( TOOL_ACTION_ARGS()
         .Name( "common.Control.panUp" )
         .Scope( AS_GLOBAL )
@@ -858,7 +879,6 @@ TOOL_ACTION ACTIONS::inchesUnits( TOOL_ACTION_ARGS()
         .Name( "common.Control.imperialUnits" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Inches" ) )
-        .Tooltip( _( "Use inches" ) )
         .Icon( BITMAPS::unit_inch )
         .Flags( AF_NONE )
         .Parameter( EDA_UNITS::INCHES ) );
@@ -867,7 +887,6 @@ TOOL_ACTION ACTIONS::milsUnits( TOOL_ACTION_ARGS()
         .Name( "common.Control.mils" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Mils" ) )
-        .Tooltip( _( "Use mils" ) )
         .Icon( BITMAPS::unit_mil )
         .Flags( AF_NONE )
         .Parameter( EDA_UNITS::MILS ) );
@@ -876,7 +895,6 @@ TOOL_ACTION ACTIONS::millimetersUnits( TOOL_ACTION_ARGS()
         .Name( "common.Control.metricUnits" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Millimeters" ) )
-        .Tooltip( _( "Use millimeters" ) )
         .Icon( BITMAPS::unit_mm )
         .Flags( AF_NONE )
         .Parameter( EDA_UNITS::MILLIMETRES ) );
@@ -1003,7 +1021,6 @@ TOOL_ACTION ACTIONS::showSymbolBrowser( TOOL_ACTION_ARGS()
         .Name( "common.Control.showSymbolBrowser" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Symbol Library Browser" ) )
-        .Tooltip( _( "Browse symbol libraries" ) )
         .Icon( BITMAPS::library_browser )
         .Flags( AF_NONE)
         .Parameter( FRAME_SCH_VIEWER ) );
@@ -1012,7 +1029,7 @@ TOOL_ACTION ACTIONS::showSymbolEditor( TOOL_ACTION_ARGS()
         .Name( "common.Control.showSymbolEditor" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Symbol Editor" ) )
-        .Tooltip( _( "Create, delete and edit symbols" ) )
+        .Tooltip( _( "Create, delete and edit schematic symbols" ) )
         .Icon( BITMAPS::libedit )
         .Flags( AF_NONE )
         .Parameter( FRAME_SCH_SYMBOL_EDITOR ) );
@@ -1021,7 +1038,6 @@ TOOL_ACTION ACTIONS::showFootprintBrowser( TOOL_ACTION_ARGS()
         .Name( "common.Control.showFootprintBrowser" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Footprint Library Browser" ) )
-        .Tooltip( _( "Browse footprint libraries" ) )
         .Icon( BITMAPS::library_browser )
         .Flags( AF_NONE )
         .Parameter( FRAME_FOOTPRINT_VIEWER ) );
@@ -1030,7 +1046,7 @@ TOOL_ACTION ACTIONS::showFootprintEditor( TOOL_ACTION_ARGS()
         .Name( "common.Control.showFootprintEditor" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "Footprint Editor" ) )
-        .Tooltip( _( "Create, delete and edit footprints" ) )
+        .Tooltip( _( "Create, delete and edit board footprints" ) )
         .Icon( BITMAPS::module_editor )
         .Flags( AF_NONE )
         .Parameter( FRAME_FOOTPRINT_EDITOR ) );
@@ -1106,7 +1122,6 @@ TOOL_ACTION ACTIONS::about( TOOL_ACTION_ARGS()
         .Name( "common.SuiteControl.about" )
         .Scope( AS_GLOBAL )
         .FriendlyName( _( "About KiCad" ) )
-        .Tooltip( _( "Open about dialog" ) )
         .UIId( wxID_ABOUT )
         .Icon( BITMAPS::about ) );
 
@@ -1151,6 +1166,26 @@ TOOL_ACTION ACTIONS::pluginsReload( TOOL_ACTION_ARGS()
         .FriendlyName( _( "Refresh Plugins" ) )
         .Tooltip( _( "Reload all python plugins and refresh plugin menus" ) )
         .Icon( BITMAPS::reload ) );
+
+// Embedding Files
+
+TOOL_ACTION ACTIONS::embeddedFiles( TOOL_ACTION_ARGS()
+        .Name( "common.Embed.embededFile" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Embedded Files" ) )
+        .Tooltip( _( "Manage embedded files" ) ) );
+
+TOOL_ACTION ACTIONS::removeFile( TOOL_ACTION_ARGS()
+        .Name( "common.Embed.removeFile" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Remove File" ) )
+        .Tooltip( _( "Remove an embedded file" ) ) );
+
+TOOL_ACTION ACTIONS::extractFile( TOOL_ACTION_ARGS()
+        .Name( "common.Embed.extractFile" )
+        .Scope( AS_GLOBAL )
+        .FriendlyName( _( "Extract File" ) )
+        .Tooltip( _( "Extract an embedded file" ) ) );
 
 // System-wide selection Events
 

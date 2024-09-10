@@ -73,7 +73,6 @@
 #include <string_utils.h>
 #include <locale_io.h>
 #include <macros.h>
-#include <string_utf8_map.h>
 #include <filter_reader.h>
 #include <zones.h>
 
@@ -285,14 +284,16 @@ static GR_TEXT_V_ALIGN_T vertJustify( const char* vertical )
 
 
 /// Count the number of set layers in the mask
-inline int layerMaskCountSet( LEG_MASK aMask )
+int layerMaskCountSet( LEG_MASK aMask )
 {
     int count = 0;
 
-    for( int i = 0;  aMask;  ++i, aMask >>= 1 )
+    while( aMask )
     {
         if( aMask & 1 )
             ++count;
+
+        aMask >>= 1;
     }
 
     return count;
@@ -466,7 +467,7 @@ bool PCB_IO_KICAD_LEGACY::CanReadFootprint( const wxString& aFileName ) const
 
 
 BOARD* PCB_IO_KICAD_LEGACY::LoadBoard( const wxString& aFileName, BOARD* aAppendToMe,
-                                 const STRING_UTF8_MAP* aProperties, PROJECT* aProject )
+                                 const std::map<std::string, UTF8>* aProperties, PROJECT* aProject )
 {
     LOCALE_IO   toggle;     // toggles on, then off, the C locale.
 
@@ -906,7 +907,7 @@ void PCB_IO_KICAD_LEGACY::loadSETUP()
 {
     BOARD_DESIGN_SETTINGS&    bds             = m_board->GetDesignSettings();
     ZONE_SETTINGS             zoneSettings    = bds.GetDefaultZoneSettings();
-    std::shared_ptr<NETCLASS> defaultNetclass = bds.m_NetSettings->m_DefaultNetClass;
+    std::shared_ptr<NETCLASS> defaultNetclass = bds.m_NetSettings->GetDefaultNetclass();
     char*                     line;
     char*                     saveptr;
 
@@ -926,6 +927,13 @@ void PCB_IO_KICAD_LEGACY::loadSETUP()
             plot_opts.Parse( &parser );
 
             m_board->SetPlotOptions( plot_opts );
+
+            if( plot_opts.GetLegacyPlotViaOnMaskLayer().has_value() )
+            {
+                bool tent = *plot_opts.GetLegacyPlotViaOnMaskLayer();
+                m_board->GetDesignSettings().m_TentViasFront = tent;
+                m_board->GetDesignSettings().m_TentViasBack = tent;
+            }
         }
 
         else if( TESTLINE( "AuxiliaryAxisOrg" ) )
@@ -2304,11 +2312,8 @@ void PCB_IO_KICAD_LEGACY::loadNETCLASS()
             ReadDelimitedText( buf, line + SZ( "AddNet" ), sizeof(buf) );
             netname = ConvertToNewOverbarNotation( From_UTF8( buf ) );
 
-            m_board->GetDesignSettings().m_NetSettings->m_NetClassPatternAssignments.push_back(
-                    {
-                        std::make_unique<EDA_COMBINED_MATCHER>( netname, CTX_NETCLASS ),
-                        nc->GetName()
-                    } );
+            m_board->GetDesignSettings().m_NetSettings->SetNetclassPatternAssignment(
+                    netname, nc->GetName() );
         }
         else if( TESTLINE( "Clearance" ) )
         {
@@ -2352,7 +2357,7 @@ void PCB_IO_KICAD_LEGACY::loadNETCLASS()
         }
         else if( TESTLINE( "$EndNCLASS" ) )
         {
-            if( m_board->GetDesignSettings().m_NetSettings->m_NetClasses.count( nc->GetName() ) )
+            if( m_board->GetDesignSettings().m_NetSettings->HasNetclass( nc->GetName() ) )
             {
                 // Must have been a name conflict, this is a bad board file.
                 // User may have done a hand edit to the file.
@@ -2364,7 +2369,7 @@ void PCB_IO_KICAD_LEGACY::loadNETCLASS()
             }
             else
             {
-                m_board->GetDesignSettings().m_NetSettings->m_NetClasses[ nc->GetName() ] = nc;
+                m_board->GetDesignSettings().m_NetSettings->SetNetclass( nc->GetName(), nc );
             }
 
             return;     // preferred exit
@@ -2905,7 +2910,7 @@ EDA_ANGLE PCB_IO_KICAD_LEGACY::degParse( const char* aValue, const char** nptrpt
 }
 
 
-void PCB_IO_KICAD_LEGACY::init( const STRING_UTF8_MAP* aProperties )
+void PCB_IO_KICAD_LEGACY::init( const std::map<std::string, UTF8>* aProperties )
 {
     m_loading_format_version = 0;
     m_cu_count = 16;
@@ -3191,7 +3196,7 @@ void PCB_IO_KICAD_LEGACY::cacheLib( const wxString& aLibraryPath )
 
 
 void PCB_IO_KICAD_LEGACY::FootprintEnumerate( wxArrayString& aFootprintNames, const wxString& aLibPath,
-                                        bool aBestEfforts, const STRING_UTF8_MAP* aProperties )
+                                        bool aBestEfforts, const std::map<std::string, UTF8>* aProperties )
 {
     LOCALE_IO toggle;     // toggles on, then off, the C locale.
     wxString  errorMsg;
@@ -3220,7 +3225,7 @@ void PCB_IO_KICAD_LEGACY::FootprintEnumerate( wxArrayString& aFootprintNames, co
 
 FOOTPRINT* PCB_IO_KICAD_LEGACY::FootprintLoad( const wxString& aLibraryPath,
                                          const wxString& aFootprintName, bool aKeepUUID,
-                                         const STRING_UTF8_MAP* aProperties )
+                                         const std::map<std::string, UTF8>* aProperties )
 {
     LOCALE_IO   toggle;     // toggles on, then off, the C locale.
 
@@ -3244,7 +3249,7 @@ FOOTPRINT* PCB_IO_KICAD_LEGACY::FootprintLoad( const wxString& aLibraryPath,
 
 
 bool PCB_IO_KICAD_LEGACY::DeleteLibrary( const wxString& aLibraryPath,
-                                         const STRING_UTF8_MAP* aProperties )
+                                         const std::map<std::string, UTF8>* aProperties )
 {
     wxFileName fn = aLibraryPath;
 

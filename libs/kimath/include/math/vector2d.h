@@ -28,6 +28,7 @@
 #ifndef VECTOR2D_H_
 #define VECTOR2D_H_
 
+#include <algorithm>
 #include <limits>
 #include <iostream>
 #include <sstream>
@@ -87,13 +88,26 @@ public:
     template <typename CastingType>
     VECTOR2( const VECTOR2<CastingType>& aVec )
     {
-        if( std::is_same<T, int>::value )
+        if( std::is_floating_point<T>() )
         {
-            CastingType minI = static_cast<CastingType>( std::numeric_limits<int>::min() );
-            CastingType maxI = static_cast<CastingType>( std::numeric_limits<int>::max() );
+            x = static_cast<T>( aVec.x );
+            y = static_cast<T>( aVec.y );
+        }
+        else if( std::is_floating_point<CastingType>() )
+        {
+            CastingType minI = static_cast<CastingType>( std::numeric_limits<T>::min() );
+            CastingType maxI = static_cast<CastingType>( std::numeric_limits<T>::max() );
 
-            x = static_cast<int>( Clamp( minI, aVec.x, maxI ) );
-            y = static_cast<int>( Clamp( minI, aVec.y, maxI ) );
+            x = static_cast<T>( std::clamp( aVec.x, minI, maxI ) );
+            y = static_cast<T>( std::clamp( aVec.y, minI, maxI ) );
+        }
+        else if( std::is_integral<T>() && std::is_integral<CastingType>() )
+        {
+            int64_t minI = static_cast<int64_t>( std::numeric_limits<T>::min() );
+            int64_t maxI = static_cast<int64_t>( std::numeric_limits<T>::max() );
+
+            x = static_cast<T>( std::clamp( static_cast<int64_t>( aVec.x ), minI, maxI ) );
+            y = static_cast<T>( std::clamp( static_cast<int64_t>( aVec.y ), minI, maxI ) );
         }
         else
         {
@@ -110,20 +124,34 @@ public:
     }
 
     /// Cast a vector to another specialized subclass. Beware of rounding issues.
-    template <typename CastedType>
-    VECTOR2<CastedType> operator()() const
+    template <typename U>
+    VECTOR2<U> operator()() const
     {
-        if( std::is_same<CastedType, int>::value )
+        if( std::is_floating_point<U>::value )
         {
-            T minI = static_cast<T>( std::numeric_limits<int>::min() );
-            T maxI = static_cast<T>( std::numeric_limits<int>::max() );
+            return VECTOR2<U>( static_cast<U>( x ), static_cast<U>( y ) );
+        }
+        else if( std::is_floating_point<T>() )
+        {
+            T minI = static_cast<T>( std::numeric_limits<U>::min() );
+            T maxI = static_cast<T>( std::numeric_limits<U>::max() );
+            return VECTOR2<U>( static_cast<U>( std::clamp( x, minI, maxI ) ),
+                               static_cast<U>( std::clamp( y, minI, maxI ) ) );
+        }
+        else if( std::is_integral<T>() && std::is_integral<U>() )
+        {
+            int64_t minI = static_cast<int64_t>( std::numeric_limits<U>::min() );
+            int64_t maxI = static_cast<int64_t>( std::numeric_limits<U>::max() );
+            int64_t x64 = static_cast<int64_t>( x );
+            int64_t y64 = static_cast<int64_t>( y );
 
-            return VECTOR2<int>( static_cast<int>( Clamp( minI, x, maxI ) ),
-                                 static_cast<int>( Clamp( minI, y, maxI ) ) );
+            return VECTOR2<U>(
+                    static_cast<U>( std::clamp( x64, minI, maxI ) ),
+                    static_cast<U>( std::clamp( y64, minI, maxI ) ) );
         }
         else
         {
-            return VECTOR2<CastedType>( static_cast<CastedType>( x ), static_cast<CastedType>( y ) );
+            return VECTOR2<U>( static_cast<U>( x ), static_cast<U>( y ) );
         }
     }
 
@@ -192,12 +220,6 @@ public:
     /// Assignment operator
     VECTOR2<T>& operator=( const VECTOR2<T>& aVector );
 
-    /// Vector addition operator
-    VECTOR2<T> operator+( const VECTOR2<T>& aVector ) const;
-
-    /// Scalar addition operator
-    VECTOR2<T> operator+( const T& aScalar ) const;
-
     /// Compound assignment operator
     VECTOR2<T>& operator+=( const VECTOR2<T>& aVector );
 
@@ -209,12 +231,6 @@ public:
     /// Compound assignment operator
     VECTOR2<T>& operator+=( const T& aScalar );
 
-    /// Vector subtraction operator
-    VECTOR2<T> operator-( const VECTOR2<T>& aVector ) const;
-
-    /// Scalar subtraction operator
-    VECTOR2<T> operator-( const T& aScalar ) const;
-
     /// Compound assignment operator
     VECTOR2<T>& operator-=( const VECTOR2<T>& aVector );
 
@@ -223,12 +239,6 @@ public:
 
     /// Negate Vector operator
     VECTOR2<T> operator-();
-
-    /// Scalar product operator
-    extended_type operator*( const VECTOR2<T>& aVector ) const;
-
-    /// Multiplication with a factor
-    VECTOR2<T> operator*( const T& aFactor ) const;
 
     /// Division with a factor
     VECTOR2<T> operator/( double aFactor ) const;
@@ -419,30 +429,65 @@ const std::string VECTOR2<T>::Format() const
 
 
 template <class T>
-VECTOR2<T> VECTOR2<T>::operator+( const VECTOR2<T>& aVector ) const
+concept FloatingPoint = std::is_floating_point<T>::value;
+
+template <class T>
+concept Integral = std::is_integral<T>::value;
+
+
+template <class T, class U>
+VECTOR2<std::common_type_t<T, U>> operator+( const VECTOR2<T>& aLHS, const VECTOR2<U>& aRHS )
 {
-    return VECTOR2<T> ( x + aVector.x, y + aVector.y );
+    return VECTOR2<std::common_type_t<T, U>>( aLHS.x + aRHS.x, aLHS.y + aRHS.y );
 }
 
 
-template <class T>
-VECTOR2<T> VECTOR2<T>::operator+( const T& aScalar ) const
+template <FloatingPoint T, class U>
+VECTOR2<T> operator+( const VECTOR2<T>& aLHS, const U& aScalar )
 {
-    return VECTOR2<T> ( x + aScalar, y + aScalar );
+    return VECTOR2<T>( aLHS.x + aScalar, aLHS.y + aScalar );
 }
 
 
-template <class T>
-VECTOR2<T> VECTOR2<T>::operator-( const VECTOR2<T>& aVector ) const
+template <Integral T, Integral U>
+VECTOR2<T> operator+( const VECTOR2<T>& aLHS, const U& aScalar )
 {
-    return VECTOR2<T> ( x - aVector.x, y - aVector.y );
+    return VECTOR2<T>( aLHS.x + aScalar, aLHS.y + aScalar );
 }
 
 
-template <class T>
-VECTOR2<T> VECTOR2<T>::operator-( const T& aScalar ) const
+template <Integral T, FloatingPoint U>
+VECTOR2<T> operator+( const VECTOR2<T>& aLHS, const U& aScalar )
 {
-    return VECTOR2<T> ( x - aScalar, y - aScalar );
+    return VECTOR2<T>( KiROUND( aLHS.x + aScalar ), KiROUND( aLHS.y + aScalar ) );
+}
+
+
+template <class T, class U>
+VECTOR2<std::common_type_t<T, U>> operator-( const VECTOR2<T>& aLHS, const VECTOR2<U>& aRHS )
+{
+    return VECTOR2<std::common_type_t<T, U>>( aLHS.x - aRHS.x, aLHS.y - aRHS.y );
+}
+
+
+template <FloatingPoint T, class U>
+VECTOR2<T> operator-( const VECTOR2<T>& aLHS, U aScalar )
+{
+    return VECTOR2<T>( aLHS.x - aScalar, aLHS.y - aScalar );
+}
+
+
+template <Integral T, Integral U>
+VECTOR2<T> operator-( const VECTOR2<T>& aLHS, U aScalar )
+{
+    return VECTOR2<T>( aLHS.x - aScalar, aLHS.y - aScalar );
+}
+
+
+template <Integral T, FloatingPoint U>
+VECTOR2<T> operator-( const VECTOR2<T>& aLHS, const U& aScalar )
+{
+    return VECTOR2<T>( KiROUND( aLHS.x - aScalar ), KiROUND( aLHS.y - aScalar ) );
 }
 
 
@@ -453,18 +498,29 @@ VECTOR2<T> VECTOR2<T>::operator-()
 }
 
 
-template <class T>
-typename VECTOR2<T>::extended_type VECTOR2<T>::operator*( const VECTOR2<T>& aVector ) const
+template <class T, class U>
+#ifdef SWIG
+double operator*( const VECTOR2<T>& aLHS, const VECTOR2<U>& aRHS )
+#else
+auto operator*( const VECTOR2<T>& aLHS, const VECTOR2<U>& aRHS )
+#endif
 {
-    return (extended_type)aVector.x * x + (extended_type)aVector.y * y;
+    using extended_type = typename VECTOR2<std::common_type_t<T, U>>::extended_type;
+    return (extended_type)aLHS.x * aRHS.x + (extended_type)aLHS.y * aRHS.y;
 }
 
 
-template <class T>
-VECTOR2<T> VECTOR2<T>::operator*( const T& aFactor ) const
+template <class T, class U>
+VECTOR2<std::common_type_t<T, U>> operator*( const VECTOR2<T>& aLHS, const U& aScalar )
 {
-    VECTOR2<T> vector( x * aFactor, y * aFactor );
-    return vector;
+    return VECTOR2<std::common_type_t<T, U>>( aLHS.x * aScalar, aLHS.y * aScalar );
+}
+
+
+template <class T, class U>
+VECTOR2<std::common_type_t<T, U>> operator*( const T& aScalar, const VECTOR2<U>& aVector )
+{
+    return VECTOR2<std::common_type_t<T, U>>( aScalar * aVector.x, aScalar * aVector.y );
 }
 
 
@@ -475,14 +531,6 @@ VECTOR2<T> VECTOR2<T>::operator/( double aFactor ) const
         return VECTOR2<T>( KiROUND( x / aFactor ), KiROUND( y / aFactor ) );
     else
         return VECTOR2<T>( static_cast<T>( x / aFactor ), static_cast<T>( y / aFactor ) );
-}
-
-
-template <class T>
-VECTOR2<T> operator*( const T& aFactor, const VECTOR2<T>& aVector )
-{
-    VECTOR2<T> vector( aVector.x * aFactor, aVector.y * aFactor );
-    return vector;
 }
 
 

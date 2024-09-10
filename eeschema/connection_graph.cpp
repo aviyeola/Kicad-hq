@@ -432,7 +432,7 @@ const wxString& CONNECTION_SUBGRAPH::GetNameForDriver( SCH_ITEM* aItem ) const
 
 
 const std::vector<std::pair<wxString, SCH_ITEM*>>
-CONNECTION_SUBGRAPH::GetNetclassesForDriver( SCH_ITEM* aItem, bool returnAll ) const
+CONNECTION_SUBGRAPH::GetNetclassesForDriver( SCH_ITEM* aItem ) const
 {
     std::vector<std::pair<wxString, SCH_ITEM*>> foundNetclasses;
 
@@ -446,16 +446,8 @@ CONNECTION_SUBGRAPH::GetNetclassesForDriver( SCH_ITEM* aItem, bool returnAll ) c
 
         if( ruleNetclasses.size() > 0 )
         {
-            if( returnAll )
-            {
-                foundNetclasses.insert( foundNetclasses.end(), ruleNetclasses.begin(),
-                                        ruleNetclasses.end() );
-            }
-            else
-            {
-                foundNetclasses.push_back( ruleNetclasses[0] );
-                return foundNetclasses;
-            }
+            foundNetclasses.insert( foundNetclasses.end(), ruleNetclasses.begin(),
+                                    ruleNetclasses.end() );
         }
     }
 
@@ -473,12 +465,15 @@ CONNECTION_SUBGRAPH::GetNetclassesForDriver( SCH_ITEM* aItem, bool returnAll ) c
 
                         if( netclass != wxEmptyString )
                             foundNetclasses.push_back( { netclass, aItem } );
-
-                        return returnAll;
                     }
                 }
+            } );
 
-                return true;
+    std::sort(
+            foundNetclasses.begin(), foundNetclasses.end(),
+            []( const std::pair<wxString, SCH_ITEM*>& i1, const std::pair<wxString, SCH_ITEM*>& i2 )
+            {
+                return i1.first < i2.first;
             } );
 
     return foundNetclasses;
@@ -1367,12 +1362,12 @@ void CONNECTION_GRAPH::buildItemSubGraphs()
     // Recache all bus aliases for later use
     wxCHECK_RET( m_schematic, wxS( "Connection graph cannot be built without schematic pointer" ) );
 
-    SCH_SHEET_LIST all_sheets = m_schematic->GetSheets();
+    SCH_SCREENS screens( m_schematic->Root() );
 
-    for( unsigned i = 0; i < all_sheets.size(); i++ )
+    for( SCH_SCREEN* screen = screens.GetFirst(); screen; screen = screens.GetNext() )
     {
-        for( const std::shared_ptr<BUS_ALIAS>& alias : all_sheets[i].LastScreen()->GetBusAliases() )
-            m_bus_alias_cache[ alias->GetName() ] = alias;
+        for( const std::shared_ptr<BUS_ALIAS>& alias : screen->GetBusAliases() )
+            m_bus_alias_cache[alias->GetName()] = alias;
     }
 
     // Build subgraphs from items (on a per-sheet basis)
@@ -1579,7 +1574,7 @@ void CONNECTION_GRAPH::collectAllDriverValues()
                 UNITS_PROVIDER unitsProvider( schIUScale, EDA_UNITS::MILLIMETRES );
 
                 wxLogTrace( ConnTrace, wxS( "Unexpected strong driver %s" ),
-                            driver->GetItemDescription( &unitsProvider ) );
+                            driver->GetItemDescription( &unitsProvider, true ) );
                 break;
             }
             }
@@ -1850,7 +1845,7 @@ void CONNECTION_GRAPH::processSubGraphs()
                                     wxS( "%ld (%s) weakly driven by unique sheet pin %s, "
                                          "promoting" ),
                                     subgraph->m_code, name,
-                                    subgraph->m_driver->GetItemDescription( &unitsProvider ) );
+                                    subgraph->m_driver->GetItemDescription( &unitsProvider, true ) );
 
                         subgraph->m_strong_driver = true;
                     }
@@ -2086,12 +2081,12 @@ void CONNECTION_GRAPH::buildConnectionGraph( std::function<void( SCH_ITEM* )>* a
     // Recache all bus aliases for later use
     wxCHECK_RET( m_schematic, wxT( "Connection graph cannot be built without schematic pointer" ) );
 
-    SCH_SHEET_LIST all_sheets = m_schematic->GetSheets();
+    SCH_SCREENS screens( m_schematic->Root() );
 
-    for( unsigned i = 0; i < all_sheets.size(); i++ )
+    for( SCH_SCREEN* screen = screens.GetFirst(); screen; screen = screens.GetNext() )
     {
-        for( const std::shared_ptr<BUS_ALIAS>& alias : all_sheets[i].LastScreen()->GetBusAliases() )
-            m_bus_alias_cache[ alias->GetName() ] = alias;
+        for( const std::shared_ptr<BUS_ALIAS>& alias : screen->GetBusAliases() )
+            m_bus_alias_cache[alias->GetName()] = alias;
     }
 
     PROF_TIMER sub_graph( "buildItemSubGraphs" );
@@ -2368,9 +2363,11 @@ void CONNECTION_GRAPH::buildConnectionGraph( std::function<void( SCH_ITEM* )>* a
     }
 
     std::shared_ptr<NET_SETTINGS>& netSettings = m_schematic->Prj().GetProjectFile().m_NetSettings;
-    std::map<wxString, wxString>   oldAssignments = netSettings->m_NetClassLabelAssignments;
+    std::map<wxString, std::set<wxString>> oldAssignments =
+            netSettings->GetNetclassLabelAssignments();
+    std::set<wxString>             affectedNetclassNetAssignments;
 
-    netSettings->m_NetClassLabelAssignments.clear();
+    netSettings->ClearNetclassLabelAssignments();
 
     auto dirtySubgraphs =
             [&]( const std::vector<CONNECTION_SUBGRAPH*>& subgraphs )
@@ -2386,80 +2383,116 @@ void CONNECTION_GRAPH::buildConnectionGraph( std::function<void( SCH_ITEM* )>* a
             };
 
     auto checkNetclassDrivers =
-            [&]( const std::vector<CONNECTION_SUBGRAPH*>& subgraphs )
+            [&]( const wxString& netName, const std::vector<CONNECTION_SUBGRAPH*>& subgraphs )
+    {
+        wxCHECK_RET( !subgraphs.empty(), wxS( "Invalid empty subgraph" ) );
+
+        std::set<wxString> netclasses;
+
+        // Collect all netclasses on all subgraphs for this net
+        for( const CONNECTION_SUBGRAPH* subgraph : subgraphs )
+        {
+            for( SCH_ITEM* item : subgraph->m_items )
             {
-                const CONNECTION_SUBGRAPH* driverSubgraph = nullptr;
-                wxString                   netclass;
+                std::vector<std::pair<wxString, SCH_ITEM*>> netclassesWithProviders =
+                        subgraph->GetNetclassesForDriver( item );
 
-                wxCHECK_RET( !subgraphs.empty(), wxS( "Invalid empty subgraph" ) );
+                for( std::pair<wxString, SCH_ITEM*>& ncPair : netclassesWithProviders )
+                    netclasses.insert( std::move( ncPair.first ) );
+            }
+        }
 
-                for( const CONNECTION_SUBGRAPH* subgraph : subgraphs )
+        // Append the netclasses to any included bus members
+        for( const CONNECTION_SUBGRAPH* subgraph : subgraphs )
+        {
+            if( subgraph->m_driver_connection->IsBus() )
+            {
+                auto processBusMember = [&, this]( const SCH_CONNECTION* member )
                 {
-                    for( SCH_ITEM* item : subgraph->m_items )
+                    if( !netclasses.empty() )
                     {
-                        const std::vector<std::pair<wxString, SCH_ITEM*>> netclassesWithProviders =
-                                subgraph->GetNetclassesForDriver( item, false );
+                        netSettings->AppendNetclassLabelAssignment( member->Name(), netclasses );
+                    }
 
-                        if( netclassesWithProviders.size() > 0 )
+                    auto ii = m_net_name_to_subgraphs_map.find( member->Name() );
+
+                    if( oldAssignments.count( member->Name() ) )
+                    {
+                        if( oldAssignments[member->Name()] != netclasses )
                         {
-                            netclass = netclassesWithProviders[0].first;
-                            break;
+                            affectedNetclassNetAssignments.insert( member->Name() );
+
+                            if( ii != m_net_name_to_subgraphs_map.end() )
+                                dirtySubgraphs( ii->second );
                         }
                     }
-
-                    if( !netclass.IsEmpty() )
+                    else if( !netclasses.empty() )
                     {
-                        driverSubgraph = subgraph;
-                        break;
-                    }
-                }
-
-                if( !driverSubgraph )
-                    driverSubgraph = subgraphs.front();
-
-                const wxString netname = driverSubgraph->GetNetName();
-
-                if( driverSubgraph->m_driver_connection->IsBus() )
-                {
-                    for( const auto& member : driverSubgraph->m_driver_connection->Members() )
-                    {
-                        if( netclass.IsEmpty() )
-                            netSettings->m_NetClassLabelAssignments.erase( member->Name() );
-                        else
-                            netSettings->m_NetClassLabelAssignments[member->Name()] = netclass;
-
-                        auto ii = m_net_name_to_subgraphs_map.find( member->Name() );
+                        affectedNetclassNetAssignments.insert( member->Name() );
 
                         if( ii != m_net_name_to_subgraphs_map.end() )
                             dirtySubgraphs( ii->second );
                     }
-                }
+                };
 
-                if( netclass.IsEmpty() )
-                    netSettings->m_NetClassLabelAssignments.erase( netname );
-                else
-                    netSettings->m_NetClassLabelAssignments[netname] = netclass;
-
-                if( oldAssignments.count( netname ) )
+                for( const std::shared_ptr<SCH_CONNECTION>& member :
+                            subgraph->m_driver_connection->Members() )
                 {
-                    if( oldAssignments[netname] != netclass )
-                        dirtySubgraphs( subgraphs );
+                    // Check if this member itself is a bus (which can be the case
+                    // for vector buses as members of a bus, see
+                    // https://gitlab.com/kicad/code/kicad/-/issues/16545
+                    if( member->IsBus() )
+                    {
+                        for( const std::shared_ptr<SCH_CONNECTION>& nestedMember :
+                            member->Members() )
+                        {
+                            processBusMember( nestedMember.get() );
+                        }
+                    }
+                    else
+                    {
+                        processBusMember( member.get() );
+                    }
                 }
-                else if( !netclass.IsEmpty() )
-                    dirtySubgraphs( subgraphs );
-            };
+            }
+        }
 
+        // Assign the netclasses to the root netname
+        if( !netclasses.empty() )
+        {
+            netSettings->AppendNetclassLabelAssignment( netName, netclasses );
+        }
+
+        if( oldAssignments.count( netName ) )
+        {
+            if( oldAssignments[netName] != netclasses )
+            {
+                affectedNetclassNetAssignments.insert( netName );
+                dirtySubgraphs( subgraphs );
+            }
+        }
+        else if( !netclasses.empty() )
+        {
+            affectedNetclassNetAssignments.insert( netName );
+            dirtySubgraphs( subgraphs );
+        }
+    };
+
+    // Check for netclass assignments
     for( const auto& [ netname, subgraphs ] : m_net_name_to_subgraphs_map )
-        checkNetclassDrivers( subgraphs );
+        checkNetclassDrivers( netname, subgraphs );
 
     if( !aUnconditional )
     {
-        for( auto& [ netname, netclass ] : oldAssignments )
+        for( auto& [netname, netclasses] : oldAssignments )
         {
-            if( netSettings->m_NetClassLabelAssignments.count( netname ) )
+            if( netSettings->GetNetclassLabelAssignments().count( netname )
+                || affectedNetclassNetAssignments.count( netname ) )
+            {
                 continue;
+            }
 
-            netSettings->m_NetClassLabelAssignments[ netname ] = netclass;
+            netSettings->SetNetclassLabelAssignment( netname, netclasses );
         }
     }
 }
@@ -3162,6 +3195,12 @@ int CONNECTION_GRAPH::RunERC()
                 error_count++;
         }
 
+        if( settings.IsTestEnabled( ERCE_UNCONNECTED_WIRE_ENDPOINT ) )
+        {
+            if( !ercCheckDanglingWireEndpoints( subgraph ) )
+                error_count++;
+        }
+
         if( settings.IsTestEnabled( ERCE_NOCONNECT_CONNECTED )
                 || settings.IsTestEnabled( ERCE_NOCONNECT_NOT_CONNECTED )
                 || settings.IsTestEnabled( ERCE_PIN_NOT_CONNECTED ) )
@@ -3183,15 +3222,6 @@ int CONNECTION_GRAPH::RunERC()
             || settings.IsTestEnabled( ERCE_PIN_NOT_CONNECTED ) )
     {
         error_count += ercCheckHierSheets();
-    }
-
-    if( settings.IsTestEnabled( ERCE_NETCLASS_CONFLICT ) )
-    {
-        for( const auto& [ netname, subgraphs ] : m_net_name_to_subgraphs_map )
-        {
-            if( !ercCheckNetclassConflicts( subgraphs ) )
-                error_count++;
-        }
     }
 
     if( settings.IsTestEnabled( ERCE_SINGLE_GLOBAL_LABEL ) )
@@ -3245,60 +3275,6 @@ bool CONNECTION_GRAPH::ercCheckMultipleDrivers( const CONNECTION_SUBGRAPH* aSubg
     }
 
     return true;
-}
-
-
-bool CONNECTION_GRAPH::ercCheckNetclassConflicts( const std::vector<CONNECTION_SUBGRAPH*>& subgraphs )
-{
-    wxString              firstNetclass;
-    SCH_ITEM*             firstNetclassDriver = nullptr;
-    const SCH_SHEET_PATH* firstNetclassDriverSheet = nullptr;
-    bool                  conflictFound = false;
-
-    for( const CONNECTION_SUBGRAPH* subgraph : subgraphs )
-    {
-        for( SCH_ITEM* item : subgraph->m_items )
-        {
-            const std::vector<std::pair<wxString, SCH_ITEM*>> netclassesWithProvider =
-                    subgraph->GetNetclassesForDriver( item, true );
-
-            if( netclassesWithProvider.size() == 0 )
-                continue;
-
-            auto checkNetclass = [&]( const std::pair<wxString, SCH_ITEM*>& netclass )
-            {
-                if( netclass.first != firstNetclass )
-                {
-                    if( !firstNetclassDriver )
-                    {
-                        firstNetclass = netclass.first;
-                        firstNetclassDriver = netclass.second;
-                        firstNetclassDriverSheet = &subgraph->GetSheet();
-                    }
-                    else
-                    {
-                        conflictFound = true;
-
-                        std::shared_ptr<ERC_ITEM> ercItem =
-                                ERC_ITEM::Create( ERCE_NETCLASS_CONFLICT );
-                        ercItem->SetItems( firstNetclassDriver, netclass.second );
-                        ercItem->SetSheetSpecificPath( subgraph->GetSheet() );
-                        ercItem->SetItemsSheetPaths( *firstNetclassDriverSheet,
-                                                     subgraph->GetSheet() );
-
-                        SCH_MARKER* marker =
-                                new SCH_MARKER( ercItem, netclass.second->GetPosition() );
-                        subgraph->m_sheet.LastScreen()->Append( marker );
-                    }
-                }
-            };
-
-            for( const std::pair<wxString, SCH_ITEM*>& netclass : netclassesWithProvider )
-                checkNetclass( netclass );
-        }
-    }
-
-    return conflictFound;
 }
 
 
@@ -3784,6 +3760,46 @@ bool CONNECTION_GRAPH::ercCheckNoConnects( const CONNECTION_SUBGRAPH* aSubgraph 
     }
 
     return ok;
+}
+
+
+bool CONNECTION_GRAPH::ercCheckDanglingWireEndpoints( const CONNECTION_SUBGRAPH* aSubgraph )
+{
+    int                   err_count = 0;
+    const SCH_SHEET_PATH& sheet = aSubgraph->m_sheet;
+
+    for( SCH_ITEM* item : aSubgraph->m_items )
+    {
+        if( item->Type() != SCH_LINE_T || item->GetLayer() != LAYER_WIRE )
+            continue;
+
+        SCH_LINE* line = static_cast<SCH_LINE*>( item );
+
+        if( line->IsGraphicLine() )
+            continue;
+
+        auto report_error = [&]( VECTOR2I& location )
+        {
+            std::shared_ptr<ERC_ITEM> ercItem = ERC_ITEM::Create( ERCE_UNCONNECTED_WIRE_ENDPOINT );
+
+            ercItem->SetItems( line );
+            ercItem->SetSheetSpecificPath( sheet );
+            ercItem->SetErrorMessage( _( "Unconnected wire endpoint" ) );
+
+            SCH_MARKER* marker = new SCH_MARKER( ercItem, location );
+            sheet.LastScreen()->Append( marker );
+
+            err_count++;
+        };
+
+        if( line->IsStartDangling() )
+            report_error( line->GetConnectionPoints()[0] );
+
+        if( line->IsEndDangling() )
+            report_error( line->GetConnectionPoints()[1] );
+    }
+
+    return err_count > 0;
 }
 
 

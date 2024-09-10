@@ -97,10 +97,14 @@ int EDIT_TOOL::Swap( const TOOL_EVENT& aEvent )
 
     for( size_t i = 0; i < sorted.size() - 1; i++ )
     {
-        BOARD_ITEM* a = dynamic_cast<BOARD_ITEM*>( sorted[i] );
-        BOARD_ITEM* b = dynamic_cast<BOARD_ITEM*>( sorted[( i + 1 ) % sorted.size()] );
+        EDA_ITEM* edaItemA = sorted[i];
+        EDA_ITEM* edaItemB = sorted[( i + 1 ) % sorted.size()];
 
-        wxCHECK2( a && b, continue );
+        if( !edaItemA->IsBOARD_ITEM() || !edaItemB->IsBOARD_ITEM() )
+            continue;
+
+        BOARD_ITEM* a = static_cast<BOARD_ITEM*>( edaItemA );
+        BOARD_ITEM* b = static_cast<BOARD_ITEM*>( edaItemB );
 
         // Swap X,Y position
         VECTOR2I aPos = a->GetPosition(), bPos = b->GetPosition();
@@ -285,14 +289,14 @@ bool EDIT_TOOL::doMoveSelection( const TOOL_EVENT& aEvent, BOARD_COMMIT* aCommit
     bool moveWithReference = aEvent.IsAction( &PCB_ACTIONS::moveWithReference );
     bool moveIndividually = aEvent.IsAction( &PCB_ACTIONS::moveIndividually );
 
-    PCB_BASE_EDIT_FRAME*  editFrame = getEditFrame<PCB_BASE_EDIT_FRAME>();
-    PCBNEW_SETTINGS*      cfg = editFrame->GetPcbNewSettings();
-    BOARD*                board = editFrame->GetBoard();
-    KIGFX::VIEW_CONTROLS* controls  = getViewControls();
-    VECTOR2I              originalCursorPos = controls->GetCursorPosition();
-    STATUS_TEXT_POPUP     statusPopup( frame() );
-    wxString              status;
-    size_t                itemIdx = 0;
+    PCB_BASE_EDIT_FRAME*               editFrame = getEditFrame<PCB_BASE_EDIT_FRAME>();
+    PCBNEW_SETTINGS*                   cfg = editFrame->GetPcbNewSettings();
+    BOARD*                             board = editFrame->GetBoard();
+    KIGFX::VIEW_CONTROLS*              controls = getViewControls();
+    VECTOR2I                           originalCursorPos = controls->GetCursorPosition();
+    std::unique_ptr<STATUS_TEXT_POPUP> statusPopup;
+    wxString                           status;
+    size_t                             itemIdx = 0;
 
     // Be sure that there is at least one item that we can modify. If nothing was selected before,
     // try looking for the stuff under mouse cursor (i.e. KiCad old-style hover selection)
@@ -347,7 +351,10 @@ bool EDIT_TOOL::doMoveSelection( const TOOL_EVENT& aEvent, BOARD_COMMIT* aCommit
                     msg = item->GetTypeDesc().Lower();
                 }
 
-                statusPopup.SetText( wxString::Format( popuptext, msg, ii, count ) );
+                if( !statusPopup )
+                    statusPopup = std::make_unique<STATUS_TEXT_POPUP>( frame() );
+
+                statusPopup->SetText( wxString::Format( popuptext, msg, ii, count ) );
             };
 
     std::vector<BOARD_ITEM*> sel_items;         // All the items operated on by the move below
@@ -355,16 +362,20 @@ bool EDIT_TOOL::doMoveSelection( const TOOL_EVENT& aEvent, BOARD_COMMIT* aCommit
 
     for( EDA_ITEM* item : selection )
     {
-        if( BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( item ) )
+        if( item->IsBOARD_ITEM() )
         {
+            BOARD_ITEM* boardItem = static_cast<BOARD_ITEM*>( item );
+
             if( !selection.IsHover() )
                 orig_items.push_back( boardItem );
 
             sel_items.push_back( boardItem );
         }
 
-        if( FOOTPRINT* footprint = dynamic_cast<FOOTPRINT*>( item ) )
+        if( item->Type() == PCB_FOOTPRINT_T )
         {
+            FOOTPRINT* footprint = static_cast<FOOTPRINT*>( item );
+
             for( PAD* pad : footprint->Pads() )
                 sel_items.push_back( pad );
 
@@ -392,14 +403,14 @@ bool EDIT_TOOL::doMoveSelection( const TOOL_EVENT& aEvent, BOARD_COMMIT* aCommit
 
         for( EDA_ITEM* item : selection.GetItemsSortedBySelectionOrder() )
         {
-            if( BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( item ) )
-                orig_items.push_back( boardItem );
+            if( item->IsBOARD_ITEM() )
+                orig_items.push_back( static_cast<BOARD_ITEM*>( item ) );
         }
 
         updateStatusPopup( orig_items[ itemIdx ], itemIdx + 1, orig_items.size() );
-        statusPopup.Popup();
-        statusPopup.Move( KIPLATFORM::UI::GetMousePosition() + wxPoint( 20, 20 ) );
-        canvas()->SetStatusPopup( statusPopup.GetPanel() );
+        statusPopup->Popup();
+        statusPopup->Move( KIPLATFORM::UI::GetMousePosition() + wxPoint( 20, 20 ) );
+        canvas()->SetStatusPopup( statusPopup->GetPanel() );
 
         m_selectionTool->ClearSelection();
         m_selectionTool->AddItemToSel( orig_items[ itemIdx ] );
@@ -659,7 +670,8 @@ bool EDIT_TOOL::doMoveSelection( const TOOL_EVENT& aEvent, BOARD_COMMIT* aCommit
                 m_toolMgr->PostEvent( EVENTS::SelectedItemsModified );
             }
 
-            statusPopup.Move( KIPLATFORM::UI::GetMousePosition() + wxPoint( 20, 20 ) );
+            if( statusPopup )
+                statusPopup->Move( KIPLATFORM::UI::GetMousePosition() + wxPoint( 20, 20 ) );
 
             if( enableLocalRatsnest )
                 m_toolMgr->PostAction( PCB_ACTIONS::updateLocalRatsnest, movement );

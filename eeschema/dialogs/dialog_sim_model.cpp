@@ -26,9 +26,9 @@
 #include <dialog_ibis_parser_reporter.h>
 #include <dialog_sim_model.h>
 #include <sim/sim_property.h>
-#include <sim/sim_library_kibis.h>
+#include <sim/sim_library_ibis.h>
 #include <sim/sim_model.h>
-#include <sim/sim_model_kibis.h>
+#include <sim/sim_model_ibis.h>
 #include <sim/sim_model_raw_spice.h>
 #include <sim/sim_model_spice_fallback.h>
 #include <sim/sim_model_subckt.h>
@@ -44,6 +44,7 @@
 #include <sch_edit_frame.h>
 #include <sim/sim_model_l_mutual.h>
 #include <sim/spice_circuit_model.h>
+#include <wx/log.h>
 
 using CATEGORY = SIM_MODEL::PARAM::CATEGORY;
 
@@ -74,10 +75,10 @@ DIALOG_SIM_MODEL<T>::DIALOG_SIM_MODEL( wxWindow* aParent, EDA_BASE_FRAME* aFrame
         m_scintillaTricksSubckt( nullptr ),
         m_firstCategory( nullptr ),
         m_prevParamGridSelection( nullptr ),
-        m_lastParamGridWidth( 0 ),
-        m_inKillFocus( false )
+        m_lastParamGridWidth( 0 )
 {
     m_browseButton->SetBitmap( KiBitmapBundle( BITMAPS::small_folder ) );
+    m_infoBar->AddCloseButton();
 
     for( SCH_PIN* pin : aSymbol.GetAllLibPins() )
     {
@@ -170,8 +171,7 @@ bool DIALOG_SIM_MODEL<T>::TransferDataToWindow()
     wxString       pinMap;
     bool           storeInValue = false;
 
-    wxString           msg;
-    WX_STRING_REPORTER reporter( &msg );
+    WX_STRING_REPORTER reporter;
 
     auto setFieldValue =
             [&]( const wxString& aFieldName, const wxString& aValue )
@@ -216,78 +216,81 @@ bool DIALOG_SIM_MODEL<T>::TransferDataToWindow()
         // The model is sourced from a library, optionally with instance overrides.
         m_rbLibraryModel->SetValue( true );
 
-        if( !loadLibrary( libraryFilename ) )
+        if( !loadLibrary( libraryFilename, reporter ) )
         {
+            if( reporter.HasMessage() )
+                m_infoBar->ShowMessage( reporter.GetMessages() );
+
             m_libraryPathText->ChangeValue( libraryFilename );
             m_curModelType = SIM_MODEL::ReadTypeFromFields( m_fields, reporter );
 
-            // load library will mangle the set reporter
             m_libraryModelsMgr.CreateModel( nullptr, m_sortedPartPins, m_fields, reporter );
 
-            m_modelNameChoice->Append( _( "<unknown>" ) );
-            m_modelNameChoice->SetSelection( 0 );
+            m_modelListBox->Append( _( "<unknown>" ) );
+            m_modelListBox->SetSelection( 0 );
         }
         else
         {
             std::string modelName = SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY::NAME_FIELD );
-            int         modelIdx = m_modelNameChoice->FindString( modelName );
+            int         modelIdx = m_modelListBox->FindString( modelName );
 
             if( modelIdx == wxNOT_FOUND )
             {
-                DisplayErrorMessage( this, wxString::Format( _( "No model named '%s' in library." ),
-                                                             modelName ) );
+                m_infoBar->ShowMessage( wxString::Format( _( "No model named '%s' in library." ),
+                                                          modelName ) );
 
                 // Default to first item in library
-                m_modelNameChoice->SetSelection( 0 );
+                m_modelListBox->SetSelection( 0 );
             }
             else
             {
-                m_modelNameChoice->SetSelection( modelIdx );
+                m_infoBar->Hide();
+                m_modelListBox->SetSelection( modelIdx );
             }
 
             m_curModelType = curModel().GetType();
         }
 
-        if( isIbisLoaded() && ( m_modelNameChoice->GetSelection() >= 0 ) )
+        if( isIbisLoaded() && ( m_modelListBox->GetSelection() >= 0 ) )
         {
-            int  idx = m_modelNameChoice->GetSelection();
-            auto kibismodel = dynamic_cast<SIM_MODEL_KIBIS*>( &m_libraryModelsMgr.GetModels()[idx].get() );
+            int  idx = m_modelListBox->GetSelection();
+            auto ibismodel = dynamic_cast<SIM_MODEL_IBIS*>( &m_libraryModelsMgr.GetModels()[idx].get() );
 
-            if( kibismodel )
+            if( ibismodel )
             {
                 onModelNameChoice( dummyEvent ); // refresh list of pins
 
                 int i = 0;
 
-                for( const std::pair<std::string, std::string>& strs : kibismodel->GetIbisPins() )
+                for( const std::pair<std::string, std::string>& strs : ibismodel->GetIbisPins() )
                 {
-                    if( strs.first == SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY_KIBIS::PIN_FIELD ) )
+                    if( strs.first == SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY_IBIS::PIN_FIELD ) )
                     {
-                        auto kibisLibrary = static_cast<const SIM_LIBRARY_KIBIS*>( library() );
+                        auto ibisLibrary = static_cast<const SIM_LIBRARY_IBIS*>( library() );
 
-                        kibismodel->ChangePin( *kibisLibrary, strs.first );
+                        ibismodel->ChangePin( *ibisLibrary, strs.first );
                         m_pinCombobox->SetSelection( static_cast<int>( i ) );
                         break;
                     }
                     i++;
                 }
 
-                if( i < static_cast<int>( kibismodel->GetIbisPins().size() ) )
+                if( i < static_cast<int>( ibismodel->GetIbisPins().size() ) )
                 {
                     onPinCombobox( dummyEvent ); // refresh list of models
 
                     m_pinModelCombobox->SetStringSelection(
-                            SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY_KIBIS::MODEL_FIELD ) );
+                            SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY_IBIS::MODEL_FIELD ) );
                 }
 
-                if( SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY_KIBIS::DIFF_FIELD ) == "1" )
+                if( SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY_IBIS::DIFF_FIELD ) == "1" )
                 {
-                    kibismodel->SwitchSingleEndedDiff( true );
+                    ibismodel->SwitchSingleEndedDiff( true );
                     m_differentialCheckbox->SetValue( true );
                 }
                 else
                 {
-                    kibismodel->SwitchSingleEndedDiff( false );
+                    ibismodel->SwitchSingleEndedDiff( false );
                     m_differentialCheckbox->SetValue( false );
                 }
             }
@@ -299,24 +302,24 @@ bool DIALOG_SIM_MODEL<T>::TransferDataToWindow()
         // The model is sourced from the instance.
         m_rbBuiltinModel->SetValue( true );
 
-        msg.clear();
+        reporter.Clear();
         m_curModelType = SIM_MODEL::ReadTypeFromFields( m_fields, reporter );
 
         if( reporter.HasMessage() )
-            DisplayErrorMessage( this, msg );
+            DisplayErrorMessage( this, reporter.GetMessages() );
     }
 
     for( SIM_MODEL::TYPE type : SIM_MODEL::TYPE_ITERATOR() )
     {
         if( m_rbBuiltinModel->GetValue() && type == m_curModelType )
         {
-            msg.clear();
+            reporter.Clear();
             m_builtinModelsMgr.CreateModel( m_fields, m_sortedPartPins, false, reporter );
 
             if( reporter.HasMessage() )
             {
                 DisplayErrorMessage( this, _( "Failed to read simulation model from fields." )
-                                           + wxT( "\n\n" ) + msg );
+                                                   + wxT( "\n\n" ) + reporter.GetMessages() );
             }
         }
         else
@@ -361,8 +364,8 @@ bool DIALOG_SIM_MODEL<T>::TransferDataFromWindow()
         if( fn.MakeRelativeTo( Prj().GetProjectPath() ) && !fn.GetFullPath().StartsWith( ".." ) )
             path = fn.GetFullPath();
 
-        if( !m_modelNameChoice->IsEmpty() )
-            name = m_modelNameChoice->GetStringSelection().ToStdString();
+        if( m_modelListBox->GetSelection() >= 0 )
+            name = m_modelListBox->GetStringSelection().ToStdString();
         else if( dynamic_cast<SIM_MODEL_SPICE_FALLBACK*>( &model ) )
             name = SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY::NAME_FIELD, false );
     }
@@ -372,8 +375,8 @@ bool DIALOG_SIM_MODEL<T>::TransferDataFromWindow()
 
     if( isIbisLoaded() )
     {
-        SIM_MODEL_KIBIS* ibismodel = static_cast<SIM_MODEL_KIBIS*>(
-                &m_libraryModelsMgr.GetModels().at( m_modelNameChoice->GetSelection() ).get() );
+        SIM_MODEL_IBIS* ibismodel = static_cast<SIM_MODEL_IBIS*>(
+                &m_libraryModelsMgr.GetModels().at( m_modelListBox->GetSelection() ).get() );
 
         if( ibismodel )
         {
@@ -387,9 +390,9 @@ bool DIALOG_SIM_MODEL<T>::TransferDataFromWindow()
             if( ibismodel->CanDifferential() && m_differentialCheckbox->GetValue() )
                 differential = "1";
 
-            SIM_MODEL::SetFieldValue( m_fields, SIM_LIBRARY_KIBIS::PIN_FIELD, pins );
-            SIM_MODEL::SetFieldValue( m_fields, SIM_LIBRARY_KIBIS::MODEL_FIELD, modelName );
-            SIM_MODEL::SetFieldValue( m_fields, SIM_LIBRARY_KIBIS::DIFF_FIELD, differential );
+            SIM_MODEL::SetFieldValue( m_fields, SIM_LIBRARY_IBIS::PIN_FIELD, pins );
+            SIM_MODEL::SetFieldValue( m_fields, SIM_LIBRARY_IBIS::MODEL_FIELD, modelName );
+            SIM_MODEL::SetFieldValue( m_fields, SIM_LIBRARY_IBIS::DIFF_FIELD, differential );
         }
     }
 
@@ -436,7 +439,8 @@ void DIALOG_SIM_MODEL<T>::updateWidgets()
     m_pathLabel->Enable( enableLibCtrls );
     m_libraryPathText->Enable( enableLibCtrls );
     m_modelNameLabel->Enable( enableLibCtrls );
-    m_modelNameChoice->Enable( enableLibCtrls );
+    m_modelFilter->Enable( enableLibCtrls && !isIbisLoaded() );
+    m_modelListBox->Enable( enableLibCtrls );
     m_pinLabel->Enable( enableLibCtrls );
     m_pinCombobox->Enable( enableLibCtrls );
     m_differentialCheckbox->Enable( enableLibCtrls );
@@ -474,8 +478,8 @@ void DIALOG_SIM_MODEL<T>::updateWidgets()
 template <typename T>
 void DIALOG_SIM_MODEL<T>::updateIbisWidgets( SIM_MODEL* aModel )
 {
-    SIM_MODEL_KIBIS* modelkibis = isIbisLoaded() ? dynamic_cast<SIM_MODEL_KIBIS*>( aModel )
-                                                 : nullptr;
+    SIM_MODEL_IBIS* modelibis = isIbisLoaded() ? dynamic_cast<SIM_MODEL_IBIS*>( aModel )
+                                               : nullptr;
 
     m_pinLabel->Show( isIbisLoaded() );
     m_pinCombobox->Show( isIbisLoaded() );
@@ -510,7 +514,7 @@ void DIALOG_SIM_MODEL<T>::updateIbisWidgets( SIM_MODEL* aModel )
         }
     }
 
-    m_differentialCheckbox->Show( isIbisLoaded() && modelkibis && modelkibis->CanDifferential() );
+    m_differentialCheckbox->Show( isIbisLoaded() && modelibis && modelibis->CanDifferential() );
     m_modelNameLabel->SetLabel( isIbisLoaded() ? _( "Component:" ) : _( "Model:" ) );
 }
 
@@ -695,7 +699,7 @@ void DIALOG_SIM_MODEL<T>::updateModelCodeTab( SIM_MODEL* aModel )
     wxString   text;
     SPICE_ITEM item;
 
-    item.modelName = m_modelNameChoice->GetStringSelection();
+    item.modelName = m_modelListBox->GetStringSelection();
 
     if( m_rbBuiltinModel->GetValue() || item.modelName == "" )
         item.modelName = m_fields.at( REFERENCE_FIELD ).GetText();
@@ -803,35 +807,27 @@ void DIALOG_SIM_MODEL<T>::removeOrphanedPinAssignments( SIM_MODEL* aModel )
 
 
 template <typename T>
-bool DIALOG_SIM_MODEL<T>::loadLibrary( const wxString& aLibraryPath, bool aForceReload )
+bool DIALOG_SIM_MODEL<T>::loadLibrary( const wxString& aLibraryPath, REPORTER& aReporter,
+                                       bool aForceReload )
 {
     if( m_prevLibrary == aLibraryPath && !aForceReload )
         return true;
 
-    wxString           msg;
-    WX_STRING_REPORTER reporter( &msg );
-
     m_libraryModelsMgr.SetForceFullParse();
-    m_libraryModelsMgr.SetLibrary( aLibraryPath, reporter );
+    m_libraryModelsMgr.SetLibrary( aLibraryPath, aReporter );
 
-    if( reporter.HasMessage() )
-    {
-        DisplayErrorMessage( this, msg );
+    if( aReporter.HasMessageOfSeverity( RPT_SEVERITY_UNDEFINED | RPT_SEVERITY_ERROR ) )
         return false;
-    }
 
     std::string modelName = SIM_MODEL::GetFieldValue( &m_fields, SIM_LIBRARY::NAME_FIELD );
 
     for( const auto& [baseModelName, baseModel] : library()->GetModels() )
     {
         if( baseModelName == modelName )
-            m_libraryModelsMgr.CreateModel( &baseModel, m_sortedPartPins, m_fields, reporter );
+            m_libraryModelsMgr.CreateModel( &baseModel, m_sortedPartPins, m_fields, aReporter );
         else
-            m_libraryModelsMgr.CreateModel( &baseModel, m_sortedPartPins, reporter );
+            m_libraryModelsMgr.CreateModel( &baseModel, m_sortedPartPins, aReporter );
     }
-
-    if( reporter.HasMessage() )
-        DisplayErrorMessage( this, msg );
 
     m_rbLibraryModel->SetValue( true );
     m_libraryPathText->ChangeValue( aLibraryPath );
@@ -841,8 +837,10 @@ bool DIALOG_SIM_MODEL<T>::loadLibrary( const wxString& aLibraryPath, bool aForce
     for( const auto& [name, model] : library()->GetModels() )
         modelNames.Add( name );
 
-    m_modelNameChoice->Clear();
-    m_modelNameChoice->Append( modelNames );
+    modelNames.Sort();
+
+    m_modelListBox->Clear();
+    m_modelListBox->Append( modelNames );
 
     if( isIbisLoaded() )
     {
@@ -852,6 +850,13 @@ bool DIALOG_SIM_MODEL<T>::loadLibrary( const wxString& aLibraryPath, bool aForce
         m_pinModelCombobox->SetSelection( -1 );
         m_pinCombobox->SetSelection( -1 );
     }
+
+    m_modelListBox->SetStringSelection( modelName );
+
+    if( m_modelListBox->GetSelection() < 0 && m_modelListBox->GetCount() > 0 )
+        m_modelListBox->SetSelection( 0 );
+
+    m_curModelType = curModel().GetType();
 
     m_prevLibrary = aLibraryPath;
     return true;
@@ -1079,18 +1084,16 @@ SIM_MODEL& DIALOG_SIM_MODEL<T>::curModel() const
 {
     if( m_rbLibraryModel->GetValue() )
     {
-        int sel = m_modelNameChoice->GetSelection();
-
-        if( sel >= 0 && sel < (int) m_libraryModelsMgr.GetModels().size() )
-            return m_libraryModelsMgr.GetModels().at( sel ).get();
+        if( library() && m_modelListBox->GetSelection() >= 0 )
+            return *library()->FindModel( m_modelListBox->GetStringSelection().ToStdString() );
     }
     else
     {
-        if( (int) m_curModelType < (int) m_builtinModelsMgr.GetModels().size() )
-            return m_builtinModelsMgr.GetModels().at( (int) m_curModelType );
+        if( static_cast<int>( m_curModelType ) < static_cast<int>( m_builtinModelsMgr.GetModels().size() ) )
+            return m_builtinModelsMgr.GetModels().at( static_cast<int>( m_curModelType ) );
     }
 
-    return m_builtinModelsMgr.GetModels().at( (int) SIM_MODEL::TYPE::NONE );
+    return m_builtinModelsMgr.GetModels().at( static_cast<int>( SIM_MODEL::TYPE::NONE ) );
 }
 
 
@@ -1167,48 +1170,44 @@ void DIALOG_SIM_MODEL<T>::onRadioButton( wxCommandEvent& aEvent )
 
 
 template <typename T>
-void DIALOG_SIM_MODEL<T>::onLibrarayPathText( wxCommandEvent& aEvent )
+void DIALOG_SIM_MODEL<T>::onLibraryPathText( wxCommandEvent& aEvent )
 {
     m_rbLibraryModel->SetValue( true );
-    updateWidgets();
 }
 
 
 template <typename T>
 void DIALOG_SIM_MODEL<T>::onLibraryPathTextEnter( wxCommandEvent& aEvent )
 {
-    if( m_rbLibraryModel->GetValue() )
-    {
-        wxString path = m_libraryPathText->GetValue();
+    m_rbLibraryModel->SetValue( true );
 
-        if( !path.IsEmpty() )
-        {
-            try
-            {
-                loadLibrary( path );
-                updateWidgets();
-            }
-            catch( const IO_ERROR& )
-            {
-                // TODO: Add an infobar to report the error?
-            }
-        }
-    }
+    WX_STRING_REPORTER reporter;
+    wxString           path = m_libraryPathText->GetValue();
+
+    if( loadLibrary( path, reporter, true ) || path.IsEmpty() )
+        m_infoBar->Hide();
+    else if( reporter.HasMessage() )
+        m_infoBar->ShowMessage( reporter.GetMessages() );
+
+    updateWidgets();
 }
 
 
 template <typename T>
 void DIALOG_SIM_MODEL<T>::onLibraryPathTextKillFocus( wxFocusEvent& aEvent )
 {
-    if( !m_inKillFocus )
-    {
-        m_inKillFocus = true;
+    CallAfter(
+            [this]()
+            {
+                // Disable logging -- otherwise we'll end up in an endless loop of show-log,
+                // kill-focus, show-log, kill-focus, etc.
+                wxLogNull doNotLog;
 
-        wxCommandEvent dummy;
-        onLibraryPathTextEnter( dummy );
+                wxCommandEvent dummy;
+                onLibraryPathTextEnter( dummy );
+            } );
 
-        m_inKillFocus = false;
-    }
+    aEvent.Skip();  // mandatory in wxFocusEvent events
 }
 
 
@@ -1233,8 +1232,76 @@ void DIALOG_SIM_MODEL<T>::onBrowseButtonClick( wxCommandEvent& aEvent )
     if( fn.MakeRelativeTo( Prj().GetProjectPath() ) && !fn.GetFullPath().StartsWith( wxS( ".." ) ) )
         path = fn.GetFullPath();
 
-    loadLibrary( path, true );
+    WX_STRING_REPORTER reporter;
+
+    if( loadLibrary( path, reporter, true ) )
+        m_infoBar->Hide();
+    else
+        m_infoBar->ShowMessage( reporter.GetMessages() );
+
     updateWidgets();
+}
+
+
+template <typename T>
+void DIALOG_SIM_MODEL<T>::onFilterCharHook( wxKeyEvent& aKeyStroke )
+{
+    int sel = m_modelListBox->GetSelection();
+
+    switch( aKeyStroke.GetKeyCode() )
+    {
+    case WXK_UP:
+        if( sel == wxNOT_FOUND )
+            sel = m_modelListBox->GetCount() - 1;
+        else
+            sel--;
+
+        break;
+
+    case WXK_DOWN:
+        if( sel == wxNOT_FOUND )
+            sel = 0;
+        else
+            sel++;
+
+        break;
+
+    case WXK_RETURN:
+        wxPostEvent( this, wxCommandEvent( wxEVT_COMMAND_BUTTON_CLICKED, wxID_OK ) );
+        return;
+
+    default:
+        aKeyStroke.Skip();      // Any other key: pass on to search box directly.
+        return;
+    }
+
+    if( sel >= 0 && sel < (int) m_modelListBox->GetCount() )
+        m_modelListBox->SetSelection( sel );
+}
+
+
+template <typename T>
+void DIALOG_SIM_MODEL<T>::onModelFilter( wxCommandEvent& aEvent )
+{
+    wxArrayString modelNames;
+    wxString      current = m_modelListBox->GetStringSelection();
+    wxString      filter = wxT( "*" ) + m_modelFilter->GetValue() + wxT( "*" );
+
+    for( const auto& [name, model] : library()->GetModels() )
+    {
+        wxString wx_name( name );
+
+        if( wx_name.Matches( filter ) )
+            modelNames.Add( wx_name );
+    }
+
+    modelNames.Sort();
+
+    m_modelListBox->Clear();
+    m_modelListBox->Append( modelNames );
+
+    if( !m_modelListBox->SetStringSelection( current ) )
+        m_modelListBox->SetSelection( 0 );
 }
 
 
@@ -1244,7 +1311,7 @@ void DIALOG_SIM_MODEL<T>::onModelNameChoice( wxCommandEvent& aEvent )
     if( isIbisLoaded() )
     {
         wxArrayString    pinLabels;
-        SIM_MODEL_KIBIS* modelkibis = dynamic_cast<SIM_MODEL_KIBIS*>( &curModel() );
+        SIM_MODEL_IBIS* modelkibis = dynamic_cast<SIM_MODEL_IBIS*>( &curModel() );
 
         wxCHECK2( modelkibis, return );
 
@@ -1258,6 +1325,33 @@ void DIALOG_SIM_MODEL<T>::onModelNameChoice( wxCommandEvent& aEvent )
     }
 
     m_rbLibraryModel->SetValue( true );
+
+    if( SIM_MODEL_SPICE_FALLBACK* fallback = dynamic_cast<SIM_MODEL_SPICE_FALLBACK*>( &curModel() ) )
+    {
+        wxArrayString lines = wxSplit( fallback->GetSpiceCode(), '\n' );
+        wxString code;
+
+        for( const wxString& line : lines )
+        {
+            if( !line.StartsWith( '*' ) )
+            {
+                if( !code.IsEmpty() )
+                    code += "\n";
+
+                code += line;
+            }
+        }
+
+        m_infoBar->ShowMessage( wxString::Format( _( "Failed to parse:\n\n"
+                                                     "%s\n"
+                                                     "Using generic SPICE model." ),
+                                                  code ) );
+    }
+    else
+    {
+        m_infoBar->Hide();
+    }
+
     updateWidgets();
 }
 
@@ -1267,12 +1361,12 @@ void DIALOG_SIM_MODEL<T>::onPinCombobox( wxCommandEvent& aEvent )
 {
     wxArrayString modelLabels;
 
-    SIM_MODEL_KIBIS& ibisModel = static_cast<SIM_MODEL_KIBIS&>( curModel() );
+    SIM_MODEL_IBIS& ibisModel = static_cast<SIM_MODEL_IBIS&>( curModel() );
 
     std::vector<std::pair<std::string, std::string>> strs = ibisModel.GetIbisPins();
     std::string pinNumber = strs.at( m_pinCombobox->GetSelection() ).first;
 
-    const SIM_LIBRARY_KIBIS* ibisLibrary = dynamic_cast<const SIM_LIBRARY_KIBIS*>( library() );
+    const SIM_LIBRARY_IBIS* ibisLibrary = dynamic_cast<const SIM_LIBRARY_IBIS*>( library() );
 
     ibisModel.ChangePin( *ibisLibrary, pinNumber );
 
@@ -1317,14 +1411,13 @@ void DIALOG_SIM_MODEL<T>::onPinModelComboboxTextEnter( wxCommandEvent& aEvent )
 template <typename T>
 void DIALOG_SIM_MODEL<T>::onDifferentialCheckbox( wxCommandEvent& aEvent )
 {
-    SIM_MODEL_KIBIS* modelkibis = dynamic_cast<SIM_MODEL_KIBIS*>( &curModel() );
+    if( SIM_MODEL_IBIS* modelibis = dynamic_cast<SIM_MODEL_IBIS*>( &curModel() ) )
+    {
+        bool diff = m_differentialCheckbox->GetValue() && modelibis->CanDifferential();
+        modelibis->SwitchSingleEndedDiff( diff );
 
-    wxCHECK( modelkibis, /* void */ );
-
-    bool             diff = m_differentialCheckbox->GetValue() && modelkibis->CanDifferential();
-    modelkibis->SwitchSingleEndedDiff( diff );
-
-    updateWidgets();
+        updateWidgets();
+    }
 }
 
 
@@ -1360,11 +1453,11 @@ void DIALOG_SIM_MODEL<T>::onWaveformChoice( wxCommandEvent& aEvent )
         if( equivalent( deviceType, SIM_MODEL::TypeInfo( type ).deviceType )
             && typeDescription == SIM_MODEL::TypeInfo( type ).description )
         {
-            int idx = m_modelNameChoice->GetSelection();
+            int idx = m_modelListBox->GetSelection();
 
-            auto& baseModel = static_cast<SIM_MODEL_KIBIS&>( m_libraryModelsMgr.GetModels()[idx].get() );
+            auto& baseModel = static_cast<SIM_MODEL_IBIS&>( m_libraryModelsMgr.GetModels()[idx].get() );
 
-            m_libraryModelsMgr.SetModel( idx, std::make_unique<SIM_MODEL_KIBIS>( type, baseModel ) );
+            m_libraryModelsMgr.SetModel( idx, std::make_unique<SIM_MODEL_IBIS>( type, baseModel ) );
 
             try
             {

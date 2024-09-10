@@ -408,6 +408,63 @@ BOOST_AUTO_TEST_CASE( SimplifyKeepEndPoint )
 }
 
 
+BOOST_AUTO_TEST_CASE( SimplifyPNSChain )
+{
+    SHAPE_LINE_CHAIN chain;
+    chain.Append( VECTOR2I( 157527820, 223074385 ) );
+    chain.Append( VECTOR2I( 186541122, 159990156 ) );
+    chain.Append( VECTOR2I( 186528624, 159977658 ) );
+    chain.Append( VECTOR2I( 186528624, 159770550 ) );
+    chain.Append( VECTOR2I( 186528625, 159366691 ) );
+    chain.Append( VECTOR2I( 186541122, 159354195 ) );
+    chain.Append( VECTOR2I( 186541122, 155566877 ) );
+    chain.Append( VECTOR2I( 187291125, 154816872 ) );
+    chain.Append( VECTOR2I( 187291125, 147807837 ) );
+    chain.Append( VECTOR2I( 189301788, 145797175 ) );
+    chain.Append( VECTOR2I( 194451695, 145797175 ) );
+    chain.Append( VECTOR2I( 195021410, 146366890 ) );
+
+    BOOST_CHECK( GEOM_TEST::IsOutlineValid( chain ) );
+    BOOST_CHECK_EQUAL( chain.PointCount(), 12 );
+
+    // The chain should be open, so the points should not be simplified
+    // between the begining and the end.
+    chain.Simplify( 10 );
+
+    BOOST_CHECK_EQUAL( chain.PointCount(), 11 );
+}
+
+
+BOOST_AUTO_TEST_CASE( SimplifyComplexChain )
+{
+    SHAPE_LINE_CHAIN chain;
+
+    // Append points
+    chain.Append( { 130000, 147320 } );
+    chain.Append( { 125730, 147320 } );
+    chain.Append( { 125730, 150630 } );
+    chain.Append( { 128800, 153700 } );
+    chain.Append( { 150300, 153700 } );
+    chain.Append( { 151500, 152500 } );
+    chain.Append( { 151500, 148900 } );
+    chain.Append( { 149920, 147320 } );
+    chain.Append( { 140000, 147320 } );
+
+    BOOST_CHECK( GEOM_TEST::IsOutlineValid( chain ) );
+    BOOST_CHECK_EQUAL( chain.PointCount(), 9 );
+
+    // The chain should be open, so the points should not be simplified
+    // between the begining and the end.
+    chain.Simplify();
+
+    BOOST_CHECK_EQUAL( chain.PointCount(), 9 );
+
+    chain.SetClosed( true );
+    chain.Simplify();
+
+    BOOST_CHECK_EQUAL( chain.PointCount(), 8 );
+}
+
 struct REMOVE_SHAPE_CASE
 {
     std::string m_ctx_name;
@@ -1016,6 +1073,102 @@ BOOST_AUTO_TEST_CASE( Slice )
         BOOST_CHECK_EQUAL( sliceResult.GetPoint( 0 ), VECTOR2I( 233450000, 228360000 ) );
         BOOST_CHECK_EQUAL( sliceResult.GetPoint( 1 ), VECTOR2I( 263450000, 258360000 ) );
         BOOST_CHECK_EQUAL( sliceResult.GetPoint( -1 ), VECTOR2I( 263450000, 258360000 ) ); // Same as index 1
+    }
+
+    BOOST_TEST_CONTEXT( "Case 8: Full 2nd arc, nothing else" )
+    {
+        SHAPE_LINE_CHAIN sliceResult = chain.Slice( 12, 19 );
+        BOOST_CHECK( GEOM_TEST::IsOutlineValid( sliceResult ) );
+
+        BOOST_CHECK_EQUAL( sliceResult.ArcCount(), 1 );
+        SHAPE_ARC sliceArc0 = sliceResult.Arc( 0 );
+
+        // Equal arc to original inserted arc
+        BOOST_CHECK_EQUAL( secondArc.GetP1(), sliceArc0.GetP1() );
+        BOOST_CHECK_EQUAL( secondArc.GetArcMid(), sliceArc0.GetArcMid() );
+        BOOST_CHECK_EQUAL( secondArc.GetP1(), sliceArc0.GetP1() );
+
+        BOOST_CHECK_EQUAL( sliceResult.PointCount(), 8 );
+        BOOST_CHECK_EQUAL( sliceResult.GetPoint( 0 ), sliceArc0.GetP0() ); // equal to arc start
+        BOOST_CHECK_EQUAL( sliceResult.IsArcStart( 0 ), true );
+
+        for( int i = 1; i <= 7; i++ )
+            BOOST_CHECK_EQUAL( sliceResult.IsArcStart( i ), false );
+
+        for( int i = 0; i <= 6; i++ )
+            BOOST_CHECK_EQUAL( sliceResult.IsArcEnd( i ), false );
+
+        BOOST_CHECK_EQUAL( sliceResult.IsArcEnd( 7 ), true );
+        BOOST_CHECK_EQUAL( sliceResult.GetPoint( 7 ), sliceArc0.GetP1() ); // equal to arc end
+    }
+
+    BOOST_TEST_CONTEXT( "Case 9: Start at middle of a 2nd arc, finish at end" )
+    {
+        SHAPE_LINE_CHAIN sliceResult = chain.Slice( 16, 19 );
+        BOOST_CHECK( GEOM_TEST::IsOutlineValid( sliceResult ) );
+
+        BOOST_CHECK_EQUAL( sliceResult.ArcCount(), 1 );
+
+        SHAPE_ARC expectedSliceArc0;
+        expectedSliceArc0.ConstructFromStartEndCenter( chain.GetPoint( 16 ), secondArc.GetP1(),
+                                                       secondArc.GetCenter(),
+                                                       secondArc.IsClockwise() );
+
+        BOOST_CHECK_EQUAL( sliceResult.Arc( 0 ).GetP1(),
+                           expectedSliceArc0.GetP1() ); // equal arc end points
+        BOOST_CHECK( sliceResult.Arc( 0 ).Collide( expectedSliceArc0.GetArcMid(), tol ) );
+        BOOST_CHECK( sliceResult.Arc( 0 ).Collide( expectedSliceArc0.GetP0(), tol ) );
+
+        BOOST_CHECK_EQUAL( sliceResult.PointCount(), 4 );
+        BOOST_CHECK_EQUAL( sliceResult.GetPoint( 0 ),
+                           expectedSliceArc0.GetP0() ); // equal to arc start
+        BOOST_CHECK_EQUAL( sliceResult.IsArcStart( 0 ), true );
+
+        for( int i = 1; i <= 3; i++ )
+            BOOST_CHECK_EQUAL( sliceResult.IsArcStart( i ), false );
+
+        for( int i = 0; i <= 2; i++ )
+            BOOST_CHECK_EQUAL( sliceResult.IsArcEnd( i ), false );
+
+        BOOST_CHECK_EQUAL( sliceResult.IsArcEnd( 3 ), true );
+        BOOST_CHECK_EQUAL( sliceResult.GetPoint( 3 ),
+                           expectedSliceArc0.GetP1() ); // equal to arc end
+    }
+
+    BOOST_TEST_CONTEXT( "Case 10: New chain, start at arc middle, finish at end" )
+    {
+        SHAPE_LINE_CHAIN chain10;
+        chain10.Append( firstArc );
+
+        SHAPE_LINE_CHAIN sliceResult = chain10.Slice( 3, 6 );
+        BOOST_CHECK( GEOM_TEST::IsOutlineValid( sliceResult ) );
+
+        BOOST_CHECK_EQUAL( sliceResult.ArcCount(), 1 );
+
+        SHAPE_ARC expectedSliceArc0;
+        expectedSliceArc0.ConstructFromStartEndCenter( chain10.GetPoint( 3 ), firstArc.GetP1(),
+                                                       firstArc.GetCenter(),
+                                                       firstArc.IsClockwise() );
+
+        BOOST_CHECK_EQUAL( sliceResult.Arc( 0 ).GetP1(),
+                           expectedSliceArc0.GetP1() ); // equal arc end points
+        BOOST_CHECK( sliceResult.Arc( 0 ).Collide( expectedSliceArc0.GetArcMid(), tol ) );
+        BOOST_CHECK( sliceResult.Arc( 0 ).Collide( expectedSliceArc0.GetP0(), tol ) );
+
+        BOOST_CHECK_EQUAL( sliceResult.PointCount(), 4 );
+        BOOST_CHECK_EQUAL( sliceResult.GetPoint( 0 ),
+                           expectedSliceArc0.GetP0() ); // equal to arc start
+        BOOST_CHECK_EQUAL( sliceResult.IsArcStart( 0 ), true );
+
+        for( int i = 1; i <= 3; i++ )
+            BOOST_CHECK_EQUAL( sliceResult.IsArcStart( i ), false );
+
+        for( int i = 0; i <= 2; i++ )
+            BOOST_CHECK_EQUAL( sliceResult.IsArcEnd( i ), false );
+
+        BOOST_CHECK_EQUAL( sliceResult.IsArcEnd( 3 ), true );
+        BOOST_CHECK_EQUAL( sliceResult.GetPoint( 3 ),
+                           expectedSliceArc0.GetP1() ); // equal to arc end
     }
 }
 

@@ -190,11 +190,12 @@ void SCH_LINE::Show( int nestLevel, std::ostream& os ) const
 
 void SCH_LINE::ViewGetLayers( int aLayers[], int& aCount ) const
 {
-    aCount     = 4;
+    aCount     = 5;
     aLayers[0] = LAYER_DANGLING;
     aLayers[1] = m_layer;
     aLayers[2] = LAYER_SELECTION_SHADOWS;
-    aLayers[3] = LAYER_OP_VOLTAGES;
+    aLayers[3] = LAYER_NET_COLOR_HIGHLIGHT;
+    aLayers[4] = LAYER_OP_VOLTAGES;
 }
 
 
@@ -735,7 +736,7 @@ void SCH_LINE::GetSelectedPoints( std::vector<VECTOR2I>& aPoints ) const
 }
 
 
-wxString SCH_LINE::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString SCH_LINE::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
     wxString txtfmt;
 

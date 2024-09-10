@@ -21,7 +21,7 @@
  * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA
  */
 
-
+#include <algorithm>
 #include <cstdio>
 #include <memory>
 #include <mutex>
@@ -30,6 +30,7 @@
 #include <board_design_settings.h>
 #include <drc/drc_rtree.h>
 #include <drc/drc_engine.h>
+#include <lset.h>
 #include <pcb_track.h>
 #include <pcb_group.h>
 #include <geometry/shape_segment.h>
@@ -528,12 +529,17 @@ bool collidesWithArea( BOARD_ITEM* aItem, PCBEXPR_CONTEXT* aCtx, ZONE* aArea )
 
         if( zoneRTree )
         {
-            for( PCB_LAYER_ID layer : aArea->GetLayerSet().Seq() )
+            for( size_t ii = 0; ii < aArea->GetLayerSet().size(); ++ii )
             {
-                if( aCtx->GetLayer() == layer || aCtx->GetLayer() == UNDEFINED_LAYER )
+                if( aArea->GetLayerSet().test( ii ) )
                 {
-                    if( zoneRTree->QueryColliding( areaBBox, &areaOutline, layer ) )
-                        return true;
+                    PCB_LAYER_ID layer = PCB_LAYER_ID( ii );
+
+                    if( aCtx->GetLayer() == layer || aCtx->GetLayer() == UNDEFINED_LAYER )
+                    {
+                        if( zoneRTree->QueryColliding( areaBBox, &areaOutline, layer ) )
+                            return true;
+                    }
                 }
             }
         }
@@ -807,8 +813,15 @@ static void enclosedByAreaFunc( LIBEVAL::CONTEXT* aCtx, void* self )
                             SHAPE_POLY_SET itemShape;
                             bool           enclosedByArea;
 
-                            item->TransformShapeToPolygon( itemShape, layer, 0, maxError,
-                                                           ERROR_OUTSIDE );
+                            if( item->Type() == PCB_ZONE_T )
+                            {
+                                itemShape = *static_cast<ZONE*>( item )->Outline();
+                            }
+                            else
+                            {
+                                item->TransformShapeToPolygon( itemShape, layer, 0, maxError,
+                                                               ERROR_OUTSIDE );
+                            }
 
                             if( itemShape.IsEmpty() )
                             {
@@ -914,19 +927,27 @@ static void memberOfSheetFunc( LIBEVAL::CONTEXT* aCtx, void* self )
     result->SetDeferredEval(
             [item, arg]() -> double
             {
-                FOOTPRINT* fp = dyn_cast<FOOTPRINT*>( item );
+                FOOTPRINT* fp = item->GetParentFootprint();
 
-                if( !fp )
-                    fp = item->GetParentFootprint();
+                if( !fp && item->Type() == PCB_FOOTPRINT_T )
+                    fp = static_cast<FOOTPRINT*>( item );
 
                 if( !fp )
                     return 0.0;
 
-                if( fp->GetSheetname().Matches( arg->AsString() ) )
+                wxString sheetName = fp->GetSheetname();
+                wxString refName = arg->AsString();
+
+                if( sheetName.EndsWith( wxT("/") ) )
+                    sheetName.RemoveLast();
+                if( refName.EndsWith( wxT("/") ) )
+                    refName.RemoveLast();
+
+                if( sheetName.Matches( refName ) )
                     return 1.0;
 
-                if( ( arg->AsString().Matches( wxT( "/" ) ) || arg->AsString().IsEmpty() )
-                    && fp->GetSheetname() == wxT( "Root" ) )
+                if( ( refName.Matches( wxT( "/" ) ) || refName.IsEmpty() )
+                    && sheetName.IsEmpty() )
                 {
                     return 1.0;
                 }
@@ -1149,6 +1170,45 @@ static void getFieldFunc( LIBEVAL::CONTEXT* aCtx, void* self )
 }
 
 
+static void hasNetclassFunc( LIBEVAL::CONTEXT* aCtx, void* self )
+{
+    LIBEVAL::VALUE* arg = aCtx->Pop();
+    LIBEVAL::VALUE* result = aCtx->AllocValue();
+
+    result->Set( 0.0 );
+    aCtx->Push( result );
+
+    if( !arg || arg->AsString().IsEmpty() )
+    {
+        if( aCtx->HasErrorCallback() )
+            aCtx->ReportError( _( "Missing netclass name argument to hasNetclass()" ) );
+
+        return;
+    }
+
+    PCBEXPR_VAR_REF* vref = static_cast<PCBEXPR_VAR_REF*>( self );
+    BOARD_ITEM*      item = vref ? vref->GetObject( aCtx ) : nullptr;
+
+    if( !item )
+        return;
+
+    result->SetDeferredEval(
+            [item, arg]() -> double
+            {
+                if( !item->IsConnected() )
+                    return 0.0;
+
+                BOARD_CONNECTED_ITEM* bcItem = static_cast<BOARD_CONNECTED_ITEM*>( item );
+                NETCLASS*             netclass = bcItem->GetEffectiveNetClass();
+
+                if( netclass->ContainsNetclassWithName( arg->AsString() ) )
+                    return 1.0;
+
+                return 0.0;
+            } );
+}
+
+
 PCBEXPR_BUILTIN_FUNCTIONS::PCBEXPR_BUILTIN_FUNCTIONS()
 {
     RegisterAllFunctions();
@@ -1187,6 +1247,6 @@ void PCBEXPR_BUILTIN_FUNCTIONS::RegisterAllFunctions()
     RegisterFunc( wxT( "inDiffPair('x')" ), inDiffPairFunc );
 
     RegisterFunc( wxT( "getField('x')" ), getFieldFunc );
+
+    RegisterFunc( wxT( "hasNetclass('x')" ), hasNetclassFunc );
 }
-
-

@@ -3,7 +3,7 @@
  *
  * Copyright (C) 2017 Jean-Pierre Charras, jp.charras at wanadoo.fr
  * Copyright (C) 2011 Wayne Stambaugh <stambaughw@gmail.com>
- * Copyright (C) 1992-2023 KiCad Developers, see AUTHORS.txt for contributors.
+ * Copyright (C) 1992-2023, 2024 KiCad Developers, see AUTHORS.txt for contributors.
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -229,6 +229,9 @@ public:
      */
     int Cmp( const SCH_SHEET_PATH& aSheetPathToTest ) const;
 
+    void CachePageNumber() const { m_cached_page_number = GetPageNumber(); }
+    wxString GetCachedPageNumber() const { return m_cached_page_number; }
+
     /**
      * Compare sheets by their page number. If the actual page number is equal, use virtual page
      * numbers to compare.
@@ -406,6 +409,8 @@ public:
 
     void RemoveSymbolInstances( const SCH_SHEET_PATH& aPrefixSheetPath );
 
+    void CheckForMissingSymbolInstances( const wxString& aProjectName );
+
     bool operator==( const SCH_SHEET_PATH& d1 ) const;
 
     bool operator!=( const SCH_SHEET_PATH& d1 ) const { return !( *this == d1 ) ; }
@@ -416,9 +421,10 @@ private:
     void initFromOther( const SCH_SHEET_PATH& aOther );
 
 protected:
-    std::vector< SCH_SHEET* > m_sheets;
+    std::vector<SCH_SHEET*> m_sheets;
 
-    size_t m_current_hash;
+    size_t                  m_current_hash;
+    mutable wxString        m_cached_page_number;
 
     int m_virtualPageNumber;           /// Page numbers are maintained by the sheet load order.
 
@@ -467,7 +473,7 @@ public:
      *
      * If aSheet == NULL, then this is an empty hierarchy which the user can populate.
      */
-    SCH_SHEET_LIST( SCH_SHEET* aSheet = nullptr, bool aCheckIntegrity = false );
+    SCH_SHEET_LIST( SCH_SHEET* aSheet = nullptr );
 
     ~SCH_SHEET_LIST() {}
 
@@ -591,7 +597,7 @@ public:
      *
      * If \a aSheet is the root sheet, the full sheet path and sheet list are built.
      *
-     * The list will be ordered as per #SCH_SCREEN::GetSheets which results in sheets being ordered
+     * The list will be ordered as per #SCH_SCREEN::BuildSheetList which results in sheets being ordered
      * in the legacy way of using the X and Y positions of the sheets.
      *
      * @see #SortByPageNumbers to sort by page numbers
@@ -683,6 +689,8 @@ public:
     int GetLastVirtualPageNumber() const;
 
     void RemoveSymbolInstances( const SCH_SHEET_PATH& aPrefixSheetPath );
+
+    void CheckForMissingSymbolInstances( const wxString& aProjectName );
 
     bool HasPath( const KIID_PATH& aPath ) const;
 

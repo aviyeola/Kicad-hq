@@ -231,9 +231,9 @@ void KICAD_MANAGER_FRAME::doReCreateMenuBar()
 
 
 /**
- * @brief (Re)Create the horizontal toolbar
+ * @brief (Re)Create the left vertical toolbar
  */
-void KICAD_MANAGER_FRAME::RecreateBaseHToolbar()
+void KICAD_MANAGER_FRAME::RecreateBaseLeftToolbar()
 {
     if( m_mainToolBar )
     {
@@ -242,7 +242,7 @@ void KICAD_MANAGER_FRAME::RecreateBaseHToolbar()
     else
     {
         m_mainToolBar = new ACTION_TOOLBAR( this, ID_H_TOOLBAR, wxDefaultPosition, wxDefaultSize,
-                                            KICAD_AUI_TB_STYLE | wxAUI_TB_HORZ_LAYOUT );
+                                            KICAD_AUI_TB_STYLE | wxAUI_TB_VERTICAL );
         m_mainToolBar->SetAuiManager( &m_auimgr );
     }
 

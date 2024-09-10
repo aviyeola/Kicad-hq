@@ -325,11 +325,12 @@ const APPEARANCE_CONTROLS::APPEARANCE_SETTING APPEARANCE_CONTROLS::s_objectSetti
 
 #define RR  APPEARANCE_CONTROLS::APPEARANCE_SETTING   // Render Row abbreviation to reduce source width
 
-    //     text                         id                        tooltip                   opacity slider
+    //     text                         id                        tooltip                   opacity slider   visibility checkbox
     RR( _HKI( "Tracks" ),             LAYER_TRACKS,             _HKI( "Show tracks" ),         true ),
     RR( _HKI( "Vias" ),               LAYER_VIAS,               _HKI( "Show all vias" ),       true ),
     RR( _HKI( "Pads" ),               LAYER_PADS,               _HKI( "Show all pads" ),       true ),
     RR( _HKI( "Zones" ),              LAYER_ZONES,              _HKI( "Show copper zones" ),   true ),
+    RR( _HKI( "Filled Shapes" ),      LAYER_SHAPES,             _HKI( "Opacity of filled shapes" ),  true,         false ),
     RR( _HKI( "Images" ),             LAYER_DRAW_BITMAPS,       _HKI( "Show user images" ),    true ),
     RR(),
     RR( _HKI( "Footprints Front" ),   LAYER_FOOTPRINTS_FR,      _HKI( "Show footprints that are on board's front" ) ),
@@ -359,6 +360,7 @@ static std::set<int> s_allowedInFpEditor =
             LAYER_VIAS,
             LAYER_PADS,
             LAYER_ZONES,
+            LAYER_SHAPES,
             LAYER_PADS_TH,
             LAYER_FP_VALUES,
             LAYER_FP_REFERENCES,
@@ -1281,7 +1283,9 @@ void APPEARANCE_CONTROLS::SetObjectVisible( GAL_LAYER_ID aLayer, bool isVisible 
     if( m_objectSettingsMap.count( aLayer ) )
     {
         APPEARANCE_SETTING* setting = m_objectSettingsMap.at( aLayer );
-        setting->ctl_visibility->SetValue( isVisible );
+
+        if( setting->can_control_visibility )
+            setting->ctl_visibility->SetValue( isVisible );
     }
 
     m_frame->GetBoard()->SetElementVisibility( aLayer, isVisible );
@@ -1723,9 +1727,8 @@ void APPEARANCE_CONTROLS::rebuildLayers()
     auto layer_it = m_layerSettings.begin();
 
     // show all coppers first, with front on top, back on bottom, then technical layers
-    for( LSEQ cu_stack = enabled.CuStack(); cu_stack; ++cu_stack, ++layer_it )
+    for( PCB_LAYER_ID layer : enabled.CuStack() )
     {
-        PCB_LAYER_ID layer = *cu_stack;
         wxString dsc;
 
         switch( layer )
@@ -1753,6 +1756,8 @@ void APPEARANCE_CONTROLS::rebuildLayers()
             setting->ctl_text->Disable();
             setting->ctl_color->SetToolTip( wxEmptyString );
         }
+
+        ++layer_it;
     }
 
     for( const auto& entry : non_cu_seq )
@@ -2149,6 +2154,9 @@ void APPEARANCE_CONTROLS::rebuildObjects()
     int             swatchWidth = m_windowObjects->ConvertDialogToPixels( wxSize( 8, 0 ) ).x;
     int             labelWidth = 0;
 
+    int btnWidth =
+            KiBitmapBundle( BITMAPS::visibility ).GetPreferredLogicalSizeFor( m_windowObjects ).x;
+
     m_objectSettings.clear();
     m_objectsOuterSizer->Clear( true );
     m_objectsOuterSizer->AddSpacer( 5 );
@@ -2181,28 +2189,33 @@ void APPEARANCE_CONTROLS::rebuildObjects()
                 }
                 else
                 {
-                    sizer->AddSpacer( swatchWidth  );
+                    sizer->AddSpacer( swatchWidth );
                 }
 
-                BITMAP_TOGGLE* btn_visible = new BITMAP_TOGGLE(
-                        m_windowObjects, layer, KiBitmapBundle( BITMAPS::visibility ),
-                        KiBitmapBundle( BITMAPS::visibility_off ), aSetting->visible );
-
+                BITMAP_TOGGLE* btn_visible = nullptr;
                 wxString tip;
-                tip.Printf( _( "Show or hide %s" ), aSetting->label.Lower() );
-                btn_visible->SetToolTip( tip );
 
-                aSetting->ctl_visibility = btn_visible;
+                if( aSetting->can_control_visibility )
+                {
+                    btn_visible = new BITMAP_TOGGLE(
+                            m_windowObjects, layer, KiBitmapBundle( BITMAPS::visibility ),
+                            KiBitmapBundle( BITMAPS::visibility_off ), aSetting->visible );
+
+                    tip.Printf( _( "Show or hide %s" ), aSetting->label.Lower() );
+                    btn_visible->SetToolTip( tip );
+
+                    aSetting->ctl_visibility = btn_visible;
+
+                    btn_visible->Bind( TOGGLE_CHANGED,
+                            [&]( wxCommandEvent& aEvent )
+                            {
+                                int id = static_cast<wxWindow*>( aEvent.GetEventObject() )->GetId();
+                                bool isVisible = aEvent.GetInt();
+                                onObjectVisibilityChanged( ToGalLayer( id ), isVisible, true );
+                            } );
+                }
 
                 sizer->AddSpacer( 5 );
-
-                btn_visible->Bind( TOGGLE_CHANGED,
-                        [&]( wxCommandEvent& aEvent )
-                        {
-                            int id = static_cast<wxWindow*>( aEvent.GetEventObject() )->GetId();
-                            bool isVisible = aEvent.GetInt();
-                            onObjectVisibilityChanged( ToGalLayer( id ), isVisible, true );
-                        } );
 
                 wxStaticText* label = new wxStaticText( m_windowObjects, layer, aSetting->label );
                 label->Wrap( -1 );
@@ -2212,11 +2225,19 @@ void APPEARANCE_CONTROLS::rebuildObjects()
                 {
                     label->SetMinSize( wxSize( labelWidth, -1 ) );
 #ifdef __WXMAC__
-                    sizer->Add( btn_visible, 0, wxALIGN_CENTER_VERTICAL | wxBOTTOM, 10 );
+                    if( btn_visible )
+                        sizer->Add( btn_visible, 0, wxALIGN_CENTER_VERTICAL | wxBOTTOM, 10 );
+                    else
+                        sizer->AddSpacer( btnWidth );
+
                     sizer->AddSpacer( 5 );
                     sizer->Add( label, 0, wxALIGN_CENTER_VERTICAL | wxBOTTOM, 10 );
 #else
-                    sizer->Add( btn_visible, 0, wxALIGN_CENTER_VERTICAL, 0 );
+                    if( btn_visible )
+                        sizer->Add( btn_visible, 0, wxALIGN_CENTER_VERTICAL, 0 );
+                    else
+                        sizer->AddSpacer( btnWidth );
+
                     sizer->AddSpacer( 5 );
                     sizer->Add( label, 0, wxALIGN_CENTER_VERTICAL, 0 );
 #endif
@@ -2250,7 +2271,11 @@ void APPEARANCE_CONTROLS::rebuildObjects()
                 }
                 else
                 {
-                    sizer->Add( btn_visible, 0, wxALIGN_CENTER_VERTICAL, 0 );
+                    if( btn_visible )
+                        sizer->Add( btn_visible, 0, wxALIGN_CENTER_VERTICAL, 0 );
+                    else
+                        sizer->AddSpacer( btnWidth );
+
                     sizer->AddSpacer( 5 );
                     sizer->Add( label, 0, wxALIGN_CENTER_VERTICAL, 0 );
                 }
@@ -2325,13 +2350,15 @@ void APPEARANCE_CONTROLS::syncObjectSettings()
               && m_objectSettingsMap.count( LAYER_VIAS )
               && m_objectSettingsMap.count( LAYER_PADS )
               && m_objectSettingsMap.count( LAYER_ZONES )
-              && m_objectSettingsMap.count( LAYER_DRAW_BITMAPS ) );
+              && m_objectSettingsMap.count( LAYER_DRAW_BITMAPS )
+              && m_objectSettingsMap.count( LAYER_SHAPES ) );
 
     m_objectSettingsMap[LAYER_TRACKS]->ctl_opacity->SetValue( opts.m_TrackOpacity * 100 );
     m_objectSettingsMap[LAYER_VIAS]->ctl_opacity->SetValue( opts.m_ViaOpacity * 100 );
     m_objectSettingsMap[LAYER_PADS]->ctl_opacity->SetValue( opts.m_PadOpacity * 100 );
     m_objectSettingsMap[LAYER_ZONES]->ctl_opacity->SetValue( opts.m_ZoneOpacity * 100 );
     m_objectSettingsMap[LAYER_DRAW_BITMAPS]->ctl_opacity->SetValue( opts.m_ImageOpacity * 100 );
+    m_objectSettingsMap[LAYER_SHAPES]->ctl_opacity->SetValue( opts.m_FilledShapeOpacity * 100 );
 }
 
 
@@ -2398,10 +2425,8 @@ void APPEARANCE_CONTROLS::rebuildNets()
     m_staticTextNets->SetLabel( _( "Nets" ) );
     m_staticTextNetClasses->SetLabel( _( "Net Classes" ) );
 
-    KIGFX::PCB_RENDER_SETTINGS* rs = static_cast<KIGFX::PCB_RENDER_SETTINGS*>(
-            m_frame->GetCanvas()->GetView()->GetPainter()->GetSettings() );
+    std::shared_ptr<NET_SETTINGS>& netSettings = board->GetDesignSettings().m_NetSettings;
 
-    std::map<wxString, KIGFX::COLOR4D>& netclassColors = rs->GetNetclassColorMap();
     const std::set<wxString>& hiddenClasses = m_frame->Prj().GetLocalSettings().m_HiddenNetclasses;
 
     m_netclassOuterSizer->Clear( true );
@@ -2418,8 +2443,10 @@ void APPEARANCE_CONTROLS::rebuildNets()
                 setting->ctl_panel = new wxPanel( m_netclassScrolledWindow, aId );
                 wxBoxSizer* sizer = new wxBoxSizer( wxHORIZONTAL );
                 setting->ctl_panel->SetSizer( sizer );
-                COLOR4D color = netclassColors.count( name ) ? netclassColors.at( name ) :
-                                                                COLOR4D::UNSPECIFIED;
+
+                COLOR4D color = netSettings->HasNetclass( name )
+                                        ? netSettings->GetNetClassByName( name )->GetPcbColor()
+                                        : COLOR4D::UNSPECIFIED;
 
                 setting->ctl_color = new COLOR_SWATCH( setting->ctl_panel, color, aId, bgColor,
                                                         COLOR4D::UNSPECIFIED, SWATCH_SMALL );
@@ -2475,11 +2502,9 @@ void APPEARANCE_CONTROLS::rebuildNets()
                 setting->ctl_text->Bind( wxEVT_RIGHT_DOWN, menuHandler );
             };
 
-    std::shared_ptr<NET_SETTINGS>& netSettings = board->GetDesignSettings().m_NetSettings;
-
     std::vector<wxString> names;
 
-    for( const auto& [ name, netclass ] : netSettings->m_NetClasses )
+    for( const auto& [name, netclass] : netSettings->GetNetclasses() )
         names.emplace_back( name );
 
     std::sort( names.begin(), names.end() );
@@ -2488,13 +2513,13 @@ void APPEARANCE_CONTROLS::rebuildNets()
 
     int idx = wxID_HIGHEST;
 
-    m_netclassIdMap[idx] = netSettings->m_DefaultNetClass->GetName();
-    appendNetclass( idx++, netSettings->m_DefaultNetClass, true );
+    m_netclassIdMap[idx] = netSettings->GetDefaultNetclass()->GetName();
+    appendNetclass( idx++, netSettings->GetDefaultNetclass(), true );
 
     for( const wxString& name : names )
     {
         m_netclassIdMap[idx] = name;
-        appendNetclass( idx++, netSettings->m_NetClasses.at( name ) );
+        appendNetclass( idx++, netSettings->GetNetclasses().at( name ) );
     }
 
     int      hotkey;
@@ -3039,6 +3064,7 @@ void APPEARANCE_CONTROLS::onObjectOpacitySlider( int aLayer, float aOpacity )
     case static_cast<int>( LAYER_PADS ):          options.m_PadOpacity      = aOpacity; break;
     case static_cast<int>( LAYER_ZONES ):         options.m_ZoneOpacity     = aOpacity; break;
     case static_cast<int>( LAYER_DRAW_BITMAPS ):  options.m_ImageOpacity    = aOpacity; break;
+    case static_cast<int>( LAYER_SHAPES ):        options.m_FilledShapeOpacity    = aOpacity; break;
     default: return;
     }
 
@@ -3115,7 +3141,7 @@ void APPEARANCE_CONTROLS::showNetclass( const wxString& aClassName, bool aShow )
 
     for( NETINFO_ITEM* net : m_frame->GetBoard()->GetNetInfo() )
     {
-        if( net->GetNetClass()->GetName() == aClassName )
+        if( net->GetNetClass()->ContainsNetclassWithName( aClassName ) )
         {
             m_frame->GetToolManager()->RunAction( aShow ? PCB_ACTIONS::showNetInRatsnest
                                                         : PCB_ACTIONS::hideNetInRatsnest,
@@ -3149,12 +3175,10 @@ void APPEARANCE_CONTROLS::onNetclassColorChanged( wxCommandEvent& aEvent )
 
     BOARD*                         board = m_frame->GetBoard();
     std::shared_ptr<NET_SETTINGS>& netSettings = board->GetDesignSettings().m_NetSettings;
-    netSettings->m_NetClasses[netclassName]->SetPcbColor( swatch->GetSwatchColor() );
+    std::shared_ptr<NETCLASS>      nc = netSettings->GetNetClassByName( netclassName );
 
-    KIGFX::PCB_RENDER_SETTINGS* rs = static_cast<KIGFX::PCB_RENDER_SETTINGS*>(
-            m_frame->GetCanvas()->GetView()->GetPainter()->GetSettings() );
-    std::map<wxString, KIGFX::COLOR4D>& netclassColors = rs->GetNetclassColorMap();
-    netclassColors[netclassName] = swatch->GetSwatchColor();
+    nc->SetPcbColor( swatch->GetSwatchColor() );
+    netSettings->RecomputeEffectiveNetclasses();
 
     m_frame->GetCanvas()->GetView()->UpdateAllLayersColor();
     m_frame->GetCanvas()->RedrawRatsnest();
@@ -3239,7 +3263,7 @@ void APPEARANCE_CONTROLS::onNetclassContextMenu( wxCommandEvent& aEvent )
             {
                 for( NETINFO_ITEM* net : board->GetNetInfo() )
                 {
-                    if( net->GetNetClass()->GetName() == netClassName )
+                    if( net->GetNetClass()->ContainsNetclassWithName( netClassName ) )
                         aFunction( net );
                 }
             };
@@ -3254,12 +3278,11 @@ void APPEARANCE_CONTROLS::onNetclassContextMenu( wxCommandEvent& aEvent )
 
                 COLOR4D color = setting->ctl_color->GetSwatchColor();
 
-                std::map<wxString, KIGFX::COLOR4D>& netclassColors = rs->GetNetclassColorMap();
-
                 if( color != COLOR4D::UNSPECIFIED )
-                    netclassColors[m_contextMenuNetclass] = color;
-                else
-                    netclassColors.erase( m_contextMenuNetclass );
+                {
+                    netSettings->GetNetClassByName( m_contextMenuNetclass )->SetPcbColor( color );
+                    netSettings->RecomputeEffectiveNetclasses();
+                }
 
                 view->UpdateAllLayersColor();
             }
@@ -3273,8 +3296,9 @@ void APPEARANCE_CONTROLS::onNetclassContextMenu( wxCommandEvent& aEvent )
             {
                 setting->ctl_color->SetSwatchColor( COLOR4D( 0, 0, 0, 0 ), true );
 
-                std::map<wxString, KIGFX::COLOR4D>& netclassColors = rs->GetNetclassColorMap();
-                netclassColors.erase( m_contextMenuNetclass );
+                netSettings->GetNetClassByName( m_contextMenuNetclass )
+                        ->SetPcbColor( COLOR4D::UNSPECIFIED );
+                netSettings->RecomputeEffectiveNetclasses();
 
                 view->UpdateAllLayersColor();
             }
@@ -3292,8 +3316,8 @@ void APPEARANCE_CONTROLS::onNetclassContextMenu( wxCommandEvent& aEvent )
 
                 setting->ctl_color->SetSwatchColor( ncColor, true );
 
-                std::map<wxString, KIGFX::COLOR4D>& netclassColors = rs->GetNetclassColorMap();
-                netclassColors[m_contextMenuNetclass] = ncColor;
+                netSettings->GetNetClassByName( m_contextMenuNetclass )->SetPcbColor( ncColor );
+                netSettings->RecomputeEffectiveNetclasses();
 
                 view->UpdateAllLayersColor();
             }
@@ -3356,7 +3380,7 @@ void APPEARANCE_CONTROLS::onNetclassContextMenu( wxCommandEvent& aEvent )
             wxASSERT( m_netclassSettingsMap.count( NETCLASS::Default ) );
             m_netclassSettingsMap.at( NETCLASS::Default )->ctl_visibility->SetValue( true );
 
-            for( const auto& [ name, netclass ] : netSettings->m_NetClasses )
+            for( const auto& [name, netclass] : netSettings->GetNetclasses() )
             {
                 showNetclass( name );
 
@@ -3374,7 +3398,7 @@ void APPEARANCE_CONTROLS::onNetclassContextMenu( wxCommandEvent& aEvent )
             wxASSERT( m_netclassSettingsMap.count( NETCLASS::Default ) );
             m_netclassSettingsMap.at( NETCLASS::Default )->ctl_visibility->SetValue( showDefault );
 
-            for( const auto& [ name, netclass ] : netSettings->m_NetClasses )
+            for( const auto& [name, netclass] : netSettings->GetNetclasses() )
             {
                 bool show = ( name == m_contextMenuNetclass );
 

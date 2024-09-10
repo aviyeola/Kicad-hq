@@ -39,6 +39,7 @@ class GERBER_DRAW_ITEM;
 class GERBER_FILE_IMAGE;
 class GERBER_FILE_IMAGE_LIST;
 class GERBVIEW_SETTINGS;
+class LSET;
 class REPORTER;
 class SELECTION;
 class wxStaticText;

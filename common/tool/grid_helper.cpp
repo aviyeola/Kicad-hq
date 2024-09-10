@@ -41,7 +41,7 @@ GRID_HELPER::GRID_HELPER( TOOL_MANAGER* aToolMgr ) :
     m_enableSnap = true;
     m_enableSnapLine = true;
     m_enableGrid = true;
-    m_snapItem = nullptr;
+    m_snapItem = std::nullopt;
 }
 
 
@@ -162,4 +162,13 @@ VECTOR2I GRID_HELPER::Align( const VECTOR2I& aPoint, const VECTOR2D& aGrid,
 bool GRID_HELPER::canUseGrid() const
 {
     return m_enableGrid && m_toolMgr->GetView()->GetGAL()->GetGridSnapping();
+}
+
+
+std::optional<VECTOR2I> GRID_HELPER::GetSnappedPoint() const
+{
+    if( m_snapItem )
+        return m_snapItem->pos;
+
+    return std::nullopt;
 }

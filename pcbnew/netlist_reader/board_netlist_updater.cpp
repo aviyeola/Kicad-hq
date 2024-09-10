@@ -508,7 +508,11 @@ bool BOARD_NETLIST_UPDATER::updateFootprintParameters( FOOTPRINT* aPcbFootprint,
     wxString sheetfile;
     wxString fpFilters;
 
-    if( aNetlistComponent->GetProperties().count( wxT( "Sheetname" ) ) > 0 )
+    wxString humanSheetPath = aNetlistComponent->GetHumanReadablePath();
+
+    if( !humanSheetPath.empty() )
+        sheetname = humanSheetPath;
+    else if( aNetlistComponent->GetProperties().count( wxT( "Sheetname" ) ) > 0 )
         sheetname = aNetlistComponent->GetProperties().at( wxT( "Sheetname" ) );
 
     if( aNetlistComponent->GetProperties().count( wxT( "Sheetfile" ) ) > 0 )
@@ -680,7 +684,7 @@ bool BOARD_NETLIST_UPDATER::updateComponentPadConnections( FOOTPRINT* aFootprint
     bool changed = false;
 
     // At this point, the component footprint is updated.  Now update the nets.
-    PADS pads = aFootprint->Pads();
+    std::deque<PAD*>   pads = aFootprint->Pads();
     std::set<wxString> padNetnames;
 
     std::sort( pads.begin(), pads.end(),
@@ -1324,7 +1328,9 @@ bool BOARD_NETLIST_UPDATER::UpdateNetlist( NETLIST& aNetlist )
         // * it is useless because zones will be refilled after placing new footprints
         m_commit.Push( _( "Update Netlist" ), m_newFootprintsCount ? ZONE_FILL_OP  : 0 );
 
+        // Update net, netcode and netclass data after commiting the netlist
         m_board->SynchronizeNetsAndNetClasses( true );
+        m_board->GetConnectivity()->RefreshNetcodeMap( m_board );
 
         // Although m_commit will probably also set this, it's not guaranteed, and we need to make
         // sure any modification to netclasses gets persisted to project settings through a save.

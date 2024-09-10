@@ -110,20 +110,18 @@ bool CONNECTIVITY_DATA::Build( BOARD* aBoard, PROGRESS_REPORTER* aReporter )
         aReporter->KeepRefreshing( false );
     }
 
-    std::shared_ptr<NET_SETTINGS>& netSettings = aBoard->GetDesignSettings().m_NetSettings;
+    for( auto net : m_nets )
+        if ( net )
+            delete net;
+
+    m_nets.clear();
 
     m_connAlgo.reset( new CN_CONNECTIVITY_ALGO( this ) );
     m_connAlgo->Build( aBoard, aReporter );
 
-    m_netclassMap.clear();
+    m_netSettings = aBoard->GetDesignSettings().m_NetSettings;
 
-    for( NETINFO_ITEM* net : aBoard->GetNetInfo() )
-    {
-        net->SetNetClass( netSettings->GetEffectiveNetClass( net->GetNetname() ) );
-
-        if( net->GetNetClass()->GetName() != NETCLASS::Default )
-            m_netclassMap[ net->GetNetCode() ] = net->GetNetClass()->GetName();
-    }
+    RefreshNetcodeMap( aBoard );
 
     if( aReporter )
     {
@@ -140,6 +138,15 @@ bool CONNECTIVITY_DATA::Build( BOARD* aBoard, PROGRESS_REPORTER* aReporter )
     }
 
     return true;
+}
+
+
+void CONNECTIVITY_DATA::RefreshNetcodeMap( BOARD* aBoard )
+{
+    m_netcodeMap.clear();
+
+    for( NETINFO_ITEM* net : aBoard->GetNetInfo() )
+        m_netcodeMap[net->GetNetCode()] = net->GetNetname();
 }
 
 
@@ -531,7 +538,7 @@ void CONNECTIVITY_DATA::ClearRatsnest()
 
 const std::vector<BOARD_CONNECTED_ITEM*>
 CONNECTIVITY_DATA::GetConnectedItems( const BOARD_CONNECTED_ITEM *aItem,
-                                      const std::initializer_list<KICAD_T>& aTypes,
+                                      const std::vector<KICAD_T>& aTypes,
                                       bool aIgnoreNetcodes ) const
 {
     std::vector<BOARD_CONNECTED_ITEM*> rv;
@@ -562,7 +569,7 @@ CONNECTIVITY_DATA::GetConnectedItems( const BOARD_CONNECTED_ITEM *aItem,
 
 
 const std::vector<BOARD_CONNECTED_ITEM*>
-CONNECTIVITY_DATA::GetNetItems( int aNetCode, const std::initializer_list<KICAD_T>& aTypes ) const
+CONNECTIVITY_DATA::GetNetItems( int aNetCode, const std::vector<KICAD_T>& aTypes ) const
 {
     std::vector<BOARD_CONNECTED_ITEM*> items;
     items.reserve( 32 );
@@ -877,7 +884,7 @@ bool CONNECTIVITY_DATA::TestTrackEndpointDangling( PCB_TRACK* aTrack, bool aIgno
 const std::vector<BOARD_CONNECTED_ITEM*>
 CONNECTIVITY_DATA::GetConnectedItemsAtAnchor( const BOARD_CONNECTED_ITEM* aItem,
                                               const VECTOR2I& aAnchor,
-                                              const std::initializer_list<KICAD_T>& aTypes,
+                                              const std::vector<KICAD_T>& aTypes,
                                               const int& aMaxError ) const
 {
     CN_CONNECTIVITY_ALGO::ITEM_MAP_ENTRY& entry = m_connAlgo->ItemEntry( aItem );
@@ -1076,3 +1083,10 @@ const std::vector<CN_EDGE> CONNECTIVITY_DATA::GetRatsnestForComponent( FOOTPRINT
 }
 
 
+const NET_SETTINGS* CONNECTIVITY_DATA::GetNetSettings() const
+{
+    if( std::shared_ptr<NET_SETTINGS> netSettings = m_netSettings.lock() )
+        return netSettings.get();
+    else
+        return nullptr;
+}

@@ -22,10 +22,10 @@
 #include <sch_io/cadstar/sch_io_cadstar_archive.h>
 #include <io/cadstar/cadstar_parts_lib_parser.h>
 
+#include <font/fontconfig.h>
 #include <lib_symbol.h>
 #include <progress_reporter.h>
 #include <project_sch.h>
-#include <string_utf8_map.h>
 #include <sch_screen.h>
 #include <sch_sheet.h>
 #include <schematic.h>
@@ -64,9 +64,12 @@ int SCH_IO_CADSTAR_ARCHIVE::GetModifyHash() const
 SCH_SHEET* SCH_IO_CADSTAR_ARCHIVE::LoadSchematicFile( const wxString&        aFileName,
                                                       SCHEMATIC*             aSchematic,
                                                       SCH_SHEET*             aAppendToMe,
-                                                      const STRING_UTF8_MAP* aProperties )
+                                                      const std::map<std::string, UTF8>* aProperties )
 {
     wxCHECK( !aFileName.IsEmpty() && aSchematic, nullptr );
+
+    // Show the font substitution warnings
+    fontconfig::FONTCONFIG::SetReporter( &WXLOG_REPORTER::GetInstance() );
 
     SCH_SHEET* rootSheet = nullptr;
 
@@ -127,12 +130,12 @@ SCH_SHEET* SCH_IO_CADSTAR_ARCHIVE::LoadSchematicFile( const wxString&        aFi
         }
 
         // Relaod the symbol library table.
-        aSchematic->Prj().SetElem( PROJECT::ELEM_SYMBOL_LIB_TABLE, NULL );
+        aSchematic->Prj().SetElem( PROJECT::ELEM::SYMBOL_LIB_TABLE, NULL );
         PROJECT_SCH::SchSymbolLibTable( &aSchematic->Prj() );
     }
 
     // set properties to prevent save file on every symbol save
-    STRING_UTF8_MAP properties;
+    std::map<std::string, UTF8> properties;
     properties.emplace( SCH_IO_KICAD_SEXPR::PropBuffering, "" );
 
     for( LIB_SYMBOL* const& symbol : csaLoader.GetLoadedSymbols() )
@@ -141,7 +144,7 @@ SCH_SHEET* SCH_IO_CADSTAR_ARCHIVE::LoadSchematicFile( const wxString&        aFi
     sch_plugin->SaveLibrary( libFileName.GetFullPath() );
 
     // Link up all symbols in the design to the newly created library
-    for( SCH_SHEET_PATH& sheet : aSchematic->GetSheets() )
+    for( SCH_SHEET_PATH& sheet : aSchematic->BuildUnorderedSheetList() )
     {
         for( SCH_ITEM* item : sheet.LastScreen()->Items().OfType( SCH_SYMBOL_T ) )
         {
@@ -165,7 +168,7 @@ SCH_SHEET* SCH_IO_CADSTAR_ARCHIVE::LoadSchematicFile( const wxString&        aFi
 
 void SCH_IO_CADSTAR_ARCHIVE::EnumerateSymbolLib( wxArrayString&         aSymbolNameList,
                                                  const wxString&        aLibraryPath,
-                                                 const STRING_UTF8_MAP* aProperties )
+                                                 const std::map<std::string, UTF8>* aProperties )
 {
     ensureLoadedLibrary( aLibraryPath, aProperties );
 
@@ -176,7 +179,7 @@ void SCH_IO_CADSTAR_ARCHIVE::EnumerateSymbolLib( wxArrayString&         aSymbolN
 
 void SCH_IO_CADSTAR_ARCHIVE::EnumerateSymbolLib( std::vector<LIB_SYMBOL*>& aSymbolList,
                                                  const wxString&           aLibraryPath,
-                                                 const STRING_UTF8_MAP* aProperties )
+                                                 const std::map<std::string, UTF8>* aProperties )
 {
     ensureLoadedLibrary( aLibraryPath, aProperties );
 
@@ -187,7 +190,7 @@ void SCH_IO_CADSTAR_ARCHIVE::EnumerateSymbolLib( std::vector<LIB_SYMBOL*>& aSymb
 
 LIB_SYMBOL* SCH_IO_CADSTAR_ARCHIVE::LoadSymbol( const wxString&        aLibraryPath,
                                                 const wxString&        aAliasName,
-                                                const STRING_UTF8_MAP* aProperties )
+                                                const std::map<std::string, UTF8>* aProperties )
 {
     ensureLoadedLibrary( aLibraryPath, aProperties );
 
@@ -220,7 +223,7 @@ void SCH_IO_CADSTAR_ARCHIVE::GetAvailableSymbolFields( std::vector<wxString>& aN
 }
 
 
-void SCH_IO_CADSTAR_ARCHIVE::GetLibraryOptions( STRING_UTF8_MAP* aListToAppendTo ) const
+void SCH_IO_CADSTAR_ARCHIVE::GetLibraryOptions( std::map<std::string, UTF8>* aListToAppendTo ) const
 {
     ( *aListToAppendTo )["csa"] =
             UTF8( _( "Path to the CADSTAR schematic archive (*.csa) file related to this CADSTAR "
@@ -235,12 +238,15 @@ void SCH_IO_CADSTAR_ARCHIVE::GetLibraryOptions( STRING_UTF8_MAP* aListToAppendTo
 
 
 void SCH_IO_CADSTAR_ARCHIVE::ensureLoadedLibrary( const wxString& aLibraryPath,
-                                                  const STRING_UTF8_MAP* aProperties )
+                                                  const std::map<std::string, UTF8>* aProperties )
 {
     wxFileName csafn;
     wxString   fplibname = "cadstarpcblib";
 
-    if( aProperties && aProperties->count( "csa" ) )
+    // Suppress font substitution warnings
+    fontconfig::FONTCONFIG::SetReporter( nullptr );
+
+    if( aProperties && aProperties->contains( "csa" ) )
     {
         csafn = wxFileName( aProperties->at( "csa" ) );
 
@@ -279,9 +285,9 @@ void SCH_IO_CADSTAR_ARCHIVE::ensureLoadedLibrary( const wxString& aLibraryPath,
         }
     }
 
-    if( aProperties && aProperties->count( "fplib" ) )
+    if( aProperties && aProperties->contains( "fplib" ) )
     {
-        fplibname = aProperties->at( "fplib" ).wx_str();
+        fplibname = aProperties->at( "fplib" );
     }
 
     // Get timestamp

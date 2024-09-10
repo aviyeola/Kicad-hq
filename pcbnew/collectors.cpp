@@ -267,7 +267,9 @@ INSPECT_RESULT GENERAL_COLLECTOR::Inspect( EDA_ITEM* aTestItem, void* aTestData 
         break;
 
     default:
-        boardItem = dynamic_cast<BOARD_ITEM*>( aTestItem );
+        if( aTestItem->IsBOARD_ITEM() )
+            boardItem = static_cast<BOARD_ITEM*>( aTestItem );
+
         break;
     }
 
@@ -441,6 +443,7 @@ INSPECT_RESULT GENERAL_COLLECTOR::Inspect( EDA_ITEM* aTestItem, void* aTestData 
         }
         else if( aTestItem->Type() == PCB_FOOTPRINT_T )
         {
+            // Already tested above, but Coverity can't figure that out
             wxCHECK( footprint, INSPECT_RESULT::CONTINUE );
 
             if( footprint->HitTest( m_refPos, accuracy )

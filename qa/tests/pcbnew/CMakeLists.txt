@@ -47,6 +47,8 @@ set( QA_PCBNEW_SRCS
     test_save_load.cpp
     test_tracks_cleaner.cpp
     test_triangulation.cpp
+    test_multichannel.cpp
+    test_zone.cpp
     test_zone_filler.cpp
 
     drc/test_custom_rule_severities.cpp
@@ -57,6 +59,8 @@ set( QA_PCBNEW_SRCS
     drc/test_drc_copper_graphics.cpp
     drc/test_drc_copper_sliver.cpp
     drc/test_solder_mask_bridging.cpp
+    drc/test_drc_multi_netclasses.cpp
+    drc/test_drc_skew.cpp
 
     pcb_io/altium/test_altium_rule_transformer.cpp
     pcb_io/altium/test_altium_pcblib_import.cpp

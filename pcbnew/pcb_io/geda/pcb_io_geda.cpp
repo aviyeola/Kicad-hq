@@ -2,7 +2,7 @@
  * This program source code file is part of KiCad, a free EDA CAD application.
  *
  * Copyright (C) 2012 Wayne Stambaugh <stambaughw@gmail.com>
- * Copyright (C) 1992-2023 KiCad Developers, see AUTHORS.txt for contributors.
+ * Copyright (C) 1992-2024 KiCad Developers, see AUTHORS.txt for contributors.
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -32,6 +32,7 @@
 #include <math/util.h>      // for KiROUND
 
 #include <board.h>
+#include <font/fontconfig.h>
 #include <footprint.h>
 #include <pad.h>
 #include <locale_io.h>
@@ -39,6 +40,7 @@
 #include <pcb_text.h>
 #include <pcb_shape.h>
 #include <pcb_io/geda/pcb_io_geda.h>
+#include <reporter.h>
 #include <wx_filename.h>
 
 #include <wx/dir.h>
@@ -506,8 +508,8 @@ FOOTPRINT* GPCB_FPL_CACHE::parseFOOTPRINT( LINE_READER* aLineReader )
 
             std::unique_ptr<PAD> pad = std::make_unique<PAD>( footprint.get() );
 
-            static const LSET pad_front( 3, F_Cu, F_Mask, F_Paste );
-            static const LSET pad_back(  3, B_Cu, B_Mask, B_Paste );
+            static const LSET pad_front( { F_Cu, F_Mask, F_Paste } );
+            static const LSET pad_back( { B_Cu, B_Mask, B_Paste } );
 
             pad->SetShape( PAD_SHAPE::RECTANGLE );
             pad->SetAttribute( PAD_ATTRIB::SMD );
@@ -602,7 +604,7 @@ FOOTPRINT* GPCB_FPL_CACHE::parseFOOTPRINT( LINE_READER* aLineReader )
 
             pad->SetShape( PAD_SHAPE::CIRCLE );
 
-            static const LSET pad_set = LSET::AllCuMask() | LSET( 3, F_SilkS, F_Mask, B_Mask );
+            static const LSET pad_set = LSET::AllCuMask() | LSET( { F_SilkS, F_Mask, B_Mask } );
 
             pad->SetLayerSet( pad_set );
 
@@ -816,7 +818,7 @@ PCB_IO_GEDA::~PCB_IO_GEDA()
 }
 
 
-void PCB_IO_GEDA::init( const STRING_UTF8_MAP* aProperties )
+void PCB_IO_GEDA::init( const std::map<std::string, UTF8>* aProperties )
 {
     m_props = aProperties;
 }
@@ -836,7 +838,7 @@ void PCB_IO_GEDA::validateCache( const wxString& aLibraryPath, bool checkModifie
 
 FOOTPRINT* PCB_IO_GEDA::ImportFootprint( const wxString&        aFootprintPath,
                                          wxString&              aFootprintNameOut,
-                                         const STRING_UTF8_MAP* aProperties )
+                                         const std::map<std::string, UTF8>* aProperties )
 {
     wxFileName fn( aFootprintPath );
 
@@ -859,7 +861,7 @@ FOOTPRINT* PCB_IO_GEDA::ImportFootprint( const wxString&        aFootprintPath,
 
 
 void PCB_IO_GEDA::FootprintEnumerate( wxArrayString& aFootprintNames, const wxString& aLibraryPath,
-                                      bool aBestEfforts, const STRING_UTF8_MAP* aProperties )
+                                      bool aBestEfforts, const std::map<std::string, UTF8>* aProperties )
 {
     LOCALE_IO toggle;     // toggles on, then off, the C locale.
     wxDir     dir( aLibraryPath );
@@ -900,7 +902,7 @@ void PCB_IO_GEDA::FootprintEnumerate( wxArrayString& aFootprintNames, const wxSt
 
 const FOOTPRINT* PCB_IO_GEDA::getFootprint( const wxString& aLibraryPath,
                                             const wxString& aFootprintName,
-                                            const STRING_UTF8_MAP* aProperties,
+                                            const std::map<std::string, UTF8>* aProperties,
                                             bool checkModified )
 {
     LOCALE_IO   toggle;     // toggles on, then off, the C locale.
@@ -920,19 +922,13 @@ const FOOTPRINT* PCB_IO_GEDA::getFootprint( const wxString& aLibraryPath,
 }
 
 
-const FOOTPRINT* PCB_IO_GEDA::GetEnumeratedFootprint( const wxString& aLibraryPath,
-                                                      const wxString& aFootprintName,
-                                                      const STRING_UTF8_MAP* aProperties )
-{
-    return getFootprint( aLibraryPath, aFootprintName, aProperties, false );
-}
-
-
 FOOTPRINT* PCB_IO_GEDA::FootprintLoad( const wxString& aLibraryPath,
                                        const wxString& aFootprintName,
                                        bool  aKeepUUID,
-                                       const STRING_UTF8_MAP* aProperties )
+                                       const std::map<std::string, UTF8>* aProperties )
 {
+    fontconfig::FONTCONFIG::SetReporter( nullptr );
+
     const FOOTPRINT* footprint = getFootprint( aLibraryPath, aFootprintName, aProperties, true );
 
     if( footprint )
@@ -947,7 +943,7 @@ FOOTPRINT* PCB_IO_GEDA::FootprintLoad( const wxString& aLibraryPath,
 
 
 void PCB_IO_GEDA::FootprintDelete( const wxString& aLibraryPath, const wxString& aFootprintName,
-                                   const STRING_UTF8_MAP* aProperties )
+                                   const std::map<std::string, UTF8>* aProperties )
 {
     LOCALE_IO   toggle;     // toggles on, then off, the C locale.
 
@@ -965,7 +961,7 @@ void PCB_IO_GEDA::FootprintDelete( const wxString& aLibraryPath, const wxString&
 }
 
 
-bool PCB_IO_GEDA::DeleteLibrary( const wxString& aLibraryPath, const STRING_UTF8_MAP* aProperties )
+bool PCB_IO_GEDA::DeleteLibrary( const wxString& aLibraryPath, const std::map<std::string, UTF8>* aProperties )
 {
     wxFileName fn;
     fn.SetPath( aLibraryPath );

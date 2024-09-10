@@ -27,15 +27,18 @@
 #define PCB_GRID_HELPER_H
 
 #include <vector>
+
 #include <pcb_item_containers.h>
 #include <tool/grid_helper.h>
+#include <board.h>
 
+class LSET;
 class SHAPE_ARC;
 class TOOL_MANAGER;
 struct MAGNETIC_SETTINGS;
 struct PCB_SELECTION_FILTER_OPTIONS;
 
-class PCB_GRID_HELPER : public GRID_HELPER
+class PCB_GRID_HELPER : public GRID_HELPER, public BOARD_LISTENER
 {
 public:
 
@@ -62,7 +65,15 @@ public:
 
     VECTOR2I AlignToArc ( const VECTOR2I& aPoint, const SHAPE_ARC& aSeg );
 
-    VECTOR2I AlignToNearestPad( const VECTOR2I& aMousePos, PADS& aPads );
+    VECTOR2I AlignToNearestPad( const VECTOR2I& aMousePos, std::deque<PAD*>& aPads );
+
+    virtual void OnBoardItemRemoved( BOARD& aBoard, BOARD_ITEM* aBoardItem ) override
+    {
+        if( m_snapItem->item == aBoardItem )
+        {
+            m_snapItem = std::nullopt;
+        }
+    }
 
     /**
      * Chooses the "best" snap anchor around the given point, optionally taking layers from
@@ -84,10 +95,19 @@ public:
 
 
 private:
-    std::set<BOARD_ITEM*> queryVisible( const BOX2I& aArea,
-                                        const std::vector<BOARD_ITEM*>& aSkip ) const;
+    std::vector<BOARD_ITEM*> queryVisible( const BOX2I&                    aArea,
+                                           const std::vector<BOARD_ITEM*>& aSkip ) const;
 
     ANCHOR* nearestAnchor( const VECTOR2I& aPos, int aFlags, LSET aMatchLayers );
+
+
+    /**
+     * computeAnchors inserts the local anchor points in to the grid helper for the specified
+     * container of board items, including points implied by intersections or other relationships
+     * between the items.
+     */
+    void computeAnchors( const std::vector<BOARD_ITEM*>& aItems, const VECTOR2I& aRefPos,
+                         bool aFrom, const PCB_SELECTION_FILTER_OPTIONS* aSelectionFilter );
 
     /**
      * computeAnchors inserts the local anchor points in to the grid helper for the specified
@@ -97,8 +117,8 @@ private:
      * @param aRefPos The point for which to compute the anchors (if used by the component)
      * @param aFrom Is this for an anchor that is designating a source point (aFrom=true) or not
      */
-    void computeAnchors( BOARD_ITEM* aItem, const VECTOR2I& aRefPos, bool aFrom = false,
-                         const PCB_SELECTION_FILTER_OPTIONS* aSelectionFilter = nullptr );
+    void computeAnchors( BOARD_ITEM* aItem, const VECTOR2I& aRefPos, bool aFrom,
+                         const PCB_SELECTION_FILTER_OPTIONS* aSelectionFilter );
 
 private:
     MAGNETIC_SETTINGS*     m_magneticSettings;

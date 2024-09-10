@@ -29,6 +29,7 @@
 #include <board.h>
 #include <build_version.h>
 #include <core/ignore.h>
+#include <font/fontconfig.h>
 #include <pad.h>
 #include <pcb_group.h>
 #include <pcb_generator.h>
@@ -169,10 +170,11 @@ void CLIPBOARD_IO::SaveSelection( const PCB_SELECTION& aSelected, bool isFootpri
 
         for( EDA_ITEM* item : aSelected )
         {
-            BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( item );
-            BOARD_ITEM* copy = nullptr;
+            if( !item->IsBOARD_ITEM() )
+                continue;
 
-            wxCHECK2( boardItem, continue );
+            BOARD_ITEM* boardItem = static_cast<BOARD_ITEM*>( item );
+            BOARD_ITEM* copy = nullptr;
 
             if( PCB_FIELD* field = dynamic_cast<PCB_FIELD*>( item ) )
             {
@@ -282,7 +284,10 @@ void CLIPBOARD_IO::SaveSelection( const PCB_SELECTION& aSelected, bool isFootpri
 
         for( EDA_ITEM* item : aSelected )
         {
-            BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( item );
+            if( !item->IsBOARD_ITEM() )
+                continue;
+
+            BOARD_ITEM* boardItem = static_cast<BOARD_ITEM*>( item );
             BOARD_ITEM* copy = nullptr;
 
             wxCHECK2( boardItem, continue );
@@ -457,7 +462,7 @@ BOARD_ITEM* CLIPBOARD_IO::Parse()
 
 
 void CLIPBOARD_IO::SaveBoard( const wxString& aFileName, BOARD* aBoard,
-                              const STRING_UTF8_MAP* aProperties )
+                              const std::map<std::string, UTF8>* aProperties )
 {
     init( aProperties );
 
@@ -502,11 +507,13 @@ void CLIPBOARD_IO::SaveBoard( const wxString& aFileName, BOARD* aBoard,
 
 
 BOARD* CLIPBOARD_IO::LoadBoard( const wxString& aFileName, BOARD* aAppendToMe,
-                                const STRING_UTF8_MAP* aProperties, PROJECT* aProject )
+                                const std::map<std::string, UTF8>* aProperties, PROJECT* aProject )
 {
     std::string result;
 
     wxLogNull doNotLog; // disable logging of failed clipboard actions
+
+    fontconfig::FONTCONFIG::SetReporter( nullptr );
 
     auto clipboard = wxTheClipboard;
     wxClipboardLocker clipboardLock( clipboard );

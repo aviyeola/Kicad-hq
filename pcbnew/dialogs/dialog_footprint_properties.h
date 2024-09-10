@@ -36,6 +36,7 @@
 
 class PCB_EDIT_FRAME;
 class PANEL_FP_PROPERTIES_3D_MODEL;
+class PANEL_EMBEDDED_FILES;
 
 class DIALOG_FOOTPRINT_PROPERTIES: public DIALOG_FOOTPRINT_PROPERTIES_BASE
 {
@@ -72,7 +73,11 @@ private:
     void OnAddField( wxCommandEvent&  ) override;
     void OnDeleteField( wxCommandEvent&  ) override;
     void OnUpdateUI( wxUpdateUIEvent&  ) override;
-    void OnPageChange( wxNotebookEvent& event ) override;
+    void OnPageChanging( wxNotebookEvent& event ) override;
+    void OnCombobox( wxCommandEvent& event ) override;
+    void OnText( wxCommandEvent& event ) override;
+    void OnChoice( wxCommandEvent& event ) override;
+    void OnCheckBox( wxCommandEvent& event ) override;
 
     void adjustGridColumns();
 
@@ -106,6 +111,7 @@ private:
 
     wxSize                           m_gridSize;
     wxSize                           m_lastRequestedSize;
+    PANEL_EMBEDDED_FILES*            m_embeddedFiles;
 };
 
 

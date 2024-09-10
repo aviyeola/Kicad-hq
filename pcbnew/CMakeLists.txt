@@ -107,7 +107,7 @@ set( PCBNEW_DIALOGS
     dialogs/dialog_import_settings.cpp
     dialogs/dialog_import_settings_base.cpp
     dialogs/dialog_imported_layers_base.cpp
-    dialogs/dialog_imported_layers.cpp
+        dialogs/dialog_map_layers.cpp
     dialogs/dialog_rule_area_properties.cpp
     dialogs/dialog_rule_area_properties_base.cpp
     dialogs/dialog_layer_selection_base.cpp
@@ -150,6 +150,10 @@ set( PCBNEW_DIALOGS
     dialogs/dialog_unused_pad_layers_base.cpp
     dialogs/dialog_update_pcb.cpp
     dialogs/dialog_update_pcb_base.cpp
+    dialogs/dialog_multichannel_generate_rule_areas_base.cpp
+    dialogs/dialog_multichannel_generate_rule_areas.cpp
+    dialogs/dialog_multichannel_repeat_layout_base.cpp
+    dialogs/dialog_multichannel_repeat_layout.cpp
     dialogs/panel_pcb_display_options.cpp
     dialogs/panel_pcb_display_options_base.cpp
     dialogs/panel_edit_options.cpp
@@ -328,6 +332,7 @@ set( PCBNEW_CLASS_SRCS
     grid_layer_box_helpers.cpp
     grid_layer_box_helpers.h
     initpcb.cpp
+    layer_pairs.cpp
     load_select_footprint.cpp
     menubar_footprint_editor.cpp
     menubar_pcb_editor.cpp
@@ -384,6 +389,7 @@ set( PCBNEW_CLASS_SRCS
     tools/zone_filler_tool.cpp
     tools/generator_tool.cpp
     tools/generator_tool_pns_proxy.cpp
+    tools/multichannel_tool.cpp
 
     footprint_preview_panel.cpp
     footprint_tree_pane.cpp

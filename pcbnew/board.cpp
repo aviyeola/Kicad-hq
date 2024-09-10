@@ -38,6 +38,8 @@
 #include <connectivity/connectivity_data.h>
 #include <convert_shape_list_to_polygon.h>
 #include <footprint.h>
+#include <font/outline_font.h>
+#include <lset.h>
 #include <pcb_base_frame.h>
 #include <pcb_track.h>
 #include <pcb_marker.h>
@@ -81,11 +83,15 @@ BOARD::BOARD() :
         m_project( nullptr ),
         m_userUnits( EDA_UNITS::MILLIMETRES ),
         m_designSettings( new BOARD_DESIGN_SETTINGS( nullptr, "board.design_settings" ) ),
-        m_NetInfo( this )
+        m_NetInfo( this ),
+        m_embedFonts( false )
 {
     // A too small value do not allow connecting 2 shapes (i.e. segments) not exactly connected
     // A too large value do not allow safely connecting 2 shapes like very short segments.
     m_outlinesChainingEpsilon = pcbIUScale.mmToIU( DEFAULT_CHAINING_EPSILON_MM );
+
+    m_DRCMaxClearance = 0;
+    m_DRCMaxPhysicalClearance = 0;
 
     // we have not loaded a board yet, assume latest until then.
     m_fileFormatVersionAtLoad = LEGACY_BOARD_FILE_VERSION;
@@ -96,9 +102,13 @@ BOARD::BOARD() :
 
         if( IsCopperLayer( layer ) )
             m_layers[layer].m_type = LT_SIGNAL;
+        else if( layer >= User_1 && layer <= User_9 )
+            m_layers[layer].m_type = LT_AUX;
         else
             m_layers[layer].m_type = LT_UNDEFINED;
     }
+
+    recalcOpposites();
 
     // Creates a zone to show sloder mask bridges created by a min web value
     // it it just to show them
@@ -116,8 +126,9 @@ BOARD::BOARD() :
     BOARD_DESIGN_SETTINGS& bds = GetDesignSettings();
 
     // Initialize default netclass.
-    bds.m_NetSettings->m_DefaultNetClass = std::make_shared<NETCLASS>( NETCLASS::Default );
-    bds.m_NetSettings->m_DefaultNetClass->SetDescription( _( "This is the default net class." ) );
+    bds.m_NetSettings->SetDefaultNetclass( std::make_shared<NETCLASS>( NETCLASS::Default ) );
+    bds.m_NetSettings->GetDefaultNetclass()->SetDescription(
+            _( "This is the default net class." ) );
 
     bds.UseCustomTrackViaSize( false );
 
@@ -209,11 +220,10 @@ void BOARD::SetProject( PROJECT* aProject, bool aReferenceOnly )
             std::shared_ptr<NET_SETTINGS>  legacySettings  = GetDesignSettings().m_NetSettings;
             std::shared_ptr<NET_SETTINGS>& projectSettings = project.NetSettings();
 
-            projectSettings->m_DefaultNetClass = legacySettings->m_DefaultNetClass;
-            projectSettings->m_NetClasses      = legacySettings->m_NetClasses;
-            projectSettings->m_NetClassPatternAssignments =
-                    std::move( legacySettings->m_NetClassPatternAssignments );
-            projectSettings->m_NetClassPatternAssignmentCache.clear();
+            projectSettings->SetDefaultNetclass( legacySettings->GetDefaultNetclass() );
+            projectSettings->SetNetclasses( legacySettings->GetNetclasses() );
+            projectSettings->SetNetclassPatternAssignments(
+                    std::move( legacySettings->GetNetclassPatternAssignments() ) );
         }
 
         // Now update the DesignSettings' netclass pointer to point into the project.
@@ -492,8 +502,10 @@ void BOARD::Move( const VECTOR2I& aMoveVector ) // overload
     INSPECTOR_FUNC inspector =
             [&] ( EDA_ITEM* item, void* testData )
             {
-                if( BOARD_ITEM* board_item = dynamic_cast<BOARD_ITEM*>( item ) )
+                if( item->IsBOARD_ITEM() )
                 {
+                    BOARD_ITEM* board_item = static_cast<BOARD_ITEM*>( item );
+
                     // aMoveVector was snapshotted, don't need "data".
                     // Only move the top level group
                     if( !board_item->GetParentGroup() && !board_item->GetParentFootprint() )
@@ -534,6 +546,7 @@ bool BOARD::SetLayerDescr( PCB_LAYER_ID aIndex, const LAYER& aLayer )
     if( unsigned( aIndex ) < arrayDim( m_layers ) )
     {
         m_layers[ aIndex ] = aLayer;
+        recalcOpposites();
         return true;
     }
 
@@ -579,16 +592,18 @@ const wxString BOARD::GetLayerName( PCB_LAYER_ID aLayer ) const
 
 bool BOARD::SetLayerName( PCB_LAYER_ID aLayer, const wxString& aLayerName )
 {
-    wxCHECK( !aLayerName.IsEmpty(), false );
-
-    // no quote chars in the name allowed
-    if( aLayerName.Find( wxChar( '"' ) ) != wxNOT_FOUND )
-        return false;
-
-    if( IsLayerEnabled( aLayer ) )
+    if( !aLayerName.IsEmpty() )
     {
-        m_layers[aLayer].m_userName = aLayerName;
-        return true;
+        // no quote chars in the name allowed
+        if( aLayerName.Find( wxChar( '"' ) ) != wxNOT_FOUND )
+            return false;
+
+        if( IsLayerEnabled( aLayer ) )
+        {
+            m_layers[aLayer].m_userName = aLayerName;
+            recalcOpposites();
+            return true;
+        }
     }
 
     return false;
@@ -597,24 +612,24 @@ bool BOARD::SetLayerName( PCB_LAYER_ID aLayer, const wxString& aLayerName )
 
 LAYER_T BOARD::GetLayerType( PCB_LAYER_ID aLayer ) const
 {
-    if( !IsCopperLayer( aLayer ) )
-        return LT_SIGNAL;
-
     if( IsLayerEnabled( aLayer ) )
         return m_layers[aLayer].m_type;
 
-    return LT_SIGNAL;
+    if( aLayer >= User_1 && aLayer <= User_9 )
+        return LT_AUX;
+    else if( IsCopperLayer( aLayer ) )
+        return LT_SIGNAL;
+    else
+        return LT_UNDEFINED;
 }
 
 
 bool BOARD::SetLayerType( PCB_LAYER_ID aLayer, LAYER_T aLayerType )
 {
-    if( !IsCopperLayer( aLayer ) )
-        return false;
-
     if( IsLayerEnabled( aLayer ) )
     {
         m_layers[aLayer].m_type = aLayerType;
+        recalcOpposites();
         return true;
     }
 
@@ -631,22 +646,90 @@ const char* LAYER::ShowType( LAYER_T aType )
     case LT_POWER:  return "power";
     case LT_MIXED:  return "mixed";
     case LT_JUMPER: return "jumper";
+    case LT_AUX:    return "auxiliary";
+    case LT_FRONT:  return "front";
+    case LT_BACK:   return "back";
     }
 }
 
 
 LAYER_T LAYER::ParseType( const char* aType )
 {
-    if( strcmp( aType, "signal" ) == 0 )
-        return LT_SIGNAL;
-    else if( strcmp( aType, "power" ) == 0 )
-        return LT_POWER;
-    else if( strcmp( aType, "mixed" ) == 0 )
-        return LT_MIXED;
-    else if( strcmp( aType, "jumper" ) == 0 )
-        return LT_JUMPER;
-    else
-        return LT_UNDEFINED;
+    if(      strcmp( aType, "signal" ) == 0 )    return LT_SIGNAL;
+    else if( strcmp( aType, "power" ) == 0 )     return LT_POWER;
+    else if( strcmp( aType, "mixed" ) == 0 )     return LT_MIXED;
+    else if( strcmp( aType, "jumper" ) == 0 )    return LT_JUMPER;
+    else if( strcmp( aType, "auxiliary" ) == 0 ) return LT_AUX;
+    else if( strcmp( aType, "front" ) == 0 )     return LT_FRONT;
+    else if( strcmp( aType, "back" ) == 0 )      return LT_BACK;
+    else                                         return LT_UNDEFINED;
+}
+
+
+void BOARD::recalcOpposites()
+{
+    for( int layer = F_Cu; layer < User_9; ++layer )
+        m_layers[layer].m_opposite = ::FlipLayer( ToLAYER_ID( layer ), GetCopperLayerCount() );
+
+    // Match up similary-named front/back user layers
+    for( int layer = User_1; layer <= User_9; ++layer )
+    {
+        if( m_layers[layer].m_opposite != layer )   // already paired
+            continue;
+
+        if( m_layers[layer].m_type != LT_FRONT )
+            continue;
+
+        wxString principalName = m_layers[layer].m_userName.AfterFirst( '.' );
+
+        for( int ii = User_1; ii <= User_9; ++ii )
+        {
+            if( ii == layer )                      // can't pair with self
+                continue;
+
+            if( m_layers[ii].m_opposite != ii )    // already paired
+                continue;
+
+            if( m_layers[ii].m_type != LT_BACK )
+                continue;
+
+            wxString candidate = m_layers[ii].m_userName.AfterFirst( '.' );
+
+            if( !candidate.IsEmpty() && candidate == principalName )
+            {
+                m_layers[layer].m_opposite = ii;
+                m_layers[ii].m_opposite = layer;
+                break;
+            }
+        }
+    }
+
+    // Match up non-custom-named consecutive front/back user layer pairs
+    for( int layer = User_1; layer < User_9; ++layer )
+    {
+        int next = layer + 1;
+
+        // ignore already-matched layers
+        if( m_layers[layer].m_opposite != layer || m_layers[next].m_opposite != next )
+            continue;
+
+        // ignore layer pairs that aren't consecutive front/back
+        if( m_layers[layer].m_type != LT_FRONT || m_layers[next].m_type != LT_BACK )
+            continue;
+
+        if( m_layers[layer].m_userName != m_layers[layer].m_name
+                && m_layers[next].m_userName != m_layers[next].m_name )
+        {
+            m_layers[layer].m_opposite = next;
+            m_layers[next].m_opposite = layer;
+        }
+    }
+}
+
+
+PCB_LAYER_ID BOARD::FlipLayer( PCB_LAYER_ID aLayer ) const
+{
+    return ToLAYER_ID( m_layers[aLayer].m_opposite );
 }
 
 
@@ -874,6 +957,26 @@ void BOARD::CacheTriangulation( PROGRESS_REPORTER* aReporter, const std::vector<
                 aReporter->KeepRefreshing();
 
             status = ret.wait_for( std::chrono::milliseconds( 250 ) );
+        }
+    }
+}
+
+
+void BOARD::FixupEmbeddedData()
+{
+    for( FOOTPRINT* footprint : m_footprints )
+    {
+        for( auto& [filename, embeddedFile] : footprint->EmbeddedFileMap() )
+        {
+            EMBEDDED_FILES::EMBEDDED_FILE* file = GetEmbeddedFile( filename );
+
+            if( file )
+            {
+                embeddedFile->compressedEncodedData = file->compressedEncodedData;
+                embeddedFile->decompressedData = file->decompressedData;
+                embeddedFile->data_sha = file->data_sha;
+                embeddedFile->is_valid = file->is_valid;
+            }
         }
     }
 }
@@ -1204,7 +1307,7 @@ void BOARD::RemoveAll( std::initializer_list<KICAD_T> aTypes )
 }
 
 
-wxString BOARD::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString BOARD::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
     return wxString::Format( _( "PCB" ) );
 }
@@ -1575,9 +1678,6 @@ BOX2I BOARD::ComputeBoundingBox( bool aBoardEdgesOnly, bool aIncludeHiddenText )
     // Check footprints
     for( FOOTPRINT* footprint : m_footprints )
     {
-        if( !( footprint->GetLayerSet() & visible ).any() )
-            continue;
-
         if( aBoardEdgesOnly )
         {
             for( const BOARD_ITEM* edge : footprint->GraphicalItems() )
@@ -1586,7 +1686,7 @@ BOX2I BOARD::ComputeBoundingBox( bool aBoardEdgesOnly, bool aIncludeHiddenText )
                     bbox.Merge( edge->GetBoundingBox() );
             }
         }
-        else
+        else if( ( footprint->GetLayerSet() & visible ).any() )
         {
             bbox.Merge( footprint->GetBoundingBox( true, aIncludeHiddenText ) );
         }
@@ -1939,7 +2039,9 @@ void BOARD::SynchronizeNetsAndNetClasses( bool aResetTrackAndViaSizes )
         return;
 
     BOARD_DESIGN_SETTINGS&     bds = GetDesignSettings();
-    std::shared_ptr<NETCLASS>& defaultNetClass = bds.m_NetSettings->m_DefaultNetClass;
+    const std::shared_ptr<NETCLASS>& defaultNetClass = bds.m_NetSettings->GetDefaultNetclass();
+
+    bds.m_NetSettings->ClearAllCaches();
 
     for( NETINFO_ITEM* net : m_NetInfo )
         net->SetNetClass( bds.m_NetSettings->GetEffectiveNetClass( net->GetNetname() ) );
@@ -2188,9 +2290,12 @@ std::tuple<int, double, double> BOARD::GetTrackLength( const PCB_TRACK& aTrack )
     BOARD_STACKUP&    stackup      = GetDesignSettings().GetStackupDescriptor();
     bool              useHeight    = GetDesignSettings().m_UseHeightForLengthCalcs;
 
-    for( BOARD_CONNECTED_ITEM* item : connectivity->GetConnectedItems(
-            static_cast<const BOARD_CONNECTED_ITEM*>( &aTrack ),
-            { PCB_TRACE_T, PCB_ARC_T, PCB_VIA_T, PCB_PAD_T } ) )
+    static const std::vector<KICAD_T> baseConnectedTypes = { PCB_TRACE_T,
+                                                             PCB_ARC_T,
+                                                             PCB_VIA_T,
+                                                             PCB_PAD_T };
+
+    for( BOARD_CONNECTED_ITEM* item : connectivity->GetConnectedItems( &aTrack, baseConnectedTypes ) )
     {
         count++;
 
@@ -2395,18 +2500,21 @@ bool BOARD::GetBoardPolygonOutlines( SHAPE_POLY_SET& aOutlines,
                 SHAPE_POLY_SET hole;
                 pad->TransformHoleToPolygon( hole, 0, GetDesignSettings().m_MaxError, ERROR_INSIDE );
 
-                // Add this pad hole to the main outline
-                // But we can have more than one main outline (i.e. more than one board), so
-                // search the right main outline i.e. the outline that contains the pad hole
-                SHAPE_LINE_CHAIN& pad_hole = hole.Outline( 0 );
-                const VECTOR2I holePt = pad_hole.CPoint( 0 );
-
-                for( int jj = 0; jj < aOutlines.OutlineCount(); ++jj )
+                if( hole.OutlineCount() > 0 )   // can be not the case for malformed NPTH holes
                 {
-                    if( aOutlines.Outline( jj ).PointInside( holePt ) )
+                    // Add this pad hole to the main outline
+                    // But we can have more than one main outline (i.e. more than one board), so
+                    // search the right main outline i.e. the outline that contains the pad hole
+                    SHAPE_LINE_CHAIN& pad_hole = hole.Outline( 0 );
+                    const VECTOR2I holePt = pad_hole.CPoint( 0 );
+
+                    for( int jj = 0; jj < aOutlines.OutlineCount(); ++jj )
                     {
-                        aOutlines.AddHole( pad_hole, jj );
-                        break;
+                        if( aOutlines.Outline( jj ).PointInside( holePt ) )
+                        {
+                            aOutlines.AddHole( pad_hole, jj );
+                            break;
+                        }
                     }
                 }
             }
@@ -2417,6 +2525,56 @@ bool BOARD::GetBoardPolygonOutlines( SHAPE_POLY_SET& aOutlines,
     aOutlines.Simplify( SHAPE_POLY_SET::PM_STRICTLY_SIMPLE );
 
     return success;
+}
+
+
+EMBEDDED_FILES* BOARD::GetEmbeddedFiles()
+{
+    if( IsFootprintHolder() )
+        return static_cast<EMBEDDED_FILES*>( GetFirstFootprint() );
+
+    return static_cast<EMBEDDED_FILES*>( this );
+}
+
+
+const EMBEDDED_FILES* BOARD::GetEmbeddedFiles() const
+{
+    if( IsFootprintHolder() )
+        return static_cast<const EMBEDDED_FILES*>( GetFirstFootprint() );
+
+    return static_cast<const EMBEDDED_FILES*>( this );
+}
+
+
+void BOARD::EmbedFonts()
+{
+    std::set<KIFONT::OUTLINE_FONT*> fonts;
+
+    for( BOARD_ITEM* item : Drawings() )
+    {
+        if( EDA_TEXT* text = dynamic_cast<EDA_TEXT*>( item ) )
+        {
+            KIFONT::FONT* font = text->GetFont();
+
+            if( !font || font->IsStroke() )
+                continue;
+
+            using EMBEDDING_PERMISSION = KIFONT::OUTLINE_FONT::EMBEDDING_PERMISSION;
+            auto* outline = static_cast<KIFONT::OUTLINE_FONT*>( font );
+
+            if( outline->GetEmbeddingPermission() == EMBEDDING_PERMISSION::EDITABLE
+                || outline->GetEmbeddingPermission() == EMBEDDING_PERMISSION::INSTALLABLE )
+            {
+                fonts.insert( outline );
+            }
+        }
+    }
+
+    for( KIFONT::OUTLINE_FONT* font : fonts )
+    {
+        auto file = GetEmbeddedFiles()->AddFile( font->GetFileName(), false );
+        file->type = EMBEDDED_FILES::EMBEDDED_FILE::FILE_TYPE::FONT;
+    }
 }
 
 
@@ -2662,8 +2820,10 @@ BOARD::GroupLegalOpsField BOARD::GroupLegalOps( const PCB_SELECTION& selection )
 
     for( EDA_ITEM* item : selection )
     {
-        if( BOARD_ITEM* board_item = dynamic_cast<BOARD_ITEM*>( item ) )
+        if( item->IsBOARD_ITEM() )
         {
+            BOARD_ITEM* board_item = static_cast<BOARD_ITEM*>( item );
+
             if( board_item->Type() == PCB_GROUP_T )
                 hasGroup = true;
 

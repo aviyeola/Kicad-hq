@@ -83,10 +83,10 @@ public:
     {
     }
 
-    KICAD_T Type() override // from _ELEM
+    PROJECT::ELEM ProjectElementType() override // from _ELEM
     {
         // Doesn't really matter what this is
-        return FP_LIB_TABLE_T;
+        return PROJECT::ELEM::FPTBL;
     }
 
 private:
@@ -231,19 +231,6 @@ BOOST_AUTO_TEST_CASE( EmptyWithFallback )
 
     // But it's not empty if we include the fallback
     BOOST_CHECK_EQUAL( false, table.IsEmpty( true ) );
-}
-
-
-/**
- * Check table clearing function
- */
-BOOST_AUTO_TEST_CASE( Clear )
-{
-    m_mainTableNoFb.Clear();
-
-    // Tables start out empty
-    BOOST_CHECK_EQUAL( m_mainTableNoFb.GetCount(), 0 );
-    BOOST_CHECK_EQUAL( true, m_mainTableNoFb.IsEmpty() );
 }
 
 

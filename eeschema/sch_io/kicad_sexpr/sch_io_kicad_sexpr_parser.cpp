@@ -31,14 +31,17 @@
 #include <fmt/format.h>
 #define wxUSE_BASE64 1
 #include <wx/base64.h>
+#include <wx/log.h>
 #include <wx/mstream.h>
 #include <wx/tokenzr.h>
 
 #include <base_units.h>
 #include <lib_id.h>
 #include <sch_pin.h>
-#include <math/util.h>                           // KiROUND, Clamp
+#include <math/util.h>                           // KiROUND
 #include <font/font.h>
+#include <font/fontconfig.h>
+#include <pgm_base.h>
 #include <string_utils.h>
 #include <sch_bitmap.h>
 #include <sch_bus_entry.h>
@@ -272,6 +275,13 @@ LIB_SYMBOL* SCH_IO_KICAD_SEXPR_PARSER::ParseSymbol( LIB_SYMBOL_MAP& aSymbolLibMa
                                              GetTokenString( CurTok() ) );
             THROW_PARSE_ERROR( msg, CurSource(), CurLine(), CurLineNumber(), CurOffset() );
         }
+    }
+
+    for( auto& [text, params] : m_fontTextMap )
+    {
+        text->SetFont( KIFONT::FONT::GetFont( std::get<0>( params ), std::get<1>( params ),
+                                              std::get<2>( params ),
+                                              newSymbol->GetEmbeddedFiles()->UpdateFontFiles() ) );
     }
 
     return newSymbol;
@@ -534,6 +544,31 @@ LIB_SYMBOL* SCH_IO_KICAD_SEXPR_PARSER::parseLibSymbol( LIB_SYMBOL_MAP& aSymbolLi
             symbol->AddDrawItem( item, false );
             break;
 
+        case T_embedded_fonts:
+        {
+            symbol->SetAreFontsEmbedded( parseBool() );
+            NeedRIGHT();
+            break;
+        }
+
+        case T_embedded_files:
+        {
+            EMBEDDED_FILES_PARSER embeddedFilesParser( reader );
+            embeddedFilesParser.SyncLineReaderWith( *this );
+
+            try
+            {
+                embeddedFilesParser.ParseEmbedded( symbol->GetEmbeddedFiles() );
+            }
+            catch( const IO_ERROR& e )
+            {
+                wxLogError( e.What() );
+            }
+
+            SyncLineReaderWith( embeddedFilesParser );
+            break;
+        }
+
         default:
             Expecting( "pin_names, pin_numbers, arc, bezier, circle, pin, polyline, "
                        "rectangle, or text" );
@@ -575,7 +610,7 @@ int SCH_IO_KICAD_SEXPR_PARSER::parseInternalUnits()
     // the system.  Limit values to the largest that can be displayed on the screen.
     constexpr double int_limit = std::numeric_limits<int>::max() * 0.7071; // 0.7071 = roughly 1/sqrt(2)
 
-    return KiROUND( Clamp<double>( -int_limit, retval, int_limit ) );
+    return KiROUND( std::clamp( retval, -int_limit, int_limit ) );
 }
 
 
@@ -585,7 +620,7 @@ int SCH_IO_KICAD_SEXPR_PARSER::parseInternalUnits( const char* aExpected )
 
     constexpr double int_limit = std::numeric_limits<int>::max() * 0.7071;
 
-    return KiROUND( Clamp<double>( -int_limit, retval, int_limit ) );
+    return KiROUND( std::clamp( retval, -int_limit, int_limit ) );
 }
 
 
@@ -641,7 +676,7 @@ void SCH_IO_KICAD_SEXPR_PARSER::parseFill( FILL_PARAMS& aFill )
             color.r = parseInt( "red" ) / 255.0;
             color.g = parseInt( "green" ) / 255.0;
             color.b = parseInt( "blue" ) / 255.0;
-            color.a = Clamp( parseDouble( "alpha" ), 0.0, 1.0 );
+            color.a = std::clamp( parseDouble( "alpha" ), 0.0, 1.0 );
             aFill.m_Color = color;
             NeedRIGHT();
             break;
@@ -719,14 +754,14 @@ void SCH_IO_KICAD_SEXPR_PARSER::parseEDA_TEXT( EDA_TEXT* aText, bool aConvertOve
 
                 case T_italic:
                     italic = parseMaybeAbsentBool( true );
-                    aText->SetItalic( italic );
+                    aText->SetItalicFlag( italic );
                     break;
 
                 case T_color:
                     color.r = parseInt( "red" ) / 255.0;
                     color.g = parseInt( "green" ) / 255.0;
                     color.b = parseInt( "blue" ) / 255.0;
-                    color.a = Clamp( parseDouble( "alpha" ), 0.0, 1.0 );
+                    color.a = std::clamp( parseDouble( "alpha" ), 0.0, 1.0 );
                     aText->SetTextColor( color );
                     NeedRIGHT();
                     break;
@@ -742,7 +777,7 @@ void SCH_IO_KICAD_SEXPR_PARSER::parseEDA_TEXT( EDA_TEXT* aText, bool aConvertOve
             }
 
             if( !faceName.IsEmpty() )
-                aText->SetFont( KIFONT::FONT::GetFont( faceName, bold, italic ) );
+                m_fontTextMap[aText] = { faceName, bold, italic };
 
             break;
 
@@ -1315,7 +1350,7 @@ SCH_SHAPE* SCH_IO_KICAD_SEXPR_PARSER::parseSymbolBezier()
         }
     }
 
-    bezier->RebuildBezierToSegmentsPointsList( bezier->GetWidth() );
+    bezier->RebuildBezierToSegmentsPointsList( bezier->GetPenWidth() / 2 );
 
     return bezier.release();
 }
@@ -2755,10 +2790,48 @@ void SCH_IO_KICAD_SEXPR_PARSER::ParseSchematic( SCH_SHEET* aSheet, bool aIsCopya
             parseBusAlias( screen );
             break;
 
+        case T_embedded_fonts:
+        {
+            SCHEMATIC* schematic = screen->Schematic();
+
+            if( !schematic )
+                THROW_PARSE_ERROR( _( "No schematic object" ), CurSource(), CurLine(),
+                                   CurLineNumber(), CurOffset() );
+
+            schematic->GetEmbeddedFiles()->SetAreFontsEmbedded( parseBool() );
+            NeedRIGHT();
+            break;
+        }
+
+        case T_embedded_files:
+        {
+            SCHEMATIC* schematic = screen->Schematic();
+
+            if( !schematic )
+                THROW_PARSE_ERROR( _( "No schematic object" ), CurSource(), CurLine(),
+                                   CurLineNumber(), CurOffset() );
+
+            EMBEDDED_FILES_PARSER embeddedFilesParser( reader );
+            embeddedFilesParser.SyncLineReaderWith( *this );
+
+            try
+            {
+                embeddedFilesParser.ParseEmbedded( schematic->GetEmbeddedFiles() );
+            }
+            catch( const PARSE_ERROR& e )
+            {
+                wxLogError( e.What() );
+            }
+
+            SyncLineReaderWith( embeddedFilesParser );
+            break;
+        }
+
+
         default:
-            Expecting( "symbol, paper, page, title_block, bitmap, sheet, junction, no_connect, "
-                       "bus_entry, line, bus, text, label, class_label, global_label, "
-                       "hierarchical_label, symbol_instances, rule_area, or bus_alias" );
+            Expecting( "bitmap, bus, bus_alias, bus_entry, class_label, embedded_files, global_label, "
+                       "hierarchical_label, junction, label, line, no_connect, page, paper, rule_area, "
+                       "sheet, symbol, symbol_instances, text, title_block" );
         }
     }
 
@@ -2771,6 +2844,26 @@ void SCH_IO_KICAD_SEXPR_PARSER::ParseSchematic( SCH_SHEET* aSheet, bool aIsCopya
     }
 
     screen->UpdateLocalLibSymbolLinks();
+    screen->FixupEmbeddedData();
+
+    SCHEMATIC* schematic = screen->Schematic();
+
+    if( !schematic )
+        THROW_PARSE_ERROR( _( "No schematic object" ), CurSource(), CurLine(),
+                            CurLineNumber(), CurOffset() );
+
+    for( auto& [text, params] : m_fontTextMap )
+    {
+        text->SetFont( KIFONT::FONT::GetFont( std::get<0>( params ), std::get<1>( params ),
+                                              std::get<2>( params ),
+                                              schematic->GetEmbeddedFiles()->UpdateFontFiles() ) );
+    }
+
+    // When loading the schematic, take a moment to cache the fonts so that the font
+    // picker can show the embedded fonts immediately.
+    std::vector<std::string> fontNames;
+    Fontconfig()->ListFonts( fontNames, std::string( Pgm().GetLanguageTag().utf8_str() ),
+                             schematic->GetEmbeddedFiles()->GetFontFiles(), true );
 
     if( m_requiredVersion < 20200828 )
         screen->SetLegacySymbolInstanceData();
@@ -2902,7 +2995,9 @@ SCH_SYMBOL* SCH_IO_KICAD_SEXPR_PARSER::parseSchematicSymbol()
             break;
 
         case T_convert:
-            symbol->SetBodyStyle( parseInt( "symbol body style" ) );
+            // Use SetBodyStyleUnconditional() because the full symbol properties
+            // (including the corresponding LIB_SYMBOL) are not known
+            symbol->SetBodyStyleUnconditional( parseInt( "symbol body style" ) );
             NeedRIGHT();
             break;
 
@@ -3497,7 +3592,7 @@ SCH_JUNCTION* SCH_IO_KICAD_SEXPR_PARSER::parseJunction()
             color.r = parseInt( "red" ) / 255.0;
             color.g = parseInt( "green" ) / 255.0;
             color.b = parseInt( "blue" ) / 255.0;
-            color.a = Clamp( parseDouble( "alpha" ), 0.0, 1.0 );
+            color.a = std::clamp( parseDouble( "alpha" ), 0.0, 1.0 );
 
             junction->SetColor( color );
             NeedRIGHT();
@@ -3946,7 +4041,13 @@ SCH_RULE_AREA* SCH_IO_KICAD_SEXPR_PARSER::parseSchRuleArea()
         case T_polyline:
         {
             std::unique_ptr<SCH_SHAPE> poly( parseSchPolyLine() );
-            ruleArea->SetPolyShape( poly->GetPolyShape() );
+            SHAPE_POLY_SET& sch_rule_poly = poly->GetPolyShape();
+
+            // The polygon must be closed, it is a schematic closed polyline:
+            sch_rule_poly.Outline(0).SetClosed( true );
+
+            ruleArea->SetPolyShape( sch_rule_poly );
+
             ruleArea->SetStroke( poly->GetStroke() );
             ruleArea->SetFillMode( poly->GetFillMode() );
             ruleArea->SetFillColor( poly->GetFillColor() );

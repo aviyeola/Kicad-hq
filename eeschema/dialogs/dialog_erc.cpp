@@ -382,8 +382,7 @@ void DIALOG_ERC::syncCheckboxes()
 
 void DIALOG_ERC::OnLinkClicked( wxHtmlLinkEvent& event )
 {
-    wxCommandEvent dummy;
-    m_parent->OnAnnotate( dummy );
+    m_parent->OnAnnotate();
 }
 
 
@@ -429,8 +428,6 @@ void DIALOG_ERC::OnRunERCClick( wxCommandEvent& event )
     m_deleteOneMarker->Enable( false );
     m_deleteAllMarkers->Enable( false );
     m_saveReport->Enable( false );
-
-    sch->GetSheets().AnnotatePowerSymbols();
 
     int itemsNotAnnotated = m_parent->CheckAnnotate(
             []( ERCE_T aType, const wxString& aMsg, SCH_REFERENCE* aItemA, SCH_REFERENCE* aItemB )
@@ -531,7 +528,7 @@ void DIALOG_ERC::OnERCItemSelected( wxDataViewEvent& aEvent )
 {
     const KIID&     itemID = RC_TREE_MODEL::ToUUID( aEvent.GetItem() );
     SCH_SHEET_PATH  sheet;
-    SCH_ITEM*       item = m_parent->Schematic().GetSheets().GetItem( itemID, &sheet );
+    SCH_ITEM*       item = m_parent->Schematic().GetItem( itemID, &sheet );
 
     if( m_centerMarkerOnIdle )
     {
@@ -573,9 +570,12 @@ void DIALOG_ERC::OnERCItemSelected( wxDataViewEvent& aEvent )
             m_parent->GetToolManager()->RunAction( ACTIONS::cancelInteractive );
             m_parent->GetToolManager()->RunAction( EE_ACTIONS::clearSelection );
 
+            // Store the current zoom level into the current screen before switching
+            m_parent->GetScreen()->m_LastZoomLevel = m_parent->GetCanvas()->GetView()->GetScale();
+
             m_parent->SetCurrentSheet( sheet );
             m_parent->DisplayCurrentSheet();
-            m_parent->RedrawScreen(  m_parent->GetScreen()->m_ScrollCenter, false );
+            m_parent->RedrawScreen( m_parent->GetScreen()->m_ScrollCenter, false );
         }
 
         m_parent->FocusOnItem( item );
@@ -628,6 +628,7 @@ void DIALOG_ERC::OnERCItemRClick( wxDataViewEvent& aEvent )
         ID_REMOVE_EXCLUSION,
         ID_REMOVE_EXCLUSION_ALL,
         ID_ADD_EXCLUSION,
+        ID_ADD_EXCLUSION_WITH_COMMENT,
         ID_ADD_EXCLUSION_ALL,
         ID_INSPECT_VIOLATION,
         ID_EDIT_PIN_CONFLICT_MAP,
@@ -640,17 +641,21 @@ void DIALOG_ERC::OnERCItemRClick( wxDataViewEvent& aEvent )
 
     if( rcItem->GetParent()->IsExcluded() )
     {
-        menu.Append( ID_EDIT_EXCLUSION_COMMENT,
-                     _( "Edit exclusion comment..." ) );
-
         menu.Append( ID_REMOVE_EXCLUSION,
                      _( "Remove exclusion for this violation" ),
                      wxString::Format( _( "It will be placed back in the %s list" ), listName ) );
+
+        menu.Append( ID_EDIT_EXCLUSION_COMMENT,
+                     _( "Edit exclusion comment..." ) );
     }
     else
     {
         menu.Append( ID_ADD_EXCLUSION,
-                     _( "Exclude this violation..." ),
+                     _( "Exclude this violation" ),
+                     wxString::Format( _( "It will be excluded from the %s list" ), listName ) );
+
+        menu.Append( ID_ADD_EXCLUSION_WITH_COMMENT,
+                     _( "Exclude with comment..." ),
                      wxString::Format( _( "It will be excluded from the %s list" ), listName ) );
     }
 
@@ -709,13 +714,14 @@ void DIALOG_ERC::OnERCItemRClick( wxDataViewEvent& aEvent )
     }
 
     bool modified = false;
+    int  command = GetPopupMenuSelectionFromUser( menu );
 
-    switch( GetPopupMenuSelectionFromUser( menu ) )
+    switch( command )
     {
     case ID_EDIT_EXCLUSION_COMMENT:
         if( SCH_MARKER* marker = dynamic_cast<SCH_MARKER*>( node->m_RcItem->GetParent() ) )
         {
-            WX_TEXT_ENTRY_DIALOG dlg( this, _( "Optional comment:" ), _( "Exclusion Comment" ),
+            WX_TEXT_ENTRY_DIALOG dlg( this, wxEmptyString, _( "Exclusion Comment" ),
                                       marker->GetComment(), true );
 
             if( dlg.ShowModal() == wxID_CANCEL )
@@ -744,15 +750,23 @@ void DIALOG_ERC::OnERCItemRClick( wxDataViewEvent& aEvent )
         break;
 
     case ID_ADD_EXCLUSION:
+    case ID_ADD_EXCLUSION_WITH_COMMENT:
         if( SCH_MARKER* marker = dynamic_cast<SCH_MARKER*>( node->m_RcItem->GetParent() ) )
         {
-            WX_TEXT_ENTRY_DIALOG dlg( this, _( "Optional comment:" ), _( "Exclusion Comment" ),
-                                      wxEmptyString, true );
+            wxString comment;
 
-            if( dlg.ShowModal() == wxID_CANCEL )
-                break;
+            if( command == ID_ADD_EXCLUSION_WITH_COMMENT )
+            {
+                WX_TEXT_ENTRY_DIALOG dlg( this, wxEmptyString, _( "Exclusion Comment" ),
+                                          wxEmptyString, true );
 
-            marker->SetExcluded( true, dlg.GetValue() );
+                if( dlg.ShowModal() == wxID_CANCEL )
+                    break;
+
+                comment = dlg.GetValue();
+            }
+
+            marker->SetExcluded( true, comment );
 
             m_parent->GetCanvas()->GetView()->Update( marker );
 

@@ -30,6 +30,7 @@
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <kiplatform/ui.h>
+#include <lset.h>
 #include <widgets/panel_footprint_chooser.h>
 #include <settings/settings_manager.h>
 #include <footprint_editor_settings.h>
@@ -373,10 +374,10 @@ WINDOW_SETTINGS* FOOTPRINT_CHOOSER_FRAME::GetWindowSettings( APP_SETTINGS_BASE* 
 
 COLOR_SETTINGS* FOOTPRINT_CHOOSER_FRAME::GetColorSettings( bool aForceRefresh ) const
 {
-    auto* settings = Pgm().GetSettingsManager().GetAppSettings<FOOTPRINT_EDITOR_SETTINGS>();
+    auto* cfg = Pgm().GetSettingsManager().GetAppSettings<FOOTPRINT_EDITOR_SETTINGS>( "fp_edit" );
 
-    if( settings )
-        return Pgm().GetSettingsManager().GetColorSettings( settings->m_ColorTheme );
+    if( cfg )
+        return Pgm().GetSettingsManager().GetColorSettings( cfg->m_ColorTheme );
     else
         return Pgm().GetSettingsManager().GetColorSettings();
 }

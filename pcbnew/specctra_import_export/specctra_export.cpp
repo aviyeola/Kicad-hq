@@ -238,7 +238,6 @@ bool SPECCTRA_DB::BuiltBoardOutlines( BOARD* aBoard  )
 
 PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
 {
-    char        name[256];                  // padstack name builder
     std::string uniqifier;
 
     // caller must do these checks before calling here.
@@ -286,16 +285,15 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
 
     if( aPad->GetOffset().x || aPad->GetOffset().y )
     {
-        char offsetTxt[64];
-
         VECTOR2I offset( aPad->GetOffset().x, aPad->GetOffset().y );
 
         dsnOffset = mapPt( offset );
-
-        // using () would cause padstack name to be quoted, and {} locks freerouter, so use [].
-        std::snprintf( offsetTxt, sizeof( offsetTxt ), "[%.6g,%.6g]", dsnOffset.x, dsnOffset.y );
-
-        uniqifier += offsetTxt;
+        // Using () would cause padstack name to be quoted, and {} locks freerouter, so use [].
+        std::ostringstream oss;
+        oss.imbue( std::locale::classic() );
+        oss << std::fixed << std::setprecision( 6 )
+            << '[' << dsnOffset.x << ',' << dsnOffset.y << ']';
+        uniqifier += oss.str();
     }
 
     switch( aPad->GetShape() )
@@ -319,12 +317,11 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
             circle->SetVertex( dsnOffset );
         }
 
-        snprintf( name, sizeof(name), "Round%sPad_%.6g_um",
-                  uniqifier.c_str(), IU2um( aPad->GetSize().x ) );
+        std::ostringstream oss;
+        oss << "Round" << uniqifier << "Pad_" << std::fixed << std::setprecision(6)
+            << IU2um(aPad->GetSize().x) << "_um";
 
-        name[ sizeof(name) - 1 ] = 0;
-
-        padstack->SetPadstackId( name );
+        padstack->SetPadstackId( oss.str().c_str() );
         break;
     }
 
@@ -353,12 +350,11 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
             rect->SetCorners( lowerLeft, upperRight );
         }
 
-        snprintf( name, sizeof( name ), "Rect%sPad_%.6gx%.6g_um", uniqifier.c_str(),
-                  IU2um( aPad->GetSize().x ), IU2um( aPad->GetSize().y ) );
+        std::ostringstream oss;
+        oss << "Rect" << uniqifier << "Pad_" << std::fixed << std::setprecision(6)
+            << IU2um(aPad->GetSize().x) << "x" << IU2um(aPad->GetSize().y) << "_um";
 
-        name[sizeof( name ) - 1] = 0;
-
-        padstack->SetPadstackId( name );
+        padstack->SetPadstackId( oss.str().c_str() );
         break;
     }
 
@@ -404,11 +400,11 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
             path->aperture_width = 2.0 * radius;
         }
 
-        snprintf( name, sizeof( name ), "Oval%sPad_%.6gx%.6g_um", uniqifier.c_str(),
-                  IU2um( aPad->GetSize().x ), IU2um( aPad->GetSize().y ) );
-        name[sizeof( name ) - 1] = 0;
+        std::ostringstream oss;
+        oss << "Oval" << uniqifier << "Pad_" << std::fixed << std::setprecision(6)
+            << IU2um(aPad->GetSize().x) << "x" << IU2um(aPad->GetSize().y) << "_um";
 
-        padstack->SetPadstackId( name );
+        padstack->SetPadstackId( oss.str().c_str() );
         break;
     }
 
@@ -451,13 +447,13 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
         }
 
         // this string _must_ be unique for a given physical shape
-        snprintf( name, sizeof( name ), "Trapz%sPad_%.6gx%.6g_%c%.6gx%c%.6g_um", uniqifier.c_str(),
-                  IU2um( aPad->GetSize().x ), IU2um( aPad->GetSize().y ),
-                  aPad->GetDelta().x < 0 ? 'n' : 'p', std::abs( IU2um( aPad->GetDelta().x ) ),
-                  aPad->GetDelta().y < 0 ? 'n' : 'p', std::abs( IU2um( aPad->GetDelta().y ) ) );
-        name[sizeof( name ) - 1] = 0;
+        std::ostringstream oss;
+        oss << "Trapz" << uniqifier << "Pad_" << std::fixed << std::setprecision(6)
+            << IU2um(aPad->GetSize().x) << "x" << IU2um(aPad->GetSize().y) << "_"
+            << (aPad->GetDelta().x < 0 ? "n" : "p") << std::abs(IU2um(aPad->GetDelta().x)) << "x"
+            << (aPad->GetDelta().y < 0 ? "n" : "p") << std::abs(IU2um(aPad->GetDelta().y)) << "_um";
 
-        padstack->SetPadstackId( name );
+        padstack->SetPadstackId( oss.str().c_str() );
         break;
     }
 
@@ -524,14 +520,17 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
         }
 
         // this string _must_ be unique for a given physical shape
-        snprintf( name, sizeof( name ), "RoundRect%sPad_%.6gx%.6g_%.6g_um_%f_%X", uniqifier.c_str(),
-                  IU2um( aPad->GetSize().x ), IU2um( aPad->GetSize().y ), IU2um( rradius ),
-                  doChamfer ? aPad->GetChamferRectRatio() : 0.0,
-                  doChamfer ? aPad->GetChamferPositions() : 0 );
+        std::ostringstream oss;
+        oss << "RoundRect" << uniqifier << "Pad_"
+            << std::fixed << std::setprecision(6)
+            << IU2um( aPad->GetSize().x ) << 'x'
+            << IU2um( aPad->GetSize().y ) << '_'
+            << IU2um( rradius ) << "_um_"
+            << ( doChamfer ? aPad->GetChamferRectRatio() : 0.0 ) << '_'
+            << std::hex << std::uppercase
+            << ( doChamfer ? aPad->GetChamferPositions() : 0 );
 
-        name[sizeof( name ) - 1] = 0;
-
-        padstack->SetPadstackId( name );
+        padstack->SetPadstackId( oss.str().c_str() );
         break;
     }
 
@@ -576,15 +575,18 @@ PADSTACK* SPECCTRA_DB::makePADSTACK( BOARD* aBoard, PAD* aPad )
         }
 
         // this string _must_ be unique for a given physical shape, so try to make it unique
-        MD5_HASH hash = pad_shape.GetHash();
-        BOX2I    rect = aPad->GetBoundingBox();
-        snprintf( name, sizeof( name ), "Cust%sPad_%.6gx%.6g_%.6gx_%.6g_%d_um_%s",
-                  uniqifier.c_str(), IU2um( aPad->GetSize().x ), IU2um( aPad->GetSize().y ),
-                  IU2um( rect.GetWidth() ), IU2um( rect.GetHeight() ), (int) polygonal_shape.size(),
-                  hash.Format( true ).c_str() );
-        name[sizeof( name ) - 1] = 0;
+        const HASH_128 hash = pad_shape.GetHash();
+        const BOX2I rect = aPad->GetBoundingBox();
 
-        padstack->SetPadstackId( name );
+        std::ostringstream oss;
+        oss << "Cust" << uniqifier << "Pad_"
+            << std::fixed << std::setprecision(6)
+            << IU2um( aPad->GetSize().x ) << 'x' << IU2um( aPad->GetSize().y ) << '_'
+            << IU2um( rect.GetWidth() ) << 'x' << IU2um( rect.GetHeight() ) << '_'
+            << polygonal_shape.size() << "_um_"
+            << hash.ToString();
+
+        padstack->SetPadstackId( oss.str().c_str() );
         break;
     }
     }
@@ -1178,8 +1180,8 @@ void SPECCTRA_DB::FromBOARD( BOARD* aBoard )
     //-----<rules>--------------------------------------------------------
     {
         char      rule[80];
-        int       defaultTrackWidth = netSettings->m_DefaultNetClass->GetTrackWidth();
-        int       defaultClearance  = netSettings->m_DefaultNetClass->GetClearance();
+        int       defaultTrackWidth = netSettings->GetDefaultNetclass()->GetTrackWidth();
+        int       defaultClearance = netSettings->GetDefaultNetclass()->GetClearance();
         double    clearance         = scale( defaultClearance );
 
         STRINGS&  rules = m_pcb->m_structure->m_rules->m_rules;
@@ -1569,9 +1571,9 @@ void SPECCTRA_DB::FromBOARD( BOARD* aBoard )
         // Add the via from the Default netclass first.  The via container
         // in pcb->library preserves the sequence of addition.
 
-        PADSTACK*   via = makeVia( netSettings->m_DefaultNetClass->GetViaDiameter(),
-                                   netSettings->m_DefaultNetClass->GetViaDrill(),
-                                   m_top_via_layer, m_bot_via_layer );
+        PADSTACK* via = makeVia( netSettings->GetDefaultNetclass()->GetViaDiameter(),
+                                 netSettings->GetDefaultNetclass()->GetViaDrill(), m_top_via_layer,
+                                 m_bot_via_layer );
 
         // we AppendVia() this first one, there is no way it can be a duplicate,
         // the pcb->library via container is empty at this point.  After this,
@@ -1583,7 +1585,7 @@ void SPECCTRA_DB::FromBOARD( BOARD* aBoard )
         // pcb->library->spareViaIndex = pcb->library->vias.size();
 
         // output the non-Default netclass vias
-        for( const auto& [ name, netclass ] : netSettings->m_NetClasses )
+        for( const auto& [name, netclass] : netSettings->GetNetclasses() )
         {
             via = makeVia( netclass->GetViaDiameter(), netclass->GetViaDrill(),
                            m_top_via_layer, m_bot_via_layer );
@@ -1715,9 +1717,9 @@ void SPECCTRA_DB::FromBOARD( BOARD* aBoard )
 
     //-----<output NETCLASSs>----------------------------------------------------
 
-    exportNETCLASS( netSettings->m_DefaultNetClass, aBoard );
+    exportNETCLASS( netSettings->GetDefaultNetclass(), aBoard );
 
-    for( const auto& [ name, netclass ] : netSettings->m_NetClasses )
+    for( const auto& [name, netclass] : netSettings->GetNetclasses() )
         exportNETCLASS( netclass, aBoard );
 }
 
@@ -1764,7 +1766,7 @@ void SPECCTRA_DB::exportNETCLASS( const std::shared_ptr<NETCLASS>& aNetClass, BO
 
     for( NETINFO_ITEM* net : aBoard->GetNetInfo() )
     {
-        if( net->GetNetClass()->GetName() == clazz->m_class_id )
+        if( net->GetNetClass()->GetVariableSubstitutionName() == clazz->m_class_id )
             clazz->m_net_ids.push_back( TO_UTF8( net->GetNetname() ) );
     }
 

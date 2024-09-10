@@ -37,6 +37,8 @@
 
 #include <board.h>
 #include <board_design_settings.h>
+#include <embedded_files.h>
+#include <font/fontconfig.h>
 #include <pcb_dimension.h>
 #include <pcb_shape.h>
 #include <pcb_reference_image.h>
@@ -72,6 +74,7 @@
 // base64 code. Needed for PCB_REFERENCE_IMAGE
 #define wxUSE_BASE64 1
 #include <wx/base64.h>
+#include <wx/log.h>
 #include <wx/mstream.h>
 
 // We currently represent board units as integers.  Any values that are
@@ -109,13 +112,13 @@ void PCB_IO_KICAD_SEXPR_PARSER::init()
 
     m_layerMasks[ "*.Cu" ]      = LSET::AllCuMask();
     m_layerMasks[ "*In.Cu" ]    = LSET::InternalCuMask();
-    m_layerMasks[ "F&B.Cu" ]    = LSET( 2, F_Cu, B_Cu );
-    m_layerMasks[ "*.Adhes" ]   = LSET( 2, B_Adhes, F_Adhes );
-    m_layerMasks[ "*.Paste" ]   = LSET( 2, B_Paste, F_Paste );
-    m_layerMasks[ "*.Mask" ]    = LSET( 2, B_Mask,  F_Mask );
-    m_layerMasks[ "*.SilkS" ]   = LSET( 2, B_SilkS, F_SilkS );
-    m_layerMasks[ "*.Fab" ]     = LSET( 2, B_Fab,   F_Fab );
-    m_layerMasks[ "*.CrtYd" ]   = LSET( 2, B_CrtYd, F_CrtYd );
+    m_layerMasks[ "F&B.Cu" ]    = LSET( { F_Cu, B_Cu } );
+    m_layerMasks[ "*.Adhes" ]   = LSET( { B_Adhes, F_Adhes } );
+    m_layerMasks[ "*.Paste" ]   = LSET( { B_Paste, F_Paste } );
+    m_layerMasks[ "*.Mask" ]    = LSET( { B_Mask,  F_Mask } );
+    m_layerMasks[ "*.SilkS" ]   = LSET( { B_SilkS, F_SilkS } );
+    m_layerMasks[ "*.Fab" ]     = LSET( { B_Fab,   F_Fab } );
+    m_layerMasks[ "*.CrtYd" ]   = LSET( { B_CrtYd, F_CrtYd } );
 
     // This is for the first pretty & *.kicad_pcb formats, which had
     // Inner1_Cu - Inner14_Cu with the numbering sequence
@@ -200,7 +203,7 @@ int PCB_IO_KICAD_SEXPR_PARSER::parseBoardUnits()
     // N.B. we currently represent board units as integers.  Any values that are
     // larger or smaller than those board units represent undefined behavior for
     // the system.  We limit values to the largest that is visible on the screen
-    return KiROUND( Clamp<double>( -INT_LIMIT, retval, INT_LIMIT ) );
+    return KiROUND( std::clamp( retval, -INT_LIMIT, INT_LIMIT ) );
 }
 
 
@@ -211,7 +214,7 @@ int PCB_IO_KICAD_SEXPR_PARSER::parseBoardUnits( const char* aExpected )
     // N.B. we currently represent board units as integers.  Any values that are
     // larger or smaller than those board units represent undefined behavior for
     // the system.  We limit values to the largest that is visible on the screen
-    return KiROUND( Clamp<double>( -INT_LIMIT, retval, INT_LIMIT ) );
+    return KiROUND( std::clamp( retval, -INT_LIMIT, INT_LIMIT ) );
 }
 
 
@@ -569,7 +572,7 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseEDA_TEXT( EDA_TEXT* aText )
                 case T_italic:
                 {
                     bool value = parseMaybeAbsentBool( true );
-                    aText->SetItalic( value );
+                    aText->SetItalicFlag( value );
                 }
                     break;
 
@@ -580,8 +583,7 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseEDA_TEXT( EDA_TEXT* aText )
 
             if( !faceName.IsEmpty() )
             {
-                aText->SetFont( KIFONT::FONT::GetFont( faceName, aText->IsBold(),
-                                                       aText->IsItalic() ) );
+                m_fontTextMap[aText] = { faceName, aText->IsBold(), aText->IsItalic() };
             }
 
             break;
@@ -865,6 +867,17 @@ BOARD_ITEM* PCB_IO_KICAD_SEXPR_PARSER::Parse()
         THROW_PARSE_ERROR( err, CurSource(), CurLine(), CurLineNumber(), CurOffset() );
     }
 
+    // Assign the fonts after we have parsed any potential embedded fonts from the board
+    // or footprint.  This also ensures that the embedded fonts are cached
+    for( auto& [text, params] : m_fontTextMap )
+    {
+        const std::vector<wxString>* embeddedFonts = item->GetEmbeddedFiles()->UpdateFontFiles();
+
+        text->SetFont( KIFONT::FONT::GetFont( std::get<0>( params ), std::get<1>( params ),
+                                              std::get<2>( params ),
+                                              embeddedFonts ) );
+    }
+
     resolveGroups( item );
 
     return item;
@@ -1073,6 +1086,31 @@ BOARD* PCB_IO_KICAD_SEXPR_PARSER::parseBOARD_unchecked()
             bulkAddedItems.push_back( item );
             break;
 
+        case T_embedded_fonts:
+        {
+            m_board->GetEmbeddedFiles()->SetAreFontsEmbedded( parseBool() );
+            NeedRIGHT();
+            break;
+        }
+
+        case T_embedded_files:
+        {
+            EMBEDDED_FILES_PARSER embeddedFilesParser( reader );
+            embeddedFilesParser.SyncLineReaderWith( *this );
+
+            try
+            {
+                embeddedFilesParser.ParseEmbedded( m_board->GetEmbeddedFiles() );
+            }
+            catch( const PARSE_ERROR& e )
+            {
+                wxLogError( e.What() );
+            }
+
+            SyncLineReaderWith( embeddedFilesParser );
+            break;
+        }
+
         default:
             wxString err;
             err.Printf( _( "Unknown token '%s'" ), FromUTF8() );
@@ -1103,9 +1141,10 @@ BOARD* PCB_IO_KICAD_SEXPR_PARSER::parseBOARD_unchecked()
         if( Pgm().IsGUI() && m_queryUserCallback )
         {
             msg.Printf( _( "Items found on undefined layers (%s).\n"
-                           "Do you wish to rescue them to the %s layer?" ),
-                        undefinedLayerNames,
-                        destLayerName );
+                           "Do you wish to rescue them to the %s layer?\n"
+                           "\n"
+                           "Zones will need to be refilled." ),
+                        undefinedLayerNames, destLayerName );
 
             if( !m_queryUserCallback( _( "Undefined Layers Warning" ), wxICON_WARNING, msg,
                                       _( "Rescue" ) ) )
@@ -1113,10 +1152,20 @@ BOARD* PCB_IO_KICAD_SEXPR_PARSER::parseBOARD_unchecked()
                 THROW_IO_ERROR( wxT( "CANCEL" ) );
             }
 
-            auto visitItem = [&]( BOARD_ITEM* curr_item )
+            // Make sure the destination layer is enabled, even if not in the file
+            m_board->SetEnabledLayers( m_board->GetEnabledLayers().set( destLayer ) );
+
+            const auto visitItem = [&]( BOARD_ITEM& curr_item )
             {
-                if( curr_item->GetLayer() == Rescue )
-                    curr_item->SetLayer( destLayer );
+                LSET layers = curr_item.GetLayerSet();
+
+                if( layers.test( Rescue ) )
+                {
+                    layers.set( destLayer );
+                    layers.reset( Rescue );
+                }
+
+                curr_item.SetLayerSet( layers );
             };
 
             for( PCB_TRACK* track : m_board->Tracks() )
@@ -1144,23 +1193,23 @@ BOARD* PCB_IO_KICAD_SEXPR_PARSER::parseBOARD_unchecked()
                 }
                 else
                 {
-                    visitItem( track );
+                    visitItem( *track );
                 }
             }
 
             for( BOARD_ITEM* zone : m_board->Zones() )
-                visitItem( zone );
+                visitItem( *zone );
 
             for( BOARD_ITEM* drawing : m_board->Drawings() )
-                visitItem( drawing );
+                visitItem( *drawing );
 
             for( FOOTPRINT* fp : m_board->Footprints() )
             {
                 for( BOARD_ITEM* drawing : fp->GraphicalItems() )
-                    visitItem( drawing );
+                    visitItem( *drawing );
 
                 for( BOARD_ITEM* zone : fp->Zones() )
-                    visitItem( zone );
+                    visitItem( *zone );
             }
 
             m_undefinedLayers.clear();
@@ -1184,32 +1233,36 @@ BOARD* PCB_IO_KICAD_SEXPR_PARSER::parseBOARD_unchecked()
         }
     }
 
+    // Ensure all footprints have their embedded data from the board
+    m_board->FixupEmbeddedData();
+
     return m_board;
 }
 
 
 void PCB_IO_KICAD_SEXPR_PARSER::resolveGroups( BOARD_ITEM* aParent )
 {
-    auto getItem = [&]( const KIID& aId )
-    {
-        BOARD_ITEM* aItem = nullptr;
+    auto getItem =
+            [&]( const KIID& aId )
+            {
+                BOARD_ITEM* aItem = nullptr;
 
-        if( BOARD* board = dynamic_cast<BOARD*>( aParent ) )
-        {
-            aItem = board->GetItem( aId );
-        }
-        else if( FOOTPRINT* footprint = dynamic_cast<FOOTPRINT*>( aParent ) )
-        {
-            footprint->RunOnChildren(
-                    [&]( BOARD_ITEM* child )
-                    {
-                        if( child->m_Uuid == aId )
-                            aItem = child;
-                    } );
-        }
+                if( BOARD* board = dynamic_cast<BOARD*>( aParent ) )
+                {
+                    aItem = board->GetItem( aId );
+                }
+                else if( FOOTPRINT* footprint = dynamic_cast<FOOTPRINT*>( aParent ) )
+                {
+                    footprint->RunOnChildren(
+                            [&]( BOARD_ITEM* child )
+                            {
+                                if( child->m_Uuid == aId )
+                                    aItem = child;
+                            } );
+                }
 
-        return aItem;
-    };
+                return aItem;
+            };
 
     // Now that we've parsed the other Uuids in the file we can resolve the uuids referred
     // to in the group declarations we saw.
@@ -2039,7 +2092,7 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseSetup()
                  wxT( "Cannot parse " ) + GetTokenString( CurTok() ) + wxT( " as setup." ) );
 
     BOARD_DESIGN_SETTINGS&     bds = m_board->GetDesignSettings();
-    std::shared_ptr<NETCLASS>& defaultNetClass = bds.m_NetSettings->m_DefaultNetClass;
+    const std::shared_ptr<NETCLASS>& defaultNetClass = bds.m_NetSettings->GetDefaultNetclass();
     ZONE_SETTINGS&             zoneSettings = bds.GetDefaultZoneSettings();
 
     // Missing soldermask min width value means that the user has set the value to 0 and
@@ -2316,6 +2369,22 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseSetup()
             NeedRIGHT();
             break;
 
+        case T_tenting:
+        {
+            for( token = NextTok();  token != T_RIGHT;  token = NextTok() )
+            {
+                if( token == T_front )
+                    bds.m_TentViasFront = true;
+                else if( token == T_back )
+                    bds.m_TentViasBack = true;
+                else if( token == T_none )
+                    bds.m_TentViasFront = bds.m_TentViasBack = false;
+                else
+                    Expecting( "front, back, or none" );
+            }
+            break;
+        }
+
         case T_aux_axis_origin:
         {
             int x = parseBoardUnits( "auxiliary origin X" );
@@ -2378,6 +2447,14 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseSetup()
             SyncLineReaderWith( parser );
 
             m_board->SetPlotOptions( plotParams );
+
+            if( plotParams.GetLegacyPlotViaOnMaskLayer().has_value() )
+            {
+                bool tent = !( *plotParams.GetLegacyPlotViaOnMaskLayer() );
+                m_board->GetDesignSettings().m_TentViasFront = tent;
+                m_board->GetDesignSettings().m_TentViasBack = tent;
+            }
+
             break;
         }
 
@@ -2616,11 +2693,8 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseNETCLASS()
             if( m_requiredVersion < 20210606 )
                 netName = ConvertToNewOverbarNotation( FromUTF8() );
 
-            m_board->GetDesignSettings().m_NetSettings->m_NetClassPatternAssignments.push_back(
-                    {
-                        std::make_unique<EDA_COMBINED_MATCHER>( netName, CTX_NETCLASS ),
-                        nc->GetName()
-                    } );
+            m_board->GetDesignSettings().m_NetSettings->SetNetclassPatternAssignment(
+                    netName, nc->GetName() );
 
             break;
         }
@@ -2635,7 +2709,7 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseNETCLASS()
 
     std::shared_ptr<NET_SETTINGS>& netSettings = m_board->GetDesignSettings().m_NetSettings;
 
-    if( netSettings->m_NetClasses.count( nc->GetName() ) )
+    if( netSettings->HasNetclass( nc->GetName() ) )
     {
         // Must have been a name conflict, this is a bad board file.
         // User may have done a hand edit to the file.
@@ -2645,13 +2719,13 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseNETCLASS()
                       CurOffset() );
         THROW_IO_ERROR( error );
     }
-    else if( nc->GetName() == netSettings->m_DefaultNetClass->GetName() )
+    else if( nc->GetName() == netSettings->GetDefaultNetclass()->GetName() )
     {
-        netSettings->m_DefaultNetClass = nc;
+        netSettings->SetDefaultNetclass( nc );
     }
     else
     {
-        netSettings->m_NetClasses[ nc->GetName() ] = nc;
+        netSettings->SetNetclass( nc->GetName(), nc );
     }
 }
 
@@ -2811,6 +2885,7 @@ PCB_SHAPE* PCB_IO_KICAD_SEXPR_PARSER::parsePCB_SHAPE( BOARD_ITEM* aParent )
         shape->SetBezierC1( parseXY());
         shape->SetBezierC2( parseXY());
         shape->SetEnd( parseXY() );
+        shape->RebuildBezierToSegmentsPointsList( ARC_HIGH_DEF );
         NeedRIGHT();
         break;
 
@@ -3056,7 +3131,7 @@ PCB_SHAPE* PCB_IO_KICAD_SEXPR_PARSER::parsePCB_SHAPE( BOARD_ITEM* aParent )
 
     shape->SetStroke( stroke );
 
-    if( FOOTPRINT* parentFP = dynamic_cast<FOOTPRINT*>( aParent ) )
+    if( FOOTPRINT* parentFP = shape->GetParentFootprint() )
     {
         shape->Rotate( { 0, 0 }, parentFP->GetOrientation() );
         shape->Move( parentFP->GetPosition() );
@@ -3543,7 +3618,7 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseTextBoxContent( PCB_TEXTBOX* aTextBox )
         aTextBox->SetMarginBottom( margin );
     }
 
-    if( FOOTPRINT* parentFP = dynamic_cast<FOOTPRINT*>( aTextBox->GetParent() ) )
+    if( FOOTPRINT* parentFP = aTextBox->GetParentFootprint() )
     {
         aTextBox->Rotate( { 0, 0 }, parentFP->GetOrientation() );
         aTextBox->Move( parentFP->GetPosition() );
@@ -3563,12 +3638,6 @@ PCB_TABLE* PCB_IO_KICAD_SEXPR_PARSER::parsePCB_TABLE( BOARD_ITEM* aParent )
 
     for( token = NextTok(); token != T_RIGHT; token = NextTok() )
     {
-        if( token == T_locked )
-        {
-            table->SetLocked( true );
-            token = NextTok();
-        }
-
         if( token != T_LEFT )
             Expecting( T_LEFT );
 
@@ -3578,6 +3647,16 @@ PCB_TABLE* PCB_IO_KICAD_SEXPR_PARSER::parsePCB_TABLE( BOARD_ITEM* aParent )
         {
         case T_column_count:
             table->SetColCount( parseInt( "column count" ) );
+            NeedRIGHT();
+            break;
+
+        case T_locked:
+            table->SetLocked( parseBool() );
+            NeedRIGHT();
+            break;
+
+        case T_angle:
+            table->SetOrientation( EDA_ANGLE( parseDouble( "table angle" ), DEGREES_T ) );
             NeedRIGHT();
             break;
 
@@ -3707,6 +3786,9 @@ PCB_TABLE* PCB_IO_KICAD_SEXPR_PARSER::parsePCB_TABLE( BOARD_ITEM* aParent )
                        "cells" );
         }
     }
+
+    if( FOOTPRINT* parentFP = table->GetParentFootprint() )
+        table->SetOrientation( table->GetOrientation() + parentFP->GetOrientation() );
 
     return table.release();
 }
@@ -4642,13 +4724,38 @@ FOOTPRINT* PCB_IO_KICAD_SEXPR_PARSER::parseFOOTPRINT_unchecked( wxArrayString* a
             parseGROUP( footprint.get() );
             break;
 
+        case T_embedded_fonts:
+        {
+            footprint->GetEmbeddedFiles()->SetAreFontsEmbedded( parseBool() );
+            NeedRIGHT();
+            break;
+        }
+
+        case T_embedded_files:
+        {
+            EMBEDDED_FILES_PARSER embeddedFilesParser( reader );
+            embeddedFilesParser.SyncLineReaderWith( *this );
+
+            try
+            {
+                embeddedFilesParser.ParseEmbedded( footprint->GetEmbeddedFiles() );
+            }
+            catch( const PARSE_ERROR& e )
+            {
+                wxLogError( e.What() );
+            }
+
+            SyncLineReaderWith( embeddedFilesParser );
+            break;
+        }
+
         default:
-            Expecting( "locked, placed, tedit, tstamp, uuid, at, descr, tags, path, "
-                       "autoplace_cost90, autoplace_cost180, solder_mask_margin, "
-                       "solder_paste_margin, solder_paste_margin_ratio, clearance, "
-                       "zone_connect, thermal_gap, attr, fp_text, "
-                       "fp_arc, fp_circle, fp_curve, fp_line, fp_poly, fp_rect, pad, "
-                       "zone, group, generator, version or model" );
+            Expecting( "at, descr, locked, placed, tedit, tstamp, uuid, "
+                       "autoplace_cost90, autoplace_cost180, attr, clearance, "
+                       "embedded_files, fp_arc, fp_circle, fp_curve, fp_line, fp_poly, "
+                       "fp_rect, fp_text, pad, group, generator, model, path, solder_mask_margin, "
+                       "solder_paste_margin, solder_paste_margin_ratio, tags, thermal_gap, "
+                       "version, zone, or zone_connect" );
         }
     }
 
@@ -5815,6 +5922,28 @@ PCB_VIA* PCB_IO_KICAD_SEXPR_PARSER::parsePCB_VIA()
             parseTEARDROP_PARAMETERS( &via->GetTeardropParams() );
             break;
 
+        case T_tenting:
+        {
+            bool front = false;
+            bool back = false;
+
+            // If the via has a tenting token, it means this individual via has a tenting override
+            for( token = NextTok(); token != T_RIGHT; token = NextTok() )
+            {
+                if( token == T_front )
+                    front = true;
+                else if( token == T_back )
+                    back = true;
+                else if( token != T_none )
+                    Expecting( "front, back, or none" );
+            }
+
+            via->Padstack().FrontOuterLayers().has_solder_mask = front;
+            via->Padstack().BackOuterLayers().has_solder_mask = back;
+
+            break;
+        }
+
         case T_tstamp:
         case T_uuid:
             NextTok();
@@ -6154,9 +6283,30 @@ ZONE* PCB_IO_KICAD_SEXPR_PARSER::parseZONE( BOARD_ITEM_CONTAINER* aParent )
 
             break;
 
+        case T_placement:
+            zone->SetIsRuleArea( true );
+            zone->SetRuleAreaType( RULE_AREA_TYPE::PLACEMENT );
+
+            for( token = NextTok();  token != T_RIGHT;  token = NextTok() )
+            {
+                if( token == T_LEFT )
+                    token = NextTok();
+
+                if( token == T_expr )
+                {
+                    token = NextTok();
+                    zone->SetRuleAreaExpression( FromUTF8() );
+                }
+
+                NeedRIGHT();
+            }
+
+            break;
+
         case T_keepout:
             // "keepout" now means rule area, but the file token stays the same
             zone->SetIsRuleArea( true );
+            zone->SetRuleAreaType( RULE_AREA_TYPE::KEEPOUT );
 
             // Initialize these two because their tokens won't appear in older files:
             zone->SetDoNotAllowPads( false );

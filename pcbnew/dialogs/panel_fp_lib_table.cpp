@@ -72,6 +72,8 @@
 #include <macros.h>
 #include <project_pcb.h>
 #include <common.h>
+#include <dialog_HTML_reporter_base.h>
+#include <widgets/wx_html_report_box.h>
 
 // clang-format off
 
@@ -218,7 +220,8 @@ class FP_GRID_TRICKS : public LIB_TABLE_GRID_TRICKS
 {
 public:
     FP_GRID_TRICKS( DIALOG_EDIT_LIBRARY_TABLES* aParent, WX_GRID* aGrid ) :
-            LIB_TABLE_GRID_TRICKS( aGrid ), m_dialog( aParent )
+            LIB_TABLE_GRID_TRICKS( aGrid ),
+            m_dialog( aParent )
     { }
 
 protected:
@@ -233,7 +236,7 @@ protected:
             LIB_TABLE_ROW*  row = tbl->at( (size_t) aRow );
             const wxString& options = row->GetOptions();
             wxString        result = options;
-            STRING_UTF8_MAP choices;
+            std::map<std::string, UTF8> choices;
 
             PCB_IO_MGR::PCB_FILE_T pi_type = PCB_IO_MGR::EnumFromStr( row->GetType() );
             IO_RELEASER<PCB_IO>    pi( PCB_IO_MGR::PluginFind( pi_type ) );
@@ -297,6 +300,18 @@ protected:
             m_grid->AutoSizeColumns( false );
         }
     }
+
+
+    bool toggleCell( int aRow, int aCol, bool aPreserveSelection ) override
+    {
+        if( aCol == COL_VISIBLE )
+        {
+            m_dialog->ShowInfoBarError( _( "Hidden footprint libraries are not yet supported." ) );
+            return true;
+        }
+
+        return LIB_TABLE_GRID_TRICKS::toggleCell( aRow, aCol, aPreserveSelection );
+    }
 };
 
 
@@ -349,6 +364,10 @@ void PANEL_FP_LIB_TABLE::setupGrid( WX_GRID* aGrid )
     attr->SetReadOnly(); // not really; we delegate interactivity to GRID_TRICKS
     aGrid->SetColAttr( COL_ENABLED, attr );
 
+    attr = new wxGridCellAttr;
+    attr->SetRenderer( new wxGridCellBoolRenderer() );
+    attr->SetReadOnly();    // not really; we delegate interactivity to GRID_TRICKS
+    aGrid->SetColAttr( COL_VISIBLE, attr );
     // No visibility control for footprint libraries yet; this feature is primarily
     // useful for database libraries and it's only implemented for schematic symbols
     // at the moment.
@@ -799,6 +818,7 @@ void PANEL_FP_LIB_TABLE::onMigrateLibraries( wxCommandEvent& event )
     wxArrayInt rowsToMigrate;
     wxString   kicadType = PCB_IO_MGR::ShowType( PCB_IO_MGR::KICAD_SEXP );
     wxString   msg;
+    DIALOG_HTML_REPORTER errorReporter( this );
 
     for( int row : selectedRows )
     {
@@ -865,9 +885,10 @@ void PANEL_FP_LIB_TABLE::onMigrateLibraries( wxCommandEvent& event )
         }
 
         wxString options = m_cur_grid->GetCellValue( row, COL_OPTIONS );
-        std::unique_ptr<STRING_UTF8_MAP> props( LIB_TABLE::ParseOptions( options.ToStdString() ) );
+        std::unique_ptr<std::map<std::string, UTF8>> props( LIB_TABLE::ParseOptions( options.ToStdString() ) );
 
-        if( PCB_IO_MGR::ConvertLibrary( props.get(), legacyLib.GetFullPath(), newLib.GetFullPath() ) )
+        if( PCB_IO_MGR::ConvertLibrary( props.get(), legacyLib.GetFullPath(),
+                                        newLib.GetFullPath(), errorReporter.m_Reporter ) )
         {
             relPath = NormalizePath( newLib.GetFullPath(), &Pgm().GetLocalEnvVariables(),
                                      m_project );
@@ -885,6 +906,12 @@ void PANEL_FP_LIB_TABLE::onMigrateLibraries( wxCommandEvent& event )
             msg.Printf( _( "Failed to save footprint library file '%s'." ), newLib.GetFullPath() );
             DisplayErrorMessage( wxGetTopLevelParent( this ), msg );
         }
+    }
+
+    if( errorReporter.m_Reporter->HasMessage() )
+    {
+        errorReporter.m_Reporter->Flush(); // Build HTML messages
+        errorReporter.ShowModal();
     }
 }
 
@@ -1111,16 +1138,12 @@ bool PANEL_FP_LIB_TABLE::TransferDataFromWindow()
         if( *global_model() != *m_globalTable )
         {
             m_parent->m_GlobalTableChanged = true;
-
-            m_globalTable->Clear();
             m_globalTable->TransferRows( global_model()->m_rows );
         }
 
         if( project_model() && *project_model() != *m_projectTable )
         {
             m_parent->m_ProjectTableChanged = true;
-
-            m_projectTable->Clear();
             m_projectTable->TransferRows( project_model()->m_rows );
         }
 

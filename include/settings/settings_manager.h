@@ -34,6 +34,7 @@ class PROJECT;
 class PROJECT_FILE;
 class REPORTER;
 class wxSingleInstanceChecker;
+class wxFileName;
 class LOCKFILE;
 
 
@@ -102,7 +103,7 @@ public:
         size_t typeHash = typeid( T ).hash_code();
 
          if( m_app_settings_cache.count( typeHash ) )
-            ret = dynamic_cast<T*>( m_app_settings_cache.at( typeHash ) );
+            ret = static_cast<T*>( m_app_settings_cache.at( typeHash ) );
 
         if( ret )
             return ret;
@@ -125,6 +126,42 @@ public:
         m_app_settings_cache[typeHash] = ret;
 
         return ret;
+    }
+
+    template<typename T>
+    T* GetAppSettings( const wxString& aFilename )
+    {
+#ifndef __WXMAC__
+        return GetAppSettings<T>();
+#else
+        T*     ret      = nullptr;
+        size_t typeHash = typeid( T ).hash_code();
+
+         if( m_app_settings_cache.count( typeHash ) )
+            ret = static_cast<T*>( m_app_settings_cache.at( typeHash ) );
+
+        if( ret )
+            return ret;
+
+        auto it = std::find_if( m_settings.begin(), m_settings.end(),
+                                [&]( const std::unique_ptr<JSON_SETTINGS>& aSettings )
+                                {
+                                    return aSettings->GetFilename() == aFilename;
+                                } );
+
+        if( it != m_settings.end() )
+        {
+            ret = static_cast<T*>( it->get() );
+        }
+        else
+        {
+            throw std::runtime_error( "Tried to GetAppSettings before registering" );
+        }
+
+        m_app_settings_cache[typeHash] = ret;
+
+        return ret;
+#endif
     }
 
     /**
@@ -301,9 +338,11 @@ public:
     /**
      * Creates a backup archive of the current project
      * @param aReporter is used for progress reporting
+     * @param aTarget is the full path to the backup file.  If empty, will generate and return the
+     * full path to the backup file.
      * @return true if everything succeeded
      */
-    bool BackupProject( REPORTER& aReporter ) const;
+    bool BackupProject( REPORTER& aReporter, wxFileName& aTarget ) const;
 
     /**
      * Calls BackupProject if a new backup is needed according to the current backup policy.

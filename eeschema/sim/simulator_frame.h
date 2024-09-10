@@ -196,6 +196,8 @@ private:
 
     void setupUIConditions() override;
 
+    void showNetlistErrors( const WX_STRING_REPORTER& aReporter );
+
     bool canCloseWindow( wxCloseEvent& aEvent ) override;
     void doCloseWindow() override;
 

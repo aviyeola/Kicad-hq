@@ -150,6 +150,7 @@ public:
     static TOOL_ACTION showDatasheet;
     static TOOL_ACTION runERC;
     static TOOL_ACTION annotate;
+    static TOOL_ACTION incrementAnnotations;
     static TOOL_ACTION editSymbolFields;
     static TOOL_ACTION editSymbolLibraryLinks;
     static TOOL_ACTION symbolProperties;
@@ -212,7 +213,6 @@ public:
     static TOOL_ACTION exportSymbol;
     static TOOL_ACTION updateSymbolFields;
     static TOOL_ACTION setUnitDisplayName;
-    static TOOL_ACTION openWithTextEditor;
 
     // Hierarchy navigation
     static TOOL_ACTION changeSheet;
@@ -250,8 +250,6 @@ public:
     static TOOL_ACTION pushPinNumSize;
     static TOOL_ACTION showElectricalTypes;
     static TOOL_ACTION showPinNumbers;
-    static TOOL_ACTION showSymbolTree;
-    static TOOL_ACTION hideSymbolTree;
     static TOOL_ACTION symbolTreeSearch;
     static TOOL_ACTION drawSheetOnClipboard;
     static TOOL_ACTION importGraphics;

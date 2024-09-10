@@ -154,7 +154,7 @@ void FOOTPRINT_EDIT_FRAME::doReCreateMenuBar()
 
     viewMenu->AppendSeparator();
     viewMenu->Add( ACTIONS::showProperties,                 ACTION_MENU::CHECK );
-    viewMenu->Add( PCB_ACTIONS::showFootprintTree,          ACTION_MENU::CHECK );
+    viewMenu->Add( ACTIONS::showLibraryTree,                ACTION_MENU::CHECK );
     viewMenu->Add( PCB_ACTIONS::showLayersManager,          ACTION_MENU::CHECK );
 
 
@@ -177,8 +177,8 @@ void FOOTPRINT_EDIT_FRAME::doReCreateMenuBar()
     placeMenu->Add( PCB_ACTIONS::drawTable );
 
     placeMenu->AppendSeparator();
-    placeMenu->Add( PCB_ACTIONS::drawAlignedDimension );
     placeMenu->Add( PCB_ACTIONS::drawOrthogonalDimension );
+    placeMenu->Add( PCB_ACTIONS::drawAlignedDimension );
     placeMenu->Add( PCB_ACTIONS::drawCenterDimension );
     placeMenu->Add( PCB_ACTIONS::drawRadialDimension );
     placeMenu->Add( PCB_ACTIONS::drawLeader );

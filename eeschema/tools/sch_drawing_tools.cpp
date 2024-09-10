@@ -116,7 +116,7 @@ bool SCH_DRAWING_TOOLS::Init()
                 return m_drawingRuleArea;
             };
 
-    CONDITIONAL_MENU& ctxMenu = m_menu.GetMenu();
+    CONDITIONAL_MENU& ctxMenu = m_menu->GetMenu();
     ctxMenu.AddItem( EE_ACTIONS::leaveSheet, belowRootSheetCondition, 150 );
     ctxMenu.AddItem( EE_ACTIONS::closeOutline, inDrawingRuleArea, 200 );
     ctxMenu.AddItem( EE_ACTIONS::deleteLastPoint, inDrawingRuleArea, 200 );
@@ -145,7 +145,7 @@ int SCH_DRAWING_TOOLS::PlaceSymbol( const TOOL_EVENT& aEvent )
 
     // First we need to get all instances of this sheet so we can annotate
     // whatever symbols we place on all copies
-    SCH_SHEET_LIST hierarchy = m_frame->Schematic().GetSheets();
+    SCH_SHEET_LIST hierarchy = m_frame->Schematic().BuildSheetListSortedByPageNumbers();
     SCH_SHEET_LIST newInstances =
             hierarchy.FindAllSheetsForScreen( m_frame->GetCurrentSheet().LastScreen() );
     newInstances.SortByPageNumbers();
@@ -324,7 +324,6 @@ int SCH_DRAWING_TOOLS::PlaceSymbol( const TOOL_EVENT& aEvent )
             {
                 m_toolMgr->RunAction( EE_ACTIONS::clearSelection );
 
-                SCH_SHEET_LIST    sheets = m_frame->Schematic().GetSheets();
                 SYMBOL_LIB_TABLE* libs = PROJECT_SCH::SchSymbolLibTable( &m_frame->Prj() );
                 SYMBOL_LIB*       cache = PROJECT_SCH::SchLibs( &m_frame->Prj() )->GetCacheLibrary();
 
@@ -336,13 +335,10 @@ int SCH_DRAWING_TOOLS::PlaceSymbol( const TOOL_EVENT& aEvent )
 
                 std::set<LIB_SYMBOL*, decltype( compareByLibID )> part_list( compareByLibID );
 
-                for( SCH_SHEET_PATH& sheet : sheets )
+                for( SCH_SHEET_PATH& sheet : hierarchy )
                 {
-                    for( SCH_ITEM* item : sheet.LastScreen()->Items() )
+                    for( SCH_ITEM* item : sheet.LastScreen()->Items().OfType( SCH_SYMBOL_T ) )
                     {
-                        if( item->Type() != SCH_SYMBOL_T )
-                            continue;
-
                         SCH_SYMBOL* s = static_cast<SCH_SYMBOL*>( item );
                         LIB_SYMBOL* libSymbol = SchGetLibSymbol( s->GetLibId(), libs, cache );
 
@@ -420,7 +416,7 @@ int SCH_DRAWING_TOOLS::PlaceSymbol( const TOOL_EVENT& aEvent )
                 lwbTool->TrimOverLappingWires( &commit, &m_selectionTool->GetSelection() );
                 lwbTool->AddJunctionsIfNeeded( &commit, &m_selectionTool->GetSelection() );
 
-                commit.Push( _( "Add Symbol" ) );
+                commit.Push( _( "Place Symbol" ) );
 
                 SCH_SYMBOL* nextSymbol = nullptr;
 
@@ -470,7 +466,7 @@ int SCH_DRAWING_TOOLS::PlaceSymbol( const TOOL_EVENT& aEvent )
             if( !symbol )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( evt->Category() == TC_COMMAND && evt->Action() == TA_CHOICE_MENU_CHOICE )
         {
@@ -482,6 +478,17 @@ int SCH_DRAWING_TOOLS::PlaceSymbol( const TOOL_EVENT& aEvent )
                 if( symbol )
                 {
                     m_frame->SelectUnit( symbol, unit );
+                    m_toolMgr->PostAction( ACTIONS::refreshPreview );
+                }
+            }
+            else if( *evt->GetCommandId() >= ID_POPUP_SCH_SELECT_BASE
+                     && *evt->GetCommandId() <= ID_POPUP_SCH_SELECT_ALT )
+            {
+                int bodyStyle = ( *evt->GetCommandId() - ID_POPUP_SCH_SELECT_BASE ) + 1;
+
+                if( symbol && symbol->GetBodyStyle() != bodyStyle )
+                {
+                    m_frame->FlipBodyStyle( symbol );
                     m_toolMgr->PostAction( ACTIONS::refreshPreview );
                 }
             }
@@ -723,7 +730,7 @@ int SCH_DRAWING_TOOLS::PlaceImage( const TOOL_EVENT& aEvent )
             {
                 SCH_COMMIT commit( m_toolMgr );
                 commit.Add( image, m_frame->GetScreen() );
-                commit.Push( _( "Add Image" ) );
+                commit.Push( _( "Place Image" ) );
 
                 image = nullptr;
                 m_toolMgr->PostAction( ACTIONS::activatePointEditor );
@@ -743,7 +750,7 @@ int SCH_DRAWING_TOOLS::PlaceImage( const TOOL_EVENT& aEvent )
             if( !image )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( evt->IsAction( &ACTIONS::duplicate )
                  || evt->IsAction( &EE_ACTIONS::repeatDrawItem ) )
@@ -918,7 +925,7 @@ int SCH_DRAWING_TOOLS::ImportGraphics( const TOOL_EVENT& aEvent )
         }
         else if( evt->IsClick( BUT_RIGHT ) )
         {
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( evt->IsClick( BUT_LEFT ) || evt->IsDblClick( BUT_LEFT ) )
         {
@@ -1107,7 +1114,7 @@ int SCH_DRAWING_TOOLS::SingleClickPlace( const TOOL_EVENT& aEvent )
         }
         else if( evt->IsClick( BUT_RIGHT ) )
         {
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( evt->IsAction( &ACTIONS::refreshPreview ) || evt->IsMotion() )
         {
@@ -1719,7 +1726,7 @@ int SCH_DRAWING_TOOLS::TwoClickPlace( const TOOL_EVENT& aEvent )
             if( !item )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( item && evt->IsSelectionEvent() )
         {
@@ -2023,7 +2030,7 @@ int SCH_DRAWING_TOOLS::DrawShape( const TOOL_EVENT& aEvent )
             if( !item )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( item && evt->IsAction( &ACTIONS::redo ) )
         {
@@ -2152,7 +2159,7 @@ int SCH_DRAWING_TOOLS::DrawRuleArea( const TOOL_EVENT& aEvent )
             if( !started )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         // events that lock in nodes
         else if( evt->IsClick( BUT_LEFT ) || evt->IsDblClick( BUT_LEFT )
@@ -2325,7 +2332,12 @@ int SCH_DRAWING_TOOLS::DrawTable( const TOOL_EVENT& aEvent )
 
             table = new SCH_TABLE( 0 );
             table->SetColCount( 1 );
-            table->AddCell( new SCH_TABLECELL() );
+
+            SCH_TABLECELL* tableCell = new SCH_TABLECELL();
+            int defaultTextSize = schematic->Settings().m_DefaultTextSize;
+
+            tableCell->SetTextSize( VECTOR2I( defaultTextSize, defaultTextSize ) );
+            table->AddCell( tableCell );
 
             table->SetParent( schematic );
             table->SetFlags( IS_NEW );
@@ -2392,6 +2404,9 @@ int SCH_DRAWING_TOOLS::DrawTable( const TOOL_EVENT& aEvent )
                 for( int col = 0; col < colCount; ++col )
                 {
                     SCH_TABLECELL* cell = new SCH_TABLECELL();
+                    int defaultTextSize = schematic->Settings().m_DefaultTextSize;
+
+                    cell->SetTextSize( VECTOR2I( defaultTextSize, defaultTextSize ) );
                     cell->SetPosition( origin + VECTOR2I( col * cellSize.x, row * cellSize.y ) );
                     cell->SetEnd( cell->GetPosition() + cellSize );
                     table->AddCell( cell );
@@ -2412,7 +2427,7 @@ int SCH_DRAWING_TOOLS::DrawTable( const TOOL_EVENT& aEvent )
             if( !table )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( table && evt->IsAction( &ACTIONS::redo ) )
         {
@@ -2634,7 +2649,7 @@ int SCH_DRAWING_TOOLS::DrawSheet( const TOOL_EVENT& aEvent )
             if( !sheet )
                 m_toolMgr->VetoContextMenuMouseWarp();
 
-            m_menu.ShowContextMenu( m_selectionTool->GetSelection() );
+            m_menu->ShowContextMenu( m_selectionTool->GetSelection() );
         }
         else if( sheet && evt->IsAction( &ACTIONS::redo ) )
         {

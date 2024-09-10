@@ -180,7 +180,7 @@ bool BOARD_EDITOR_CONTROL::Init()
                 return m_frame->IsCurrentTool( PCB_ACTIONS::placeFootprint ) && aSel.GetSize() == 0;
             };
 
-    auto& ctxMenu = m_menu.GetMenu();
+    auto& ctxMenu = m_menu->GetMenu();
 
     // "Cancel" goes at the top of the context menu when a tool is active
     ctxMenu.AddItem( ACTIONS::cancelInteractive, activeToolCondition, 1 );
@@ -191,7 +191,7 @@ bool BOARD_EDITOR_CONTROL::Init()
     ctxMenu.AddSeparator( 1000 );
 
     // Finally, add the standard zoom & grid items
-    getEditFrame<PCB_BASE_FRAME>()->AddStandardSubMenus( m_menu );
+    getEditFrame<PCB_BASE_FRAME>()->AddStandardSubMenus( *m_menu.get() );
 
     std::shared_ptr<ZONE_CONTEXT_MENU> zoneMenu = std::make_shared<ZONE_CONTEXT_MENU>();
     zoneMenu->SetTool( this );
@@ -298,8 +298,8 @@ int BOARD_EDITOR_CONTROL::PageSettings( const TOOL_EVENT& aEvent )
     undoCmd.SetDescription( _( "Page Settings" ) );
     m_frame->SaveCopyInUndoList( undoCmd, UNDO_REDO::PAGESETTINGS );
 
-    DIALOG_PAGES_SETTINGS dlg( m_frame, pcbIUScale.IU_PER_MILS, VECTOR2I( MAX_PAGE_SIZE_PCBNEW_MILS,
-                                                                          MAX_PAGE_SIZE_PCBNEW_MILS ) );
+    DIALOG_PAGES_SETTINGS dlg( m_frame, m_frame->GetBoard()->GetEmbeddedFiles(), pcbIUScale.IU_PER_MILS,
+                               VECTOR2I( MAX_PAGE_SIZE_PCBNEW_MILS, MAX_PAGE_SIZE_PCBNEW_MILS ) );
     dlg.SetWksFileName( BASE_SCREEN::m_DrawingSheetFileName );
 
     if( dlg.ShowModal() == wxID_OK )
@@ -734,7 +734,7 @@ int BOARD_EDITOR_CONTROL::TrackWidthInc( const TOOL_EVENT& aEvent )
 
                 for( int i = 0; i < (int) bds.m_TrackWidthList.size(); ++i )
                 {
-                    int candidate = bds.m_NetSettings->m_DefaultNetClass->GetTrackWidth();
+                    int candidate = bds.m_NetSettings->GetDefaultNetclass()->GetTrackWidth();
 
                     if( i > 0 )
                         candidate = bds.m_TrackWidthList[ i ];
@@ -749,7 +749,7 @@ int BOARD_EDITOR_CONTROL::TrackWidthInc( const TOOL_EVENT& aEvent )
             }
         }
 
-        commit.Push( wxT( "Increase Track Width" ) );
+        commit.Push( _( "Increase Track Width" ) );
         return 0;
     }
 
@@ -816,7 +816,7 @@ int BOARD_EDITOR_CONTROL::TrackWidthDec( const TOOL_EVENT& aEvent )
 
                 for( int i = (int) bds.m_TrackWidthList.size() - 1; i >= 0; --i )
                 {
-                    int candidate = bds.m_NetSettings->m_DefaultNetClass->GetTrackWidth();
+                    int candidate = bds.m_NetSettings->GetDefaultNetclass()->GetTrackWidth();
 
                     if( i > 0 )
                         candidate = bds.m_TrackWidthList[ i ];
@@ -831,7 +831,7 @@ int BOARD_EDITOR_CONTROL::TrackWidthDec( const TOOL_EVENT& aEvent )
             }
         }
 
-        commit.Push( wxT( "Decrease Track Width" ) );
+        commit.Push( _( "Decrease Track Width" ) );
         return 0;
     }
 
@@ -898,8 +898,8 @@ int BOARD_EDITOR_CONTROL::ViaSizeInc( const TOOL_EVENT& aEvent )
 
                 for( int i = 0; i < (int) bds.m_ViasDimensionsList.size(); ++i )
                 {
-                    VIA_DIMENSION dims( bds.m_NetSettings->m_DefaultNetClass->GetViaDiameter(),
-                                        bds.m_NetSettings->m_DefaultNetClass->GetViaDrill() );
+                    VIA_DIMENSION dims( bds.m_NetSettings->GetDefaultNetclass()->GetViaDiameter(),
+                                        bds.m_NetSettings->GetDefaultNetclass()->GetViaDrill() );
 
                     if( i> 0 )
                         dims = bds.m_ViasDimensionsList[ i ];
@@ -915,7 +915,7 @@ int BOARD_EDITOR_CONTROL::ViaSizeInc( const TOOL_EVENT& aEvent )
             }
         }
 
-        commit.Push( wxT( "Increase Via Size" ) );
+        commit.Push( _( "Increase Via Size" ) );
     }
     else
     {
@@ -953,8 +953,8 @@ int BOARD_EDITOR_CONTROL::ViaSizeDec( const TOOL_EVENT& aEvent )
 
                 for( int i = (int) bds.m_ViasDimensionsList.size() - 1; i >= 0; --i )
                 {
-                    VIA_DIMENSION dims( bds.m_NetSettings->m_DefaultNetClass->GetViaDiameter(),
-                                        bds.m_NetSettings->m_DefaultNetClass->GetViaDrill() );
+                    VIA_DIMENSION dims( bds.m_NetSettings->GetDefaultNetclass()->GetViaDiameter(),
+                                        bds.m_NetSettings->GetDefaultNetclass()->GetViaDrill() );
 
                     if( i > 0 )
                         dims = bds.m_ViasDimensionsList[ i ];
@@ -1168,14 +1168,14 @@ int BOARD_EDITOR_CONTROL::PlaceFootprint( const TOOL_EVENT& aEvent )
             else
             {
                 m_toolMgr->RunAction( PCB_ACTIONS::selectionClear );
-                commit.Push( _( "Place a Footprint" ) );
+                commit.Push( _( "Place Footprint" ) );
                 fp = nullptr;  // to indicate that there is no footprint that we currently modify
                 m_placingFootprint = false;
             }
         }
         else if( evt->IsClick( BUT_RIGHT ) )
         {
-            m_menu.ShowContextMenu(  selection()  );
+            m_menu->ShowContextMenu(  selection()  );
         }
         else if( fp && ( evt->IsMotion() || evt->IsAction( &ACTIONS::refreshPreview ) ) )
         {
@@ -1246,9 +1246,10 @@ int BOARD_EDITOR_CONTROL::modifyLockSelected( MODIFY_MODE aMode )
 
         for( EDA_ITEM* item : selection )
         {
-            BOARD_ITEM* board_item = dynamic_cast<BOARD_ITEM*>( item );
+            if( !item->IsBOARD_ITEM() )
+                continue;
 
-            if( board_item && board_item->IsLocked() )
+            if( static_cast<BOARD_ITEM*>( item )->IsLocked() )
             {
                 aMode = OFF;
                 break;
@@ -1258,19 +1259,25 @@ int BOARD_EDITOR_CONTROL::modifyLockSelected( MODIFY_MODE aMode )
 
     for( EDA_ITEM* item : selection )
     {
-        BOARD_ITEM* board_item = dynamic_cast<BOARD_ITEM*>( item );
-        wxCHECK2( board_item, continue );
+        if( !item->IsBOARD_ITEM() )
+            continue;
 
-        PCB_GENERATOR* generator = dynamic_cast<PCB_GENERATOR*>( board_item->GetParentGroup() );
+        BOARD_ITEM* board_item = static_cast<BOARD_ITEM*>( item );
+        PCB_GROUP*  parent_group = board_item->GetParentGroup();
 
-        if( generator && commit.GetStatus( generator ) != CHT_MODIFY )
+        if( parent_group && parent_group->Type() == PCB_GENERATOR_T )
         {
-            commit.Modify( generator );
+            PCB_GENERATOR* generator = static_cast<PCB_GENERATOR*>( parent_group );
 
-            if( aMode == ON )
-                generator->SetLocked( true );
-            else
-                generator->SetLocked( false );
+            if( generator && commit.GetStatus( generator ) != CHT_MODIFY )
+            {
+                commit.Modify( generator );
+
+                if( aMode == ON )
+                    generator->SetLocked( true );
+                else
+                    generator->SetLocked( false );
+            }
         }
 
         commit.Modify( board_item );
@@ -1406,7 +1413,7 @@ int BOARD_EDITOR_CONTROL::ZoneMerge( const TOOL_EVENT& aEvent )
     {
         if( mergeZones( m_frame, commit, toMerge, merged ) )
         {
-            commit.Push( wxT( "Merge Zones" ) );
+            commit.Push( _( "Merge Zones" ) );
 
             for( EDA_ITEM* item : merged )
                 m_toolMgr->RunAction( PCB_ACTIONS::selectItem, item );

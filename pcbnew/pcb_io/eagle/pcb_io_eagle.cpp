@@ -61,9 +61,9 @@ Load() TODO's
 #include <wx/window.h>
 
 #include <convert_basic_shapes_to_polygon.h>
+#include <font/fontconfig.h>
 #include <string_utils.h>
 #include <locale_io.h>
-#include <string_utf8_map.h>
 #include <trigo.h>
 #include <progress_reporter.h>
 #include <project.h>
@@ -77,6 +77,7 @@ Load() TODO's
 #include <padstack.h>
 #include <pcb_text.h>
 #include <pcb_dimension.h>
+#include <reporter.h>
 
 #include <pcb_io/pcb_io.h>
 #include <pcb_io/eagle/pcb_io_eagle.h>
@@ -220,7 +221,8 @@ void ERULES::parse( wxXmlNode* aRules, std::function<void()> aCheckpoint )
 }
 
 
-PCB_IO_EAGLE::PCB_IO_EAGLE() : PCB_IO( wxS( "Eagle" ) ),
+PCB_IO_EAGLE::PCB_IO_EAGLE() :
+        PCB_IO( wxS( "Eagle" ) ),
         m_rules( new ERULES() ),
         m_xpath( new XPATH() ),
         m_progressReporter( nullptr ),
@@ -233,8 +235,7 @@ PCB_IO_EAGLE::PCB_IO_EAGLE() : PCB_IO( wxS( "Eagle" ) ),
 
     init( nullptr );
     clear_cu_map();
-    RegisterLayerMappingCallback( std::bind( &PCB_IO_EAGLE::DefaultLayerMappingCallback,
-                                             this, _1 ) );
+    RegisterCallback( std::bind( &PCB_IO_EAGLE::DefaultLayerMappingCallback, this, _1 ) );
 }
 
 
@@ -321,10 +322,12 @@ VECTOR2I inline PCB_IO_EAGLE::kicad_fontsize( const ECOORD& d, int aTextThicknes
 
 
 BOARD* PCB_IO_EAGLE::LoadBoard( const wxString& aFileName, BOARD* aAppendToMe,
-                                const STRING_UTF8_MAP* aProperties, PROJECT* aProject )
+                                const std::map<std::string, UTF8>* aProperties, PROJECT* aProject )
 {
     LOCALE_IO       toggle;     // toggles on, then off, the C locale.
     wxXmlNode*      doc;
+
+    fontconfig::FONTCONFIG::SetReporter( &WXLOG_REPORTER::GetInstance() );
 
     init( aProperties );
 
@@ -406,9 +409,9 @@ BOARD* PCB_IO_EAGLE::LoadBoard( const wxString& aFileName, BOARD* aAppendToMe,
 
         std::shared_ptr<NET_SETTINGS>& netSettings = bds.m_NetSettings;
 
-        finishNetclass( netSettings->m_DefaultNetClass );
+        finishNetclass( netSettings->GetDefaultNetclass() );
 
-        for( const auto& [ name, netclass ] : netSettings->m_NetClasses )
+        for( const auto& [name, netclass] : netSettings->GetNetclasses() )
             finishNetclass( netclass );
 
         m_board->m_LegacyNetclassesLoaded = true;
@@ -452,7 +455,7 @@ std::vector<FOOTPRINT*> PCB_IO_EAGLE::GetImportedCachedLibraryFootprints()
 }
 
 
-void PCB_IO_EAGLE::init( const STRING_UTF8_MAP* aProperties )
+void PCB_IO_EAGLE::init( const std::map<std::string, UTF8>* aProperties )
 {
     m_hole_count  = 0;
     m_min_trace   = 0;
@@ -728,6 +731,7 @@ void PCB_IO_EAGLE::loadPlain( wxXmlNode* aGraphics )
                 int textThickness = KiROUND( t.size.ToPcbUnits() * ratio / 100 );
                 pcbtxt->SetTextThickness( textThickness );
                 pcbtxt->SetTextSize( kicad_fontsize( t.size, textThickness ) );
+                pcbtxt->SetKeepUpright( false );
 
                 // Eagle's anchor is independent of text justification; KiCad's is not.
                 VECTOR2I eagleAnchor( kicad_x( t.x ), kicad_y( t.y ) );
@@ -741,7 +745,7 @@ void PCB_IO_EAGLE::loadPlain( wxXmlNode* aGraphics )
                 if( t.rot )
                 {
                     if( !t.rot->spin )
-                        degrees = t.rot->degrees;
+                        degrees = t.rot->mirror ? -t.rot->degrees : t.rot->degrees;
 
                     if( t.rot->mirror )
                         pcbtxt->SetMirrored( t.rot->mirror );
@@ -846,6 +850,22 @@ void PCB_IO_EAGLE::loadPlain( wxXmlNode* aGraphics )
                     pcbtxt->SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
                     break;
                 }
+
+                // Refine justification and rotation for mirrored texts
+                if( pcbtxt->IsMirrored() && degrees < -90 && degrees >= -270 )
+                {
+                    pcbtxt->SetTextAngle( EDA_ANGLE( 180+degrees, DEGREES_T ) );
+
+                    if( pcbtxt->GetHorizJustify() == GR_TEXT_H_ALIGN_LEFT )
+                        pcbtxt->SetHorizJustify( GR_TEXT_H_ALIGN_RIGHT );
+                    else if( pcbtxt->GetHorizJustify() == GR_TEXT_H_ALIGN_RIGHT )
+                        pcbtxt->SetHorizJustify( GR_TEXT_H_ALIGN_LEFT );
+
+                    if( pcbtxt->GetVertJustify() == GR_TEXT_V_ALIGN_BOTTOM )
+                        pcbtxt->SetVertJustify( GR_TEXT_V_ALIGN_TOP );
+                    else if( pcbtxt->GetVertJustify() == GR_TEXT_V_ALIGN_TOP )
+                        pcbtxt->SetVertJustify( GR_TEXT_V_ALIGN_BOTTOM );
+               }
             }
 
             m_xpath->pop();
@@ -2080,6 +2100,7 @@ void PCB_IO_EAGLE::packageText( FOOTPRINT* aFootprint, wxXmlNode* aTree ) const
 
     textItem->SetTextThickness( textThickness );
     textItem->SetTextSize( kicad_fontsize( t.size, textThickness ) );
+    textItem->SetKeepUpright( false );
 
     int align = t.align ? *t.align : ETEXT::BOTTOM_LEFT;  // bottom-left is eagle default
 
@@ -2481,8 +2502,8 @@ void PCB_IO_EAGLE::packageSMD( FOOTPRINT* aFootprint, wxXmlNode* aTree ) const
     pad->SetSize( padSize );
     pad->SetLayer( layer );
 
-    const LSET front( 3, F_Cu, F_Paste, F_Mask );
-    const LSET back(  3, B_Cu, B_Paste, B_Mask );
+    const LSET front( { F_Cu, F_Paste, F_Mask } );
+    const LSET back( { B_Cu, B_Paste, B_Mask } );
 
     if( layer == F_Cu )
         pad->SetLayerSet( front );
@@ -2597,12 +2618,12 @@ void PCB_IO_EAGLE::loadClasses( wxXmlNode* aClasses )
 
         if( eClass.name.CmpNoCase( wxT( "default" ) ) == 0 )
         {
-            netclass = bds.m_NetSettings->m_DefaultNetClass;
+            netclass = bds.m_NetSettings->GetDefaultNetclass();
         }
         else
         {
             netclass.reset( new NETCLASS( eClass.name ) );
-            bds.m_NetSettings->m_NetClasses[ eClass.name ] = netclass;
+            bds.m_NetSettings->SetNetclass( eClass.name, netclass );
         }
 
         netclass->SetTrackWidth( INT_MAX );
@@ -2675,10 +2696,8 @@ void PCB_IO_EAGLE::loadSignals( wxXmlNode* aSignals )
 
             if( netclassIt != m_classMap.end() )
             {
-                m_board->GetDesignSettings().m_NetSettings->m_NetClassPatternAssignments.push_back(
-                        { std::make_unique<EDA_COMBINED_MATCHER>( netName, CTX_NETCLASS ),
-                          netclassIt->second->GetName() } );
-
+                m_board->GetDesignSettings().m_NetSettings->SetNetclassPatternAssignment(
+                        netName, netclassIt->second->GetName() );
                 netInfo->SetNetClass( netclassIt->second );
                 netclass = netclassIt->second;
             }
@@ -2989,7 +3008,7 @@ std::tuple<PCB_LAYER_ID, LSET, bool> PCB_IO_EAGLE::defaultKicadLayer( int aEagle
     case EAGLE_LAYER::DIMENSION:
         kiLayer         = Edge_Cuts;
         required        = true;
-        permittedLayers = LSET( 1, Edge_Cuts );
+        permittedLayers = LSET( Edge_Cuts );
         break;
 
     case EAGLE_LAYER::TPLACE:
@@ -3116,8 +3135,13 @@ void PCB_IO_EAGLE::centerBoard()
         UTF8 page_width;
         UTF8 page_height;
 
-        if( m_props->Value( "page_width",  &page_width ) &&
-            m_props->Value( "page_height", &page_height ) )
+        if( auto it = m_props->find( "page_width" ); it != m_props->end() )
+            page_width = it->second;
+
+        if( auto it = m_props->find( "page_height" ); it != m_props->end() )
+            page_height = it->second;
+
+        if( !page_width.empty() && !page_height.empty() )
         {
             BOX2I bbbox = m_board->GetBoardEdgesBoundingBox();
 
@@ -3150,6 +3174,8 @@ wxDateTime PCB_IO_EAGLE::getModificationTime( const wxString& aPath )
 
 void PCB_IO_EAGLE::cacheLib( const wxString& aLibPath )
 {
+    fontconfig::FONTCONFIG::SetReporter( nullptr );
+
     try
     {
         wxDateTime  modtime = getModificationTime( aLibPath );
@@ -3234,7 +3260,7 @@ void PCB_IO_EAGLE::cacheLib( const wxString& aLibPath )
 
 
 void PCB_IO_EAGLE::FootprintEnumerate( wxArrayString& aFootprintNames, const wxString& aLibraryPath,
-                                       bool aBestEfforts, const STRING_UTF8_MAP* aProperties )
+                                       bool aBestEfforts, const std::map<std::string, UTF8>* aProperties )
 {
     wxString errorMsg;
 
@@ -3262,7 +3288,7 @@ void PCB_IO_EAGLE::FootprintEnumerate( wxArrayString& aFootprintNames, const wxS
 
 FOOTPRINT* PCB_IO_EAGLE::FootprintLoad( const wxString& aLibraryPath,
                                         const wxString& aFootprintName, bool aKeepUUID,
-                                        const STRING_UTF8_MAP* aProperties )
+                                        const std::map<std::string, UTF8>* aProperties )
 {
     init( aProperties );
     cacheLib( aLibraryPath );

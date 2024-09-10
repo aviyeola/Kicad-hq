@@ -52,6 +52,7 @@
 #include <tool/actions.h>
 #include <tool/action_toolbar.h>
 #include <tool/common_tools.h>
+#include <tool/grid_helper.h>
 #include <tool/grid_menu.h>
 #include <tool/selection_conditions.h>
 #include <tool/tool_dispatcher.h>
@@ -71,7 +72,7 @@
 #include <widgets/search_pane.h>
 #include <wx/dirdlg.h>
 #include <wx/filedlg.h>
-#include <wx/msgdlg.h>
+#include <wx/debug.h>
 #include <wx/socket.h>
 
 #include <wx/snglinst.h>
@@ -522,6 +523,12 @@ void EDA_DRAW_FRAME::SetGridOverrides( bool aOverride )
     wxCHECK( config(), /* void */ );
 
     config()->m_Window.grid.overrides_enabled = aOverride;
+}
+
+
+std::unique_ptr<GRID_HELPER> EDA_DRAW_FRAME::MakeGridHelper()
+{
+    return nullptr;
 }
 
 
@@ -1015,10 +1022,10 @@ void EDA_DRAW_FRAME::FocusOnLocation( const VECTOR2I& aPos )
         {
             GetCanvas()->GetView()->SetCenter( aPos, dialogScreenRects );
         }
-        catch( const ClipperLib::clipperException& exc )
+        catch( const ClipperLib::clipperException& e )
         {
-            wxLogError( wxT( "Clipper library error '%s' occurred centering object." ),
-                        exc.what() );
+            wxFAIL_MSG( wxString::Format( wxT( "Clipper exception occurred centering object: %s" ),
+                                          e.what() ) );
         }
     }
 

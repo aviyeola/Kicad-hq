@@ -35,11 +35,13 @@
 #include <gal/color4d.h>
 #include <class_draw_panel_gal.h>
 #include <kiid.h>
-#include "hotkeys_basic.h"
+#include <hotkeys_basic.h>
+#include <widgets/lib_tree.h>
 
 class EDA_ITEM;
 class wxSingleInstanceChecker;
 class ACTION_TOOLBAR;
+class GRID_HELPER;
 class COLOR_SETTINGS;
 class LOCKFILE;
 class TOOL_MENU;
@@ -148,6 +150,8 @@ public:
      */
     virtual const VECTOR2I& GetGridOrigin() const = 0;
     virtual void            SetGridOrigin( const VECTOR2I& aPosition ) = 0;
+
+    virtual std::unique_ptr<GRID_HELPER> MakeGridHelper();
 
     /**
      * Return the nearest \a aGridSize location to \a aPosition.
@@ -395,6 +399,13 @@ public:
      * Redraw the message panel.
      */
     virtual void UpdateMsgPanel();
+
+    virtual LIB_TREE* GetLibTree() const { return nullptr; }
+    virtual LIB_ID GetTargetLibId() const { return LIB_ID(); }
+
+    virtual bool IsLibraryTreeShown() const { return false; }
+    virtual void ToggleLibraryTree() {};
+    virtual void FocusLibraryTreeInput() {};
 
     PROPERTIES_PANEL* GetPropertiesPanel() { return m_propertiesPanel; }
 

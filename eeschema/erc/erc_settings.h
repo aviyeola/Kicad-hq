@@ -49,7 +49,10 @@ enum ERCE_T
     ERCE_NOCONNECT_NOT_CONNECTED, ///< A no connect symbol is not connected to anything.
     ERCE_LABEL_NOT_CONNECTED,     ///< Label not connected to anything.
     ERCE_SIMILAR_LABELS,          ///< 2 labels are equal for case insensitive comparisons.
+    ERCE_SIMILAR_POWER,           ///< 2 power pins are equal for case insensitive comparisons.
+    ERCE_SIMILAR_LABEL_AND_POWER, ///< label and pin are equal for case insensitive comparisons.
     ERCE_SINGLE_GLOBAL_LABEL,     ///< A global label only exists once in the schematic.
+    ERCE_SAME_LOCAL_GLOBAL_LABEL, ///< 2 labels are equal for case insensitive comparisons.
     ERCE_DIFFERENT_UNIT_FP,       ///< Different units of the same symbol have different
                                   ///<   footprints assigned.
     ERCE_MISSING_POWER_INPUT_PIN, ///< Symbol has power input pins that are not placed on the
@@ -66,8 +69,6 @@ enum ERCE_T
                                   ///<   one net.
     ERCE_BUS_TO_NET_CONFLICT,     ///< A bus wire is graphically connected to a net port/pin
                                   ///<   (or vice versa).
-    ERCE_NETCLASS_CONFLICT,       ///< Multiple labels assign different netclasses to same net.
-    ERCE_OVERLAPPING_RULE_AREAS,  ///< Rule areas are overlapping
     ERCE_GLOBLABEL,               ///< A global label is unique.
     ERCE_UNRESOLVED_VARIABLE,     ///< A text variable could not be resolved.
     ERCE_UNDEFINED_NETCLASS,      ///< A netclass was referenced but not defined.
@@ -77,23 +78,28 @@ enum ERCE_T
     ERCE_LIB_SYMBOL_MISMATCH,     ///< Symbol doesn't match copy in library.
     ERCE_FOOTPRINT_LINK_ISSUES,   ///< The footprint link is invalid, or points to a missing
                                   ///<   (or inactive) footprint or library.
+    ERCE_FOOTPRINT_FILTERS,       ///< The assigned footprint doesn't match the footprint filters
     ERCE_UNANNOTATED,             ///< Symbol has not been annotated.
     ERCE_EXTRA_UNITS,             ///< Symbol has more units than are defined.
     ERCE_DIFFERENT_UNIT_VALUE,    ///< Units of same symbol have different values.
     ERCE_DUPLICATE_REFERENCE,     ///< More than one symbol with the same reference.
     ERCE_BUS_ENTRY_NEEDED,        ///< Importer failed to auto-place a bus entry.
     ERCE_FOUR_WAY_JUNCTION,       ///< A four-way junction was found.
+    ERCE_LABEL_MULTIPLE_WIRES,    ///< A label is connected to more than one wire.
+    ERCE_UNCONNECTED_WIRE_ENDPOINT, ///< A label is connected to more than one wire.
 
 
-    ERCE_LAST = ERCE_FOUR_WAY_JUNCTION,
+    ERCE_LAST = ERCE_UNCONNECTED_WIRE_ENDPOINT,
 
     // Errors after this point will not automatically appear in the Severities Panel
 
     ERCE_DUPLICATE_PIN_ERROR,
     ERCE_PIN_TO_PIN_WARNING,    // pin connected to an other pin: warning level
     ERCE_PIN_TO_PIN_ERROR,      // pin connected to an other pin: error level
-    ERCE_ANNOTATION_ACTION      // Not actually an error; just an action performed during
+    ERCE_ANNOTATION_ACTION,     // Not actually an error; just an action performed during
                                 // annotation which is passed back through the error handler.
+    ERCE_GENERIC_WARNING,
+    ERCE_GENERIC_ERROR
 };
 
 /// The values a pin-to-pin entry in the pin matrix can take on

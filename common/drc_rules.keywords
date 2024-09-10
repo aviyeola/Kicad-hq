@@ -55,5 +55,6 @@ via
 via_count
 via_diameter
 warning
+within_diff_pairs
 zone
 zone_connection

@@ -34,28 +34,31 @@
 #include <wx/fdrepdlg.h>
 #include <eda_pattern_match.h>
 
-EDA_ITEM::EDA_ITEM( EDA_ITEM* parent, KICAD_T idType ) :
-        m_parent( parent ),
-        m_forceVisible( false ),
+EDA_ITEM::EDA_ITEM( EDA_ITEM* parent, KICAD_T idType, bool isSCH_ITEM, bool isBOARD_ITEM ) :
+        KIGFX::VIEW_ITEM( isSCH_ITEM, isBOARD_ITEM ),
+        m_structType( idType ),
         m_flags( 0 ),
-        m_structType( idType )
+        m_parent( parent ),
+        m_forceVisible( false )
 { }
 
 
-EDA_ITEM::EDA_ITEM( KICAD_T idType ) :
-        m_parent( nullptr ),
-        m_forceVisible( false ),
+EDA_ITEM::EDA_ITEM( KICAD_T idType, bool isSCH_ITEM, bool isBOARD_ITEM ) :
+        KIGFX::VIEW_ITEM( isSCH_ITEM, isBOARD_ITEM ),
+        m_structType( idType ),
         m_flags( 0 ),
-        m_structType( idType )
+        m_parent( nullptr ),
+        m_forceVisible( false )
 { }
 
 
 EDA_ITEM::EDA_ITEM( const EDA_ITEM& base ) :
+        KIGFX::VIEW_ITEM( base.IsSCH_ITEM(), base.IsBOARD_ITEM() ),
         m_Uuid( base.m_Uuid ),
-        m_parent( base.m_parent ),
-        m_forceVisible( base.m_forceVisible ),
+        m_structType( base.m_structType ),
         m_flags( base.m_flags ),
-        m_structType( base.m_structType )
+        m_parent( base.m_parent ),
+        m_forceVisible( base.m_forceVisible )
 {
     SetForcedTransparency( base.GetForcedTransparency() );
 }
@@ -105,7 +108,7 @@ INSPECT_RESULT EDA_ITEM::Visit( INSPECTOR inspector, void* testData,
 }
 
 
-wxString EDA_ITEM::GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const
+wxString EDA_ITEM::GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const
 {
     wxFAIL_MSG( wxT( "GetItemDescription() was not overridden for schematic item type " ) +
                 GetClass() );

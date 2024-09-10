@@ -50,7 +50,7 @@ constexpr int Altium2KiCadUnit( const int val, const int frac )
     double dbase = 10 * schIUScale.MilsToIU( val );
     double dfrac = schIUScale.MilsToIU( frac ) / 10000.0;
 
-    return KiROUND( Clamp<double>( -int_limit, ( dbase + dfrac ) / 10.0, int_limit ) ) * 10;
+    return KiROUND( std::clamp( ( dbase + dfrac ) / 10.0, -int_limit, int_limit ) ) * 10;
 }
 
 
@@ -482,7 +482,9 @@ ASCH_ELLIPSE::ASCH_ELLIPSE( const std::map<wxString, wxString>& aProps ) :
         ASCH_FILL_INTERFACE( aProps ),
         ASCH_BORDER_INTERFACE( aProps )
 {
-    wxASSERT( ReadRecord( aProps ) == ALTIUM_SCH_RECORD::ELLIPSE );
+    ALTIUM_SCH_RECORD record = ReadRecord( aProps );
+
+    wxASSERT( record == ALTIUM_SCH_RECORD::ELLIPSE || record == ALTIUM_SCH_RECORD::ELLIPTICAL_ARC );
 
     Center = VECTOR2I( ReadKiCadUnitFrac( aProps, "LOCATION.X" ),
                        -ReadKiCadUnitFrac( aProps, "LOCATION.Y" ) );

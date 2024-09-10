@@ -104,6 +104,13 @@ public:
     void        SetSketchPadLineWidth( int aWidth ) { m_sketchPadLineWidth = aWidth; }
     int         GetSketchPadLineWidth() const { return m_sketchPadLineWidth; }
 
+    void        SetHideDNPFPsOnFabLayers( bool aFlag ) { m_hideDNPFPsOnFabLayers = aFlag; }
+    bool        GetHideDNPFPsOnFabLayers() const { return m_hideDNPFPsOnFabLayers; }
+    void        SetSketchDNPFPsOnFabLayers( bool aFlag ) { m_sketchDNPFPsOnFabLayers = aFlag; }
+    bool        GetSketchDNPFPsOnFabLayers() const { return m_sketchDNPFPsOnFabLayers; }
+    void        SetCrossoutDNPFPsOnFabLayers( bool aFlag ) { m_crossoutDNPFPsOnFabLayers = aFlag; }
+    bool        GetCrossoutDNPFPsOnFabLayers() const { return m_crossoutDNPFPsOnFabLayers; }
+
     void        SetPlotInvisibleText( bool aFlag ) { m_plotInvisibleText = aFlag; }
     bool        GetPlotInvisibleText() const { return m_plotInvisibleText; }
     void        SetPlotValue( bool aFlag ) { m_plotValue = aFlag; }
@@ -116,8 +123,7 @@ public:
     void        SetNegative( bool aFlag ) { m_negative = aFlag; }
     bool        GetNegative() const { return m_negative; }
 
-    void        SetPlotViaOnMaskLayer( bool aFlag ) { m_plotViaOnMaskLayer = aFlag; }
-    bool        GetPlotViaOnMaskLayer() const { return m_plotViaOnMaskLayer; }
+    std::optional<bool> GetLegacyPlotViaOnMaskLayer() const { return m_plotViaOnMaskLayer; }
 
     void        SetPlotFrameRef( bool aFlag ) { m_plotDrawingSheet = aFlag; }
     bool        GetPlotFrameRef() const { return m_plotDrawingSheet; }
@@ -224,9 +230,8 @@ private:
     bool       m_blackAndWhite;         /// Plot in black and white only
     bool       m_plotDrawingSheet;
 
+    std::optional<bool> m_plotViaOnMaskLayer;    /// Deprecated; only used for reading legacy files
 
-    bool       m_plotViaOnMaskLayer;    /// True if vias are drawn on Mask layer (ie untented,
-                                        ///   *exposed* by mask)
     bool       m_subtractMaskFromSilk;  /// On gerbers 'scrape' away the solder mask from
                                         ///   silkscreen (trim silks)
 
@@ -272,6 +277,10 @@ private:
 
     bool       m_sketchPadsOnFabLayers; ///< Plots pads outlines on fab layers
     int        m_sketchPadLineWidth;
+
+    bool       m_hideDNPFPsOnFabLayers;
+    bool       m_sketchDNPFPsOnFabLayers;
+    bool       m_crossoutDNPFPsOnFabLayers;
 
     double     m_fineScaleAdjustX;      ///< Compensation for printer scale errors (and therefore
     double     m_fineScaleAdjustY;      ///<   expected to be very near 1.0).  Only X and Y

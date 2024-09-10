@@ -47,6 +47,7 @@ attr
 autoplace_cost90
 autoplace_cost180
 aux_axis_origin
+back
 best_length_ratio
 best_width_ratio
 bevelled
@@ -105,11 +106,14 @@ edge_connector
 edge_plating
 edge_width
 effects
+embedded_fonts
+embedded_files
 enabled
 end
 epsilon_r
 exclude_from_pos_files
 exclude_from_bom
+expr
 extension_height
 extension_offset
 external
@@ -138,6 +142,7 @@ fp_rect
 fp_text
 fp_text_box
 free
+front
 full
 general
 generator
@@ -257,6 +262,7 @@ pcbplotparams
 pinfunction
 pintype
 placed
+placement
 plus
 polygon
 portrait
@@ -314,6 +320,7 @@ title_block
 teardrop
 teardrops
 tedit
+tenting
 text_frame
 text_position_mode
 thermal_width

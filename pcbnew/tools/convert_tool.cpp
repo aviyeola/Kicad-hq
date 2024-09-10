@@ -259,43 +259,52 @@ bool CONVERT_TOOL::Init()
     m_menu->SetIcon( BITMAPS::convert );
     m_menu->SetTitle( _( "Create from Selection" ) );
 
-    auto shapes = S_C::OnlyTypes( { PCB_SHAPE_LOCATE_SEGMENT_T, PCB_SHAPE_LOCATE_RECT_T,
-                                    PCB_SHAPE_LOCATE_CIRCLE_T, PCB_SHAPE_LOCATE_ARC_T,
-                                    PCB_SHAPE_LOCATE_BEZIER_T,
-                                    PCB_FIELD_T, PCB_TEXT_T } )
-                                && P_S_C::SameLayer();
+    static const std::vector<KICAD_T> padTypes =     { PCB_PAD_T };
+    static const std::vector<KICAD_T> segmentTypes = { PCB_TRACE_T,
+                                                       PCB_SHAPE_LOCATE_SEGMENT_T };
+    static const std::vector<KICAD_T> shapeTypes =   { PCB_SHAPE_LOCATE_SEGMENT_T,
+                                                       PCB_SHAPE_LOCATE_RECT_T,
+                                                       PCB_SHAPE_LOCATE_CIRCLE_T,
+                                                       PCB_SHAPE_LOCATE_ARC_T,
+                                                       PCB_SHAPE_LOCATE_BEZIER_T,
+                                                       PCB_FIELD_T,
+                                                       PCB_TEXT_T };
+    static const std::vector<KICAD_T> trackTypes =   { PCB_TRACE_T,
+                                                       PCB_ARC_T,
+                                                       PCB_VIA_T };
+    static const std::vector<KICAD_T> toTrackTypes = { PCB_SHAPE_LOCATE_SEGMENT_T,
+                                                       PCB_SHAPE_LOCATE_ARC_T };
+    static const std::vector<KICAD_T> polyTypes =   { PCB_ZONE_T,
+                                                      PCB_SHAPE_LOCATE_POLY_T,
+                                                      PCB_SHAPE_LOCATE_RECT_T };
 
-    auto graphicToTrack = S_C::OnlyTypes( { PCB_SHAPE_LOCATE_SEGMENT_T, PCB_SHAPE_LOCATE_ARC_T } );
+    auto shapes          = S_C::OnlyTypes( shapeTypes ) && P_S_C::SameLayer();
+    auto graphicToTrack  = S_C::OnlyTypes( toTrackTypes );
+    auto anyTracks       = S_C::MoreThan( 0 ) && S_C::OnlyTypes( trackTypes ) && P_S_C::SameLayer();
+    auto anyPolys        = S_C::OnlyTypes( polyTypes );
+    auto anyPads         = S_C::OnlyTypes( padTypes );
 
-    auto anyTracks = S_C::MoreThan( 0 ) && S_C::OnlyTypes( { PCB_TRACE_T, PCB_ARC_T, PCB_VIA_T } )
-                            && P_S_C::SameLayer();
-
-    auto anyPolys = S_C::OnlyTypes( { PCB_ZONE_T, PCB_SHAPE_LOCATE_POLY_T, PCB_SHAPE_LOCATE_RECT_T } );
-
-    auto anyPads = S_C::OnlyTypes( { PCB_PAD_T } );
-
-    auto canCreateArcs     = S_C::Count( 1 )
-                                && S_C::OnlyTypes( { PCB_TRACE_T, PCB_SHAPE_LOCATE_SEGMENT_T } );
-    auto canCreateArray    = S_C::MoreThan( 0 );
-    auto canCreatePolyType = shapes || anyPolys || anyTracks;
+    auto canCreateArcs   = S_C::Count( 1 ) && S_C::OnlyTypes( segmentTypes );
+    auto canCreateArray  = S_C::MoreThan( 0 );
+    auto canCreatePoly   = shapes || anyPolys || anyTracks;
 
     if( m_frame->IsType( FRAME_FOOTPRINT_EDITOR ) )
-        canCreatePolyType = shapes || anyPolys || anyTracks || anyPads;
+        canCreatePoly = shapes || anyPolys || anyTracks || anyPads;
 
     auto canCreateLines    = anyPolys;
     auto canCreateTracks   = anyPolys || graphicToTrack;
-    auto canCreate         = canCreatePolyType
+    auto canCreate         = canCreatePoly
                                 || canCreateLines
                                 || canCreateTracks
                                 || canCreateArcs
                                 || canCreateArray;
 
-    m_menu->AddItem( PCB_ACTIONS::convertToPoly, canCreatePolyType );
+    m_menu->AddItem( PCB_ACTIONS::convertToPoly, canCreatePoly );
 
     if( m_frame->IsType( FRAME_PCB_EDITOR ) )
-        m_menu->AddItem( PCB_ACTIONS::convertToZone, canCreatePolyType );
+        m_menu->AddItem( PCB_ACTIONS::convertToZone, canCreatePoly );
 
-    m_menu->AddItem( PCB_ACTIONS::convertToKeepout, canCreatePolyType );
+    m_menu->AddItem( PCB_ACTIONS::convertToKeepout, canCreatePoly );
     m_menu->AddItem( PCB_ACTIONS::convertToLines, canCreateLines );
     m_menu->AppendSeparator();
 
@@ -387,8 +396,8 @@ int CONVERT_TOOL::CreatePolys( const TOOL_EVENT& aEvent )
     if( !getPolys( preflightSettings ) )
         return 0;
 
-    if( BOARD_ITEM* item = dynamic_cast<BOARD_ITEM*>( selection.Front() ) )
-        parentFootprint = item->GetParentFootprint();
+    if( selection.Front() && selection.Front()->IsBOARD_ITEM() )
+        parentFootprint = static_cast<BOARD_ITEM*>( selection.Front() )->GetParentFootprint();
 
     PCB_LAYER_ID layer = m_frame->GetActiveLayer();
     BOARD_COMMIT commit( m_frame );
@@ -398,7 +407,7 @@ int CONVERT_TOOL::CreatePolys( const TOOL_EVENT& aEvent )
         bool showCopyLineWidth = true;
 
         // No copy-line-width option for pads
-        if( dynamic_cast<PAD*>( selection.Front() ) )
+        if( selection.Front()->Type() == PCB_PAD_T )
         {
             if( m_userSettings.m_Strategy == COPY_LINEWIDTH )
                 m_userSettings.m_Strategy = CENTERLINE;
@@ -453,20 +462,22 @@ int CONVERT_TOOL::CreatePolys( const TOOL_EVENT& aEvent )
 
                 for( EDA_ITEM* item : selection )
                 {
-                    if( BOARD_ITEM* candidate = dynamic_cast<BOARD_ITEM*>( item ) )
-                    {
-                        if( candidate->HasLineStroke() )
-                        {
-                            pos = candidate->GetPosition();
+                    if( !item->IsBOARD_ITEM() )
+                        continue;
 
-                            if( !topLeftItem
-                                || ( pos.x < topLeftItem->GetPosition().x )
-                                || ( topLeftItem->GetPosition().x == pos.x
-                                        && pos.y < topLeftItem->GetPosition().y ) )
-                            {
-                                topLeftItem = candidate;
-                                resolvedSettings.m_LineWidth = topLeftItem->GetStroke().GetWidth();
-                            }
+                    BOARD_ITEM* candidate = static_cast<BOARD_ITEM*>( item );
+
+                    if( candidate->HasLineStroke() )
+                    {
+                        pos = candidate->GetPosition();
+
+                        if( !topLeftItem
+                            || ( pos.x < topLeftItem->GetPosition().x )
+                            || ( topLeftItem->GetPosition().x == pos.x
+                                    && pos.y < topLeftItem->GetPosition().y ) )
+                        {
+                            topLeftItem = candidate;
+                            resolvedSettings.m_LineWidth = topLeftItem->GetStroke().GetWidth();
                         }
                     }
                 }
@@ -1153,8 +1164,11 @@ int CONVERT_TOOL::SegmentToArc( const TOOL_EVENT& aEvent )
                 }
             } );
 
-    EDA_ITEM* source = selection.Front();
-    VECTOR2I start, end, mid;
+    if( !selection.Front()->IsBOARD_ITEM() )
+        return -1;
+
+    BOARD_ITEM* source = static_cast<BOARD_ITEM*>( selection.Front() );
+    VECTOR2I    start, end, mid;
 
     // Offset the midpoint along the normal a little bit so that it's more obviously an arc
     const double offsetRatio = 0.1;
@@ -1174,16 +1188,8 @@ int CONVERT_TOOL::SegmentToArc( const TOOL_EVENT& aEvent )
 
     PCB_BASE_EDIT_FRAME*  frame  = getEditFrame<PCB_BASE_EDIT_FRAME>();
     BOARD_ITEM_CONTAINER* parent = frame->GetModel();
-
-    BOARD_ITEM* boardItem = dynamic_cast<BOARD_ITEM*>( source );
-
-    // Don't continue processing if we don't actually have a board item
-    if( !boardItem )
-        return 0;
-
-    PCB_LAYER_ID layer = boardItem->GetLayer();
-
-    BOARD_COMMIT commit( m_frame );
+    PCB_LAYER_ID          layer = source->GetLayer();
+    BOARD_COMMIT          commit( m_frame );
 
     if( source->Type() == PCB_SHAPE_T )
     {

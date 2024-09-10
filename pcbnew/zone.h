@@ -32,6 +32,7 @@
 #include <board_item.h>
 #include <board_connected_item.h>
 #include <layer_ids.h>
+#include <lset.h>
 #include <geometry/shape_poly_set.h>
 #include <zone_settings.h>
 #include <teardrop/teardrop_types.h>
@@ -125,7 +126,7 @@ public:
     void GetMsgPanelInfo( EDA_DRAW_FRAME* aFrame, std::vector<MSG_PANEL_ITEM>& aList ) override;
     wxString GetFriendlyName() const override;
 
-    void SetLayerSet( LSET aLayerSet ) override;
+    void SetLayerSet( const LSET& aLayerSet ) override;
     virtual LSET GetLayerSet() const override { return m_layerSet; }
 
     const wxString& GetZoneName() const { return m_zoneName; }
@@ -682,7 +683,7 @@ public:
 
     void AddPolygon( const SHAPE_LINE_CHAIN& aPolygon );
 
-    wxString GetItemDescription( UNITS_PROVIDER* aUnitsProvider ) const override;
+    wxString GetItemDescription( UNITS_PROVIDER* aUnitsProvider, bool aFull ) const override;
 
     BITMAPS GetMenuImage() const override;
 
@@ -708,6 +709,8 @@ public:
      * Accessors to parameters used in Rule Area zones:
      */
     bool GetIsRuleArea() const           { return m_isRuleArea; }
+    RULE_AREA_TYPE GetRuleAreaType() const { return m_ruleAreaType; }
+    const wxString& GetRuleAreaExpression( ) const { return m_ruleAreaExpression; }
     bool GetDoNotAllowCopperPour() const { return m_doNotAllowCopperPour; }
     bool GetDoNotAllowVias() const       { return m_doNotAllowVias; }
     bool GetDoNotAllowTracks() const     { return m_doNotAllowTracks; }
@@ -715,6 +718,8 @@ public:
     bool GetDoNotAllowFootprints() const { return m_doNotAllowFootprints; }
 
     void SetIsRuleArea( bool aEnable )           { m_isRuleArea = aEnable; }
+    void SetRuleAreaType( RULE_AREA_TYPE aType ) { m_ruleAreaType = aType; }
+    void SetRuleAreaExpression( const wxString& aExpr ) { m_ruleAreaExpression = aExpr; }
     void SetDoNotAllowCopperPour( bool aEnable ) { m_doNotAllowCopperPour = aEnable; }
     void SetDoNotAllowVias( bool aEnable )       { m_doNotAllowVias = aEnable; }
     void SetDoNotAllowTracks( bool aEnable )     { m_doNotAllowTracks = aEnable; }
@@ -782,7 +787,7 @@ public:
     /**
      * @return the hash value previously calculated by BuildHashValue().
      */
-    MD5_HASH GetHashValue( PCB_LAYER_ID aLayer );
+    HASH_128 GetHashValue( PCB_LAYER_ID aLayer );
 
     double Similarity( const BOARD_ITEM& aOther ) const override;
 
@@ -823,6 +828,8 @@ protected:
      * It will be never filled, and DRC should test for pads, tracks and vias
      */
     bool m_isRuleArea;
+    RULE_AREA_TYPE        m_ruleAreaType;
+    wxString m_ruleAreaExpression;
 
     /* A zone outline can be a teardrop zone with different rules for priority
      * (always bigger priority than copper zones) and never removed from a
@@ -904,7 +911,7 @@ protected:
     LSET                                   m_fillFlags;
 
     /// A hash value used in zone filling calculations to see if the filled areas are up to date
-    std::map<PCB_LAYER_ID, MD5_HASH>       m_filledPolysHash;
+    std::map<PCB_LAYER_ID, HASH_128>       m_filledPolysHash;
 
     ZONE_BORDER_DISPLAY_STYLE m_borderStyle;       // border display style, see enum above
     int                       m_borderHatchPitch;  // for DIAGONAL_EDGE, distance between 2 lines
@@ -925,6 +932,7 @@ protected:
 DECLARE_ENUM_TO_WXANY( ZONE_CONNECTION )
 DECLARE_ENUM_TO_WXANY( ZONE_FILL_MODE )
 DECLARE_ENUM_TO_WXANY( ISLAND_REMOVAL_MODE )
+DECLARE_ENUM_TO_WXANY( RULE_AREA_TYPE )
 #endif
 
 #endif  // ZONE_H

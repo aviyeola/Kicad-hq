@@ -32,6 +32,7 @@
 
 #include <lib_id.h>
 #include <footprint.h>
+#include <ctl_flags.h>
 
 
 class REPORTER;
@@ -171,6 +172,9 @@ public:
 
     void Format( OUTPUTFORMATTER* aOut, int aNestLevel, int aCtl );
 
+    void SetHumanReadablePath( const wxString& aPath ) { m_humanReadablePath = aPath; }
+    const wxString& GetHumanReadablePath() const { return m_humanReadablePath; }
+
 private:
     std::vector<COMPONENT_NET>   m_nets;  ///< list of nets shared by the component pins
 
@@ -178,6 +182,9 @@ private:
     int                          m_pinCount;
     wxString                     m_reference;
     wxString                     m_value;
+
+    // human-readable hierarchical sheet path (e.g. /root/block0/sheet1)
+    wxString                     m_humanReadablePath;
 
     /// A fully specified path to the component (but not the component: [ sheetUUID, sheetUUID, .. ]
     KIID_PATH                    m_path;
@@ -292,11 +299,6 @@ public:
     bool AnyFootprintsLinked() const;
 
     void Format( const char* aDocName, OUTPUTFORMATTER* aOut, int aNestLevel, int aCtl = 0 );
-
-#define CTL_OMIT_EXTRA      (1<<0)
-#define CTL_OMIT_NETS       (1<<1)
-#define CTL_OMIT_FILTERS    (1<<2)
-#define CTL_OMIT_FP_UUID    (1<<3)  ///< Don't prefix the footprint UUID to the sheet path.
 
 #define CTL_FOR_CVPCB    (CTL_OMIT_NETS | CTL_OMIT_FILTERS | CTL_OMIT_EXTRA)
 

@@ -28,10 +28,12 @@
 #include <api/serializable.h>
 #include <geometry/eda_angle.h>
 #include <layer_ids.h>
+#include <lset.h>
 #include <math/vector2d.h>
 #include <properties/property.h>
 #include <zones.h>
 
+class BOARD_ITEM;
 class PCB_SHAPE;
 
 
@@ -196,6 +198,10 @@ public:
         std::optional<int> thermal_gap;
         std::optional<int> clearance;
 
+        /*
+         * Editing definitions of primitives for custom pad shapes.  In local coordinates relative
+         * to m_Pos (NOT shapePos) at orient 0.
+         */
         std::vector<std::shared_ptr<PCB_SHAPE>> custom_shapes;
 
         bool operator==( const COPPER_LAYER_PROPS& aOther ) const;
@@ -203,7 +209,7 @@ public:
 
     ///! The features of a padstack that can vary on outer layers.
     ///! All parameters are optional; leaving them un-set means "use parent/rule defaults"
-    struct OUTER_LAYER_PROPS
+    struct MASK_LAYER_PROPS
     {
         std::optional<int> solder_mask_margin;
         std::optional<int> solder_paste_margin;
@@ -211,7 +217,7 @@ public:
         std::optional<bool> has_solder_mask;   ///< True if this outer layer has mask (is not tented)
         std::optional<bool> has_solder_paste;  ///< True if this outer layer has solder paste
 
-        bool operator==( const OUTER_LAYER_PROPS& aOther ) const;
+        bool operator==( const MASK_LAYER_PROPS& aOther ) const;
     };
 
     ///! The properties of a padstack drill.  Drill position is always the pad position (origin).
@@ -226,7 +232,7 @@ public:
     };
 
 public:
-    PADSTACK();
+    PADSTACK( BOARD_ITEM* aParent );
     virtual ~PADSTACK() = default;
     PADSTACK( const PADSTACK& aOther );
     PADSTACK& operator=( const PADSTACK &aOther );
@@ -269,8 +275,19 @@ public:
     COPPER_LAYER_PROPS& CopperLayerDefaults() { return m_defaultCopperProps; }
     const COPPER_LAYER_PROPS& CopperLayerDefaults() const { return m_defaultCopperProps; }
 
-    OUTER_LAYER_PROPS& OuterLayerDefaults() { return m_defaultOuterProps; }
-    const OUTER_LAYER_PROPS& OuterLayerDefaults() const { return m_defaultOuterProps; }
+    MASK_LAYER_PROPS& FrontOuterLayers() { return m_frontMaskProps; }
+    const MASK_LAYER_PROPS& FrontOuterLayers() const { return m_frontMaskProps; }
+
+    MASK_LAYER_PROPS& BackOuterLayers() { return m_backMaskProps; }
+    const MASK_LAYER_PROPS& BackOuterLayers() const { return m_backMaskProps; }
+
+    /**
+     * Checks if this padstack is tented (covered in soldermask) on the given side
+     * @param aSide is a front or back layer (any will do)
+     * @return true or false if this padstack contains a tenting override on the given layer, or
+     *         std::nullopt if there is no override (meaning design rules should be used)
+     */
+    std::optional<bool> IsTented( PCB_LAYER_ID aSide ) const;
 
     CUSTOM_SHAPE_ZONE_MODE CustomShapeInZoneMode() const { return m_customShapeInZoneMode; }
     void SetCustomShapeInZoneMode( CUSTOM_SHAPE_ZONE_MODE aM ) { m_customShapeInZoneMode = aM; }
@@ -329,11 +346,44 @@ public:
     std::optional<int>& ThermalGap( PCB_LAYER_ID aLayer = F_Cu );
     const std::optional<int>& ThermalGap( PCB_LAYER_ID aLayer = F_Cu ) const;
 
+    EDA_ANGLE DefaultThermalSpokeAngleForShape( PCB_LAYER_ID aLayer = F_Cu ) const;
     EDA_ANGLE ThermalSpokeAngle( PCB_LAYER_ID aLayer = F_Cu ) const;
     void SetThermalSpokeAngle( EDA_ANGLE aAngle, PCB_LAYER_ID aLayer = F_Cu );
 
-private:
+    std::vector<std::shared_ptr<PCB_SHAPE>>& Primitives( PCB_LAYER_ID aLayer = F_Cu );
+    const std::vector<std::shared_ptr<PCB_SHAPE>>& Primitives( PCB_LAYER_ID aLayer = F_Cu ) const;
 
+    /**
+     * Adds a custom shape primitive to the padstack.
+     * @param aShape is a shape to add as a custom primitive. Ownership is passed to this PADSTACK.
+     * @param aLayer is the padstack layer to add to.
+     */
+    void AddPrimitive( PCB_SHAPE* aShape, PCB_LAYER_ID aLayer = F_Cu );
+
+    /**
+     * Appends a copy of each shape in the given list to this padstack's custom shape list
+     * @param aPrimitivesList is a list of shapes to add copies of to this PADSTACK
+     * @param aLayer is the padstack layer to add to.
+     */
+    void AppendPrimitives( const std::vector<std::shared_ptr<PCB_SHAPE>>& aPrimitivesList,
+                           PCB_LAYER_ID aLayer = F_Cu );
+
+    /**
+     * Clears the existing primitive list (freeing the owned shapes) and adds copies of the given
+     * shapes to the padstack for the given layer.
+     * @param aPrimitivesList is a list of shapes to add copies of to this PADSTACK
+     * @param aLayer is the padstack layer to add to.
+     */
+    void ReplacePrimitives( const std::vector<std::shared_ptr<PCB_SHAPE>>& aPrimitivesList,
+                            PCB_LAYER_ID aLayer = F_Cu );
+
+    void ClearPrimitives( PCB_LAYER_ID aLayer = F_Cu );
+
+private:
+    ///! The BOARD_ITEM this PADSTACK belongs to; will be used as the parent for owned shapes
+    BOARD_ITEM* m_parent;
+
+    ///! The copper layer variation mode this padstack is in
     MODE m_mode;
 
     ///! The board layers that this padstack is active on
@@ -348,8 +398,11 @@ private:
     ///! The properties applied to copper layers if they aren't overridden
     COPPER_LAYER_PROPS m_defaultCopperProps;
 
-    ///! The properties applied to outer technical layers if they aren't overridden
-    OUTER_LAYER_PROPS m_defaultOuterProps;
+    ///! The overrides applied to front outer technical layers
+    MASK_LAYER_PROPS m_frontMaskProps;
+
+    ///! The overrides applied to back outer technical layers
+    MASK_LAYER_PROPS m_backMaskProps;
 
     UNCONNECTED_LAYER_MODE m_unconnectedLayerMode;
 
@@ -365,12 +418,6 @@ private:
     ///!        keys in this map that are used are F_Cu, In1_Cu, and B_Cu.
     ///! If m_mode == MODE::NORMAL, this map is ignored.
     std::unordered_map<PCB_LAYER_ID, COPPER_LAYER_PROPS> m_copperOverrides;
-
-    ///! Any non-null optional values here override the mask/paste settings for the top layers
-    OUTER_LAYER_PROPS m_topOverrides;
-
-    ///! Any non-null optional values here override the mask/paste settings for bottom layers
-    OUTER_LAYER_PROPS m_bottomOverrides;
 
     ///! The primary drill parameters, which also define the start and end layers for through-hole
     ///! vias and pads (F_Cu to B_Cu for normal holes; a subset of layers for blind/buried vias)

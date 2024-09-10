@@ -29,6 +29,7 @@
 #include <pegtl/contrib/parse_tree.hpp>
 #include <fmt/core.h>
 #include <math/util.h>
+#include <wx/regex.h>
 
 
 #define CALL_INSTANCE( ValueType, Notation, func, ... )                  \
@@ -412,6 +413,19 @@ std::string SIM_VALUE::Normalize( double aValue )
     double reducedValue = aValue / std::pow( 10, expReduction );
 
     return fmt::format( "{:g}{}", reducedValue, prefix );
+}
+
+
+std::string SIM_VALUE::ToSpice( const std::string& aString )
+{
+    static const wxRegEx plainNumber( wxS( "^[0-9.]*$" ) );
+
+    // Notation conversion is very slow.  Avoid if possible.
+
+    if( plainNumber.Matches( wxString( aString ) ) )
+        return aString;
+    else
+        return ConvertNotation( aString, NOTATION::SI, NOTATION::SPICE );
 }
 
 

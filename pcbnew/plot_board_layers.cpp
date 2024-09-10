@@ -24,6 +24,7 @@
 #include <wx/log.h>
 #include <eda_item.h>
 #include <layer_ids.h>
+#include <lset.h>
 #include <geometry/geometry_utils.h>
 #include <geometry/shape_segment.h>
 #include <pcb_base_frame.h>
@@ -56,31 +57,32 @@ static void PlotSolderMaskLayer( BOARD *aBoard, PLOTTER* aPlotter, LSET aLayerMa
 void PlotBoardLayers( BOARD* aBoard, PLOTTER* aPlotter, const LSEQ& aLayers,
                       const PCB_PLOT_PARAMS& aPlotOptions )
 {
-    wxCHECK( aBoard && aPlotter && aLayers.size(), /* void */ );
+    if( !aBoard || !aPlotter || aLayers.empty() )
+        return;
 
     // if a drill mark must be plotted, the copper layer needs to be plotted
     // after other layers because the drill mark must be plotted as a filled
     // white shape *after* all other shapes are plotted
     bool plot_mark = aPlotOptions.GetDrillMarksType() != DRILL_MARKS::NO_DRILL_SHAPE;
 
-    for( LSEQ seq = aLayers; seq; ++seq )
+    for( PCB_LAYER_ID layer : aLayers )
     {
         // copper layers with drill marks will be plotted after all other layers
-        if( *seq <= B_Cu && plot_mark )
+        if( layer <= B_Cu && plot_mark )
             continue;
 
-        PlotOneBoardLayer( aBoard, aPlotter, *seq, aPlotOptions );
+        PlotOneBoardLayer( aBoard, aPlotter, layer, aPlotOptions );
     }
 
     if( !plot_mark )
         return;
 
-    for( LSEQ seq = aLayers; seq; ++seq )
+    for( PCB_LAYER_ID layer : aLayers )
     {
-        if( *seq > B_Cu )   // already plotted
+        if( layer > B_Cu )   // already plotted
             continue;
 
-        PlotOneBoardLayer( aBoard, aPlotter, *seq, aPlotOptions );
+        PlotOneBoardLayer( aBoard, aPlotter, layer, aPlotOptions );
     }
 }
 
@@ -286,8 +288,8 @@ void PlotStandardLayer( BOARD* aBoard, PLOTTER* aPlotter, LSET aLayerMask,
 
     OUTLINE_MODE plotMode = aPlotOpt.GetPlotMode();
     bool onCopperLayer = ( LSET::AllCuMask() & aLayerMask ).any();
-    bool onSolderMaskLayer = ( LSET( 2, F_Mask, B_Mask ) & aLayerMask ).any();
-    bool onSolderPasteLayer = ( LSET( 2, F_Paste, B_Paste ) & aLayerMask ).any();
+    bool onSolderMaskLayer = ( LSET( { F_Mask, B_Mask } ) & aLayerMask ).any();
+    bool onSolderPasteLayer = ( LSET( { F_Paste, B_Paste } ) & aLayerMask ).any();
     bool onFrontFab = ( LSET( F_Fab ) & aLayerMask ).any();
     bool onBackFab  = ( LSET( B_Fab ) & aLayerMask ).any();
     bool sketchPads = ( onFrontFab || onBackFab ) && aPlotOpt.GetSketchPadsOnFabLayers();
@@ -569,6 +571,20 @@ void PlotStandardLayer( BOARD* aBoard, PLOTTER* aPlotter, LSET aLayerMask,
             pad->SetRoundRectRadiusRatio( padCornerRadiusRatio );
         }
 
+        if( footprint->IsDNP()
+                && !itemplotter.GetHideDNPFPsOnFabLayers()
+                && itemplotter.GetCrossoutDNPFPsOnFabLayers()
+                && ( onFrontFab || onBackFab ) )
+        {
+            BOX2I rect = footprint->GetBoundingHull().BBox();
+            int   width = aBoard->GetDesignSettings().m_LineThickness[ LAYER_CLASS_FAB ];
+
+            aPlotter->ThickSegment( rect.GetOrigin(), rect.GetEnd(), width, FILLED, nullptr );
+            aPlotter->ThickSegment( VECTOR2I( rect.GetLeft(), rect.GetBottom() ),
+                                    VECTOR2I( rect.GetRight(), rect.GetTop() ),
+                                    width, FILLED, nullptr );
+        }
+
         aPlotter->EndBlock( nullptr );
     }
 
@@ -739,10 +755,8 @@ void PlotLayerOutlines( BOARD* aBoard, PLOTTER* aPlotter, LSET aLayerMask,
 
     SHAPE_POLY_SET outlines;
 
-    for( LSEQ seq = aLayerMask.Seq( aLayerMask.SeqStackupForPlotting() );  seq;  ++seq )
+    for( PCB_LAYER_ID layer : aLayerMask.Seq( aLayerMask.SeqStackupForPlotting() ) )
     {
-        PCB_LAYER_ID layer = *seq;
-
         outlines.RemoveAllContours();
         aBoard->ConvertBrdLayerToPolygonalContours( layer, outlines );
 
@@ -803,7 +817,7 @@ void PlotLayerOutlines( BOARD* aBoard, PLOTTER* aPlotter, LSET aLayerMask,
 
             const PCB_VIA* via = static_cast<const PCB_VIA*>( track );
 
-            if( via->IsOnLayer( layer ) )    // via holes can be not through holes
+            if( via->GetLayerSet().Contains( layer ) )   // via holes can be not through holes
                 aPlotter->Circle( via->GetPosition(), via->GetDrillValue(), FILL_T::NO_FILL );
         }
     }

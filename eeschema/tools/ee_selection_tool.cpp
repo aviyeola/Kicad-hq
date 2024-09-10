@@ -198,6 +198,22 @@ static std::vector<KICAD_T> connectedTypes =
     SCH_JUNCTION_T
 };
 
+static std::vector<KICAD_T> connectedLineTypes =
+{
+    SCH_ITEM_LOCATE_WIRE_T,
+    SCH_ITEM_LOCATE_BUS_T
+};
+
+static std::vector<KICAD_T> crossProbingTypes =
+{
+    SCH_SYMBOL_T,
+    SCH_PIN_T,
+    SCH_SHEET_T
+};
+
+static std::vector<KICAD_T> lineTypes = { SCH_LINE_T };
+static std::vector<KICAD_T> sheetTypes = { SCH_SHEET_T };
+static std::vector<KICAD_T> tableCellTypes = { SCH_TABLECELL_T };
 
 bool EE_SELECTION_TOOL::Init()
 {
@@ -217,16 +233,12 @@ bool EE_SELECTION_TOOL::Init()
         m_isSymbolViewer = symbolViewerFrame != nullptr;
     }
 
-    auto linesSelection =        E_C::MoreThan( 0 ) &&
-                                 E_C::OnlyTypes( { SCH_ITEM_LOCATE_WIRE_T, SCH_ITEM_LOCATE_BUS_T,
-                                                   SCH_ITEM_LOCATE_GRAPHIC_LINE_T } );
-    auto wireOrBusSelection =    E_C::Count( 1 ) &&
-                                 E_C::OnlyTypes( { SCH_ITEM_LOCATE_WIRE_T,
-                                                   SCH_ITEM_LOCATE_BUS_T } );
+    auto linesSelection =        E_C::MoreThan( 0 ) && E_C::OnlyTypes( lineTypes );
+    auto wireOrBusSelection =    E_C::Count( 1 )    && E_C::OnlyTypes( connectedLineTypes );
     auto connectedSelection =    E_C::Count( 1 )    && E_C::OnlyTypes( connectedTypes );
-    auto sheetSelection =        E_C::Count( 1 )    && E_C::OnlyTypes( { SCH_SHEET_T } );
-    auto crossProbingSelection = E_C::MoreThan( 0 ) && E_C::HasTypes( { SCH_SYMBOL_T, SCH_PIN_T, SCH_SHEET_T } );
-    auto tableCellSelection =    E_C::MoreThan( 0 ) && E_C::OnlyTypes( { SCH_TABLECELL_T } );
+    auto sheetSelection =        E_C::Count( 1 )    && E_C::OnlyTypes( sheetTypes );
+    auto crossProbingSelection = E_C::MoreThan( 0 ) && E_C::HasTypes( crossProbingTypes );
+    auto tableCellSelection =    E_C::MoreThan( 0 ) && E_C::OnlyTypes( tableCellTypes );
 
     auto schEditSheetPageNumberCondition =
             [&] ( const SELECTION& aSel )
@@ -234,7 +246,7 @@ bool EE_SELECTION_TOOL::Init()
                 if( m_isSymbolEditor || m_isSymbolViewer )
                     return false;
 
-                return E_C::LessThan( 2 )( aSel ) && E_C::OnlyTypes( { SCH_SHEET_T } )( aSel );
+                return E_C::LessThan( 2 )( aSel ) && E_C::OnlyTypes( sheetTypes )( aSel );
             };
 
     auto schEditCondition =
@@ -282,7 +294,7 @@ bool EE_SELECTION_TOOL::Init()
                         && !symbEditorFrame->IsSymbolAlias();
             };
 
-    auto& menu = m_menu.GetMenu();
+    auto& menu = m_menu->GetMenu();
 
     menu.AddItem( EE_ACTIONS::clearHighlight,     haveHighlight && EE_CONDITIONS::Idle, 1 );
     menu.AddSeparator(                            haveHighlight && EE_CONDITIONS::Idle, 1 );
@@ -324,7 +336,7 @@ bool EE_SELECTION_TOOL::Init()
                   haveSymbol && symbolDisplayNameIsEditable && EE_CONDITIONS::Empty, 400 );
 
     menu.AddSeparator( 1000 );
-    m_frame->AddStandardSubMenus( m_menu );
+    m_frame->AddStandardSubMenus( *m_menu.get() );
 
     m_disambiguateTimer.SetOwner( this );
     Connect( wxEVT_TIMER, wxTimerEventHandler( EE_SELECTION_TOOL::onDisambiguationExpire ),
@@ -344,6 +356,9 @@ void EE_SELECTION_TOOL::Reset( RESET_REASON aReason )
         // properties (as they are already deleted while a new sheet is loaded)
         m_selection.Clear();
     }
+
+    if( aReason == RESET_REASON::SHUTDOWN )
+        return;
 
     if( aReason == TOOL_BASE::MODEL_RELOAD || aReason == TOOL_BASE::SUPERMODEL_RELOAD )
     {
@@ -543,7 +558,7 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
             }
 
             if( !selCancelled )
-                m_menu.ShowContextMenu( m_selection );
+                m_menu->ShowContextMenu( m_selection );
         }
         else if( evt->IsDblClick( BUT_LEFT ) )
         {
@@ -664,6 +679,15 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
                 if( symbol )
                     static_cast<SCH_EDIT_FRAME*>( m_frame )->SelectUnit( symbol, unit );
             }
+            else if( *evt->GetCommandId() >= ID_POPUP_SCH_SELECT_BASE
+                     && *evt->GetCommandId() <= ID_POPUP_SCH_SELECT_ALT )
+            {
+                SCH_SYMBOL* symbol = dynamic_cast<SCH_SYMBOL*>( m_selection.Front() );
+                int bodyStyle = ( *evt->GetCommandId() - ID_POPUP_SCH_SELECT_BASE ) + 1;
+
+                if( symbol && symbol->GetBodyStyle() != bodyStyle )
+                    static_cast<SCH_EDIT_FRAME*>( m_frame )->FlipBodyStyle( symbol );
+            }
             else if( *evt->GetCommandId() >= ID_POPUP_SCH_ALT_PIN_FUNCTION
                      && *evt->GetCommandId() <= ID_POPUP_SCH_ALT_PIN_FUNCTION_END )
             {
@@ -674,29 +698,32 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
                     static_cast<SCH_EDIT_FRAME*>( m_frame )->SetAltPinFunction( pin, alt );
             }
             else if( *evt->GetCommandId() >= ID_POPUP_SCH_PIN_TRICKS_START
-                     && *evt->GetCommandId() <= ID_POPUP_SCH_PIN_TRICKS_END )
+                     && *evt->GetCommandId() <= ID_POPUP_SCH_PIN_TRICKS_END
+                     && !m_isSymbolEditor && !m_isSymbolViewer )
             {
-                if( !m_selection.OnlyContains( { SCH_PIN_T, SCH_SHEET_PIN_T } )
-                    || m_selection.Empty() )
-                {
-                    return 0;
-                }
+                SCH_EDIT_FRAME* sch_frame = static_cast<SCH_EDIT_FRAME*>( m_frame );
 
                 // Keep track of new items so we make them the new selection at the end
                 EDA_ITEMS  newItems;
-                SCH_COMMIT commit( static_cast<SCH_EDIT_FRAME*>( m_frame ) );
+                SCH_COMMIT commit( sch_frame );
 
                 if( *evt->GetCommandId() == ID_POPUP_SCH_PIN_TRICKS_NO_CONNECT )
                 {
                     for( EDA_ITEM* item : m_selection )
                     {
+                        if( item->Type() != SCH_PIN_T && item->Type() != SCH_SHEET_PIN_T )
+                            continue;
+
                         SCH_NO_CONNECT* nc = new SCH_NO_CONNECT( item->GetPosition() );
-                        commit.Add( nc, m_frame->GetScreen() );
+                        commit.Add( nc, sch_frame->GetScreen() );
                         newItems.push_back( nc );
                     }
 
-                    commit.Push( wxS( "No Connect Pins" ) );
-                    ClearSelection();
+                    if( !commit.Empty() )
+                    {
+                        commit.Push( wxS( "No Connect Pins" ) );
+                        ClearSelection();
+                    }
                 }
                 else if( *evt->GetCommandId() == ID_POPUP_SCH_PIN_TRICKS_WIRE )
                 {
@@ -704,6 +731,9 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
 
                     for( EDA_ITEM* item : m_selection )
                     {
+                        if( item->Type() != SCH_PIN_T && item->Type() != SCH_SHEET_PIN_T )
+                            continue;
+
                         SCH_LINE* wire = new SCH_LINE( item->GetPosition(), LAYER_WIRE );
 
                         // Add some length to the wire as nothing in our code base handles
@@ -729,29 +759,33 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
 
                         wire->SetEndPoint( item->GetPosition() + stub );
 
-                        m_frame->AddToScreen( wire, m_frame->GetScreen() );
-                        commit.Added( wire, m_frame->GetScreen() );
+                        m_frame->AddToScreen( wire, sch_frame->GetScreen() );
+                        commit.Added( wire, sch_frame->GetScreen() );
                         newItems.push_back( wire );
                     }
 
-                    ClearSelection();
-                    AddItemsToSel( &newItems );
+                    if( !commit.Empty() )
+                    {
+                        ClearSelection();
+                        AddItemsToSel( &newItems );
 
-                    // Select only the ends so we can immediately start dragging them
-                    for( EDA_ITEM* item : newItems )
-                        static_cast<SCH_LINE*>( item )->SetFlags( ENDPOINT );
+                        // Select only the ends so we can immediately start dragging them
+                        for( EDA_ITEM* item : newItems )
+                            static_cast<SCH_LINE*>( item )->SetFlags( ENDPOINT );
 
-                    // Put the mouse on the nearest point of the first wire
-                    SCH_LINE* first = static_cast<SCH_LINE*>( newItems[0] );
-                    getViewControls()->SetCrossHairCursorPosition( first->GetEndPoint(), false );
-                    getViewControls()->WarpMouseCursor( getViewControls()->GetCursorPosition(),
-                                                        true );
+                        KIGFX::VIEW_CONTROLS* vc = getViewControls();
 
-                    // Start the drag tool, canceling will remove the wires
-                    if( m_toolMgr->RunSynchronousAction( EE_ACTIONS::drag, &commit, false ) )
-                        commit.Push( wxS( "Wire Pins" ) );
-                    else
-                        commit.Revert();
+                        // Put the mouse on the nearest point of the first wire
+                        SCH_LINE* first = static_cast<SCH_LINE*>( newItems[0] );
+                        vc->SetCrossHairCursorPosition( first->GetEndPoint(), false );
+                        vc->WarpMouseCursor( vc->GetCursorPosition(), true );
+
+                        // Start the drag tool, canceling will remove the wires
+                        if( m_toolMgr->RunSynchronousAction( EE_ACTIONS::drag, &commit, false ) )
+                            commit.Push( wxS( "Wire Pins" ) );
+                        else
+                            commit.Revert();
+                    }
                 }
                 else
                 {
@@ -761,15 +795,30 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
                     {
                         SCH_PIN*        pin = dynamic_cast<SCH_PIN*>( item );
                         SCH_SHEET_PIN*  sheetPin = dynamic_cast<SCH_SHEET_PIN*>( item );
-                        SCH_EDIT_FRAME* sf = dynamic_cast<SCH_EDIT_FRAME*>( m_frame );
                         SCH_LABEL_BASE* label = nullptr;
+                        SCH_SHEET_PATH& sheetPath = sch_frame->GetCurrentSheet();
 
                         wxString labelText;
 
                         if( pin )
+                        {
                             labelText = pin->GetShownName();
-                        else if( sheetPin && sf )
-                            labelText = sheetPin->GetShownText( &sf->GetCurrentSheet(), false );
+
+                            if( labelText.IsEmpty() )
+                            {
+                                labelText.Printf( "%s_%s",
+                                                  pin->GetParentSymbol()->GetRef( &sheetPath ),
+                                                  pin->GetNumber() );
+                            }
+                        }
+                        else if( sheetPin )
+                        {
+                            labelText = sheetPin->GetShownText( &sheetPath, false );
+                        }
+                        else
+                        {
+                            continue;
+                        }
 
                         switch( *evt->GetCommandId() )
                         {
@@ -782,7 +831,8 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
                         case ID_POPUP_SCH_PIN_TRICKS_GLOBAL_LABEL:
                             label = new SCH_GLOBALLABEL( item->GetPosition(), labelText );
                             break;
-                        default: continue;
+                        default:
+                            continue;
                         }
 
                         switch( pinOrientation( item ) )
@@ -841,16 +891,19 @@ int EE_SELECTION_TOOL::Main( const TOOL_EVENT& aEvent )
                             label->SetShape( LABEL_FLAG_SHAPE::L_INPUT );
                         }
 
-                        commit.Add( label, m_frame->GetScreen() );
+                        commit.Add( label, sch_frame->GetScreen() );
                         newItems.push_back( label );
                     }
 
-                    commit.Push( wxS( "Label Pins" ) );
+                    if( !commit.Empty() )
+                    {
+                        commit.Push( wxS( "Label Pins" ) );
 
-                    // Many users will want to drag these items to wire off of the pins, so
-                    // pre-select them.
-                    ClearSelection();
-                    AddItemsToSel( &newItems );
+                        // Many users will want to drag these items to wire off of the pins, so
+                        // pre-select them.
+                        ClearSelection();
+                        AddItemsToSel( &newItems );
+                    }
                 }
             }
             else if( *evt->GetCommandId() >= ID_POPUP_SCH_UNFOLD_BUS
@@ -1041,12 +1094,10 @@ OPT_TOOL_EVENT EE_SELECTION_TOOL::autostartEvent( TOOL_EVENT* aEvent, EE_GRID_HE
         else if( aItem->Type() == SCH_SYMBOL_T )
         {
             const SCH_SYMBOL* symbol = static_cast<const SCH_SYMBOL*>( aItem );
+            const SCH_PIN*    pin = symbol->GetPin( pos );
 
-            wxCHECK( symbol, OPT_TOOL_EVENT() );
-
-            const SCH_PIN* pin = symbol->GetPin( pos );
-
-            wxCHECK( pin, OPT_TOOL_EVENT() );
+            if( !pin )
+                return OPT_TOOL_EVENT();
 
             if( !pin->IsVisible()
                 && !( m_frame->eeconfig()->m_Appearance.show_hidden_pins

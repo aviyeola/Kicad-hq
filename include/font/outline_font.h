@@ -36,10 +36,11 @@
 #endif
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
-//#include <gal/opengl/opengl_freetype.h>
+
 #include <font/font.h>
 #include <font/glyph.h>
 #include <font/outline_decomposer.h>
+#include <embedded_files.h>
 
 #include <mutex>
 
@@ -51,6 +52,16 @@ namespace KIFONT
 class GAL_API OUTLINE_FONT : public FONT
 {
 public:
+
+    enum class EMBEDDING_PERMISSION
+    {
+        INSTALLABLE,
+        EDITABLE,
+        PRINT_PREVIEW_ONLY,
+        RESTRICTED,
+        INVALID
+    };
+
     OUTLINE_FONT();
 
     bool IsOutline() const override { return true; }
@@ -75,11 +86,17 @@ public:
         m_fakeItal = true;
     }
 
+    const wxString& GetFileName() const { return m_fontFileName; }
+
+    EMBEDDING_PERMISSION GetEmbeddingPermission() const;
+
     /**
      * Load an outline font. TrueType (.ttf) and OpenType (.otf) are supported.
      * @param aFontFileName is the (platform-specific) fully qualified name of the font file
      */
-    static OUTLINE_FONT* LoadFont( const wxString& aFontFileName, bool aBold, bool aItalic );
+    static OUTLINE_FONT* LoadFont( const wxString& aFontFileName, bool aBold, bool aItalic,
+                                   const std::vector<wxString>* aEmbeddedFiles,
+                                   bool aForDrawingSheet );
 
     /**
      * Compute the distance (interline) between 2 lines of text (for multiline texts).  This is
@@ -135,6 +152,8 @@ private:
     const int         m_faceSize;
     bool              m_fakeBold;
     bool              m_fakeItal;
+
+    bool              m_forDrawingSheet;
 
     // cache for glyphs converted to straight segments
     // key is glyph index (FT_GlyphSlot field glyph_index)

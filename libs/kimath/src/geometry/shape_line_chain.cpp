@@ -39,6 +39,7 @@
 #include <math/box2.h>       // for BOX2I
 #include <math/util.h>       // for rescale
 #include <math/vector2d.h>   // for VECTOR2, VECTOR2I
+#include <math/box2_minmax.h>
 #include <trigo.h>           // for RotatePoint
 
 class SHAPE;
@@ -281,7 +282,7 @@ void SHAPE_LINE_CHAIN::mergeFirstLastPointIfNeeded()
         {
             // Create a duplicate point at the end
             m_points.push_back( m_points.front() );
-            m_shapes.push_back( { m_shapes.front().first, SHAPE_IS_PT });
+            m_shapes.push_back( { m_shapes.front().first, SHAPE_IS_PT } );
             m_shapes.front().first = m_shapes.front().second;
             m_shapes.front().second = SHAPE_IS_PT;
         }
@@ -545,6 +546,262 @@ void SHAPE_LINE_CHAIN::Rotate( const EDA_ANGLE& aAngle, const VECTOR2I& aCenter 
 
     for( SHAPE_ARC& arc : m_arcs )
         arc.Rotate( aAngle, aCenter );
+}
+
+
+bool SHAPE_LINE_CHAIN::ClosestSegmentsFast( const SHAPE_LINE_CHAIN& aOther, VECTOR2I& aPt0,
+                                            VECTOR2I& aPt1 ) const
+{
+    const std::vector<VECTOR2I>& myPts = m_points;
+    const std::vector<VECTOR2I>& otherPts = aOther.m_points;
+
+    const int c_maxBoxes = 100;
+    const int c_minPtsPerBox = 20;
+
+    int myPointsPerBox = std::max( c_minPtsPerBox, int( myPts.size() / c_maxBoxes ) + 1 );
+    int otherPointsPerBox = std::max( c_minPtsPerBox, int( otherPts.size() / c_maxBoxes ) + 1 );
+
+    int myNumBoxes = ( myPts.size() + myPointsPerBox - 1 ) / myPointsPerBox;
+    int otherNumBoxes = ( otherPts.size() + otherPointsPerBox - 1 ) / otherPointsPerBox;
+
+    struct BOX
+    {
+        BOX2I_MINMAX bbox;
+        VECTOR2I     center;
+        int          radius;
+        bool         valid = false;
+    };
+
+    std::vector<BOX> myBoxes( myNumBoxes );
+    std::vector<BOX> otherBoxes( otherNumBoxes );
+
+    // Calculate bounding boxes
+    for( size_t i = 0; i < myPts.size(); i++ )
+    {
+        const VECTOR2I pt = myPts[i];
+        BOX&           box = myBoxes[i / myPointsPerBox];
+
+        if( box.valid )
+        {
+            box.bbox.Merge( pt );
+        }
+        else
+        {
+            box.bbox = BOX2I_MINMAX( pt );
+            box.valid = true;
+        }
+    }
+
+    for( size_t i = 0; i < otherPts.size(); i++ )
+    {
+        const VECTOR2I pt = otherPts[i];
+        BOX&           box = otherBoxes[i / otherPointsPerBox];
+
+        if( box.valid )
+        {
+            box.bbox.Merge( pt );
+        }
+        else
+        {
+            box.bbox = BOX2I_MINMAX( pt );
+            box.valid = true;
+        }
+    }
+
+    // Store centers and radiuses
+    for( BOX& box : myBoxes )
+    {
+        box.center = box.bbox.GetCenter();
+        box.radius = int( box.bbox.GetDiameter() / 2 );
+    }
+
+    for( BOX& box : otherBoxes )
+    {
+        box.center = box.bbox.GetCenter();
+        box.radius = int( box.bbox.GetDiameter() / 2 );
+    }
+
+    // Find closest pairs
+    struct DIST_PAIR
+    {
+        DIST_PAIR( int64_t aDistSq, size_t aIdA, size_t aIdB ) :
+                dist( aDistSq ), idA( aIdA ), idB( aIdB )
+        {
+        }
+
+        int64_t dist;
+        size_t  idA;
+        size_t  idB;
+    };
+
+    std::vector<DIST_PAIR> pairsToTest;
+
+    for( size_t ia = 0; ia < myBoxes.size(); ia++ )
+    {
+        for( size_t ib = 0; ib < otherBoxes.size(); ib++ )
+        {
+            const BOX& ca = myBoxes[ia];
+            const BOX& cb = otherBoxes[ib];
+
+            if( !ca.valid || !cb.valid )
+                continue;
+
+            VECTOR2L pA( ca.center );
+            VECTOR2L pB( cb.center );
+
+            int64_t dist = ( pB - pA ).EuclideanNorm();
+
+            dist -= ca.radius;
+            dist -= cb.radius;
+
+            pairsToTest.emplace_back( dist, ia, ib );
+        }
+    }
+
+    std::sort( pairsToTest.begin(), pairsToTest.end(),
+               []( const DIST_PAIR& a, const DIST_PAIR& b )
+               {
+                   return a.dist < b.dist;
+               } );
+
+    const int c_polyPairsLimit = 5;
+
+    // Find closest segments in tested pairs
+    int64_t total_closest_dist_sq = VECTOR2I::ECOORD_MAX;
+
+    for( size_t pairId = 0; pairId < pairsToTest.size() && pairId < c_polyPairsLimit; pairId++ )
+    {
+        const DIST_PAIR& pair = pairsToTest[pairId];
+
+        VECTOR2I ptA;
+        VECTOR2I ptB;
+        int64_t  dist_sq;
+
+        size_t myStartId = pair.idA * myPointsPerBox;
+        size_t myEndId = myStartId + myPointsPerBox;
+
+        if( myEndId > myPts.size() )
+            myEndId = myPts.size();
+
+        VECTOR2I myPrevPt = myPts[myStartId == 0 ? myPts.size() - 1 : myStartId - 1];
+
+        size_t otherStartId = pair.idB * otherPointsPerBox;
+        size_t otherEndId = otherStartId + otherPointsPerBox;
+
+        if( otherEndId > otherPts.size() )
+            otherEndId = otherPts.size();
+
+        VECTOR2I otherPrevPt = otherPts[otherStartId == 0 ? otherPts.size() - 1 : otherStartId - 1];
+
+        if( ClosestSegments( myPrevPt, myPts.begin() + myStartId, myPts.begin() + myEndId,
+                             otherPrevPt, otherPts.begin() + otherStartId,
+                             otherPts.begin() + otherEndId, ptA, ptB, dist_sq ) )
+        {
+            if( dist_sq < total_closest_dist_sq )
+            {
+                total_closest_dist_sq = dist_sq;
+                aPt0 = ptA;
+                aPt1 = ptB;
+            }
+        }
+    }
+
+    return total_closest_dist_sq != VECTOR2I::ECOORD_MAX;
+}
+
+
+bool SHAPE_LINE_CHAIN::ClosestSegments( const VECTOR2I& aMyPrevPt, const point_citer& aMyStart,
+                                        const point_citer& aMyEnd, const VECTOR2I& aOtherPrevPt,
+                                        const point_citer& aOtherStart,
+                                        const point_citer& aOtherEnd, VECTOR2I& aPt0,
+                                        VECTOR2I& aPt1, int64_t& aDistSq )
+{
+    if( aMyStart == aMyEnd )
+        return false;
+
+    if( aOtherStart == aOtherEnd )
+        return false;
+
+    int64_t  closest_dist_sq = VECTOR2I::ECOORD_MAX;
+    VECTOR2I lastPtA = aMyPrevPt;
+
+    for( point_citer itA = aMyStart; itA != aMyEnd; itA++ )
+    {
+        const VECTOR2I& ptA = *itA;
+        VECTOR2I        lastPtB = aOtherPrevPt;
+
+        for( point_citer itB = aOtherStart; itB != aOtherEnd; itB++ )
+        {
+            const VECTOR2I& ptB = *itB;
+
+            SEG segA( lastPtA, ptA );
+            SEG segB( lastPtB, ptB );
+
+            VECTOR2I nearestA, nearestB;
+
+            int64_t dist_sq;
+
+            if( segA.NearestPoints( segB, nearestA, nearestB, dist_sq ) )
+            {
+                if( dist_sq < closest_dist_sq )
+                {
+                    closest_dist_sq = dist_sq;
+                    aPt0 = nearestA;
+                    aPt1 = nearestB;
+                }
+            }
+
+            lastPtB = ptB;
+        }
+
+        lastPtA = ptA;
+    }
+
+    aDistSq = closest_dist_sq;
+    return closest_dist_sq != VECTOR2I::ECOORD_MAX;
+}
+
+
+bool SHAPE_LINE_CHAIN::ClosestPoints( const point_citer& aMyStart, const point_citer& aMyEnd,
+                                      const point_citer& aOtherStart, const point_citer& aOtherEnd,
+                                      VECTOR2I& aPt0, VECTOR2I& aPt1, int64_t& aDistSq )
+{
+    int64_t closest_dist_sq = VECTOR2I::ECOORD_MAX;
+
+    for( point_citer itA = aMyStart; itA != aMyEnd; itA++ )
+    {
+        const VECTOR2I& ptA = *itA;
+
+        for( point_citer itB = aOtherStart; itB != aOtherEnd; itB++ )
+        {
+            const VECTOR2I& ptB = *itB;
+
+            ecoord dx = (ecoord) ptB.x - ptA.x;
+            ecoord dy = (ecoord) ptB.y - ptA.y;
+
+            SEG::ecoord dist_sq = dx * dx + dy * dy;
+
+            if( dist_sq < closest_dist_sq )
+            {
+                closest_dist_sq = dist_sq;
+                aPt0 = ptA;
+                aPt1 = ptB;
+            }
+        }
+    }
+
+    aDistSq = closest_dist_sq;
+    return closest_dist_sq != VECTOR2I::ECOORD_MAX;
+}
+
+
+bool SHAPE_LINE_CHAIN::ClosestPoints( const SHAPE_LINE_CHAIN& aOther, VECTOR2I& aPt0,
+                                      VECTOR2I& aPt1 ) const
+{
+    ecoord dist_sq;
+
+    return ClosestPoints( m_points.cbegin(), m_points.cend(), aOther.m_points.cbegin(),
+                          aOther.m_points.cend(), aPt0, aPt1, dist_sq );
 }
 
 
@@ -1224,7 +1481,7 @@ const SHAPE_LINE_CHAIN SHAPE_LINE_CHAIN::Slice( int aStartIndex, int aEndIndex )
         const SHAPE_ARC& arcToSplit = Arc( arcToSplitIndex );
 
         // Copy the points as arc points
-        for( size_t i = aStartIndex; arcToSplitIndex == ArcIndex( i ); i++ )
+        for( size_t i = aStartIndex; i < m_points.size() && arcToSplitIndex == ArcIndex( i ); i++ )
         {
             rv.m_points.push_back( m_points[i] );
             rv.m_shapes.push_back( { rv.m_arcs.size(), SHAPE_IS_PT } );
@@ -1320,6 +1577,8 @@ const SHAPE_LINE_CHAIN SHAPE_LINE_CHAIN::Slice( int aStartIndex, int aEndIndex )
         }
 
     }
+
+    wxASSERT( rv.m_points.size() == rv.m_shapes.size() );
 
     return rv;
 }
@@ -1825,53 +2084,6 @@ const std::optional<SHAPE_LINE_CHAIN::INTERSECTION> SHAPE_LINE_CHAIN::SelfInters
 
     return std::optional<SHAPE_LINE_CHAIN::INTERSECTION>();
 }
-
-
-struct BOX2I_MINMAX
-{
-    BOX2I_MINMAX() : m_Left( 0 ), m_Top( 0 ), m_Right( 0 ), m_Bottom( 0 ) {}
-
-    BOX2I_MINMAX( int aLeft, int aTop, int aRight, int aBottom ) :
-            m_Left( aLeft ), m_Top( aTop ), m_Right( aRight ), m_Bottom( aBottom )
-    {
-    }
-
-    BOX2I_MINMAX( const BOX2I& aBox ) :
-            m_Left( aBox.GetLeft() ), m_Top( aBox.GetTop() ), m_Right( aBox.GetRight() ),
-            m_Bottom( aBox.GetBottom() )
-    {
-    }
-
-    BOX2I_MINMAX( const SHAPE_ARC& aArc ) : BOX2I_MINMAX( aArc.BBox() ) {}
-
-    BOX2I_MINMAX( const SEG& aSeg )
-    {
-        m_Left = std::min( aSeg.A.x, aSeg.B.x );
-        m_Right = std::max( aSeg.A.x, aSeg.B.x );
-        m_Top = std::min( aSeg.A.y, aSeg.B.y );
-        m_Bottom = std::max( aSeg.A.y, aSeg.B.y );
-    }
-
-    inline bool Intersects( const BOX2I_MINMAX& aOther ) const
-    {
-        // calculate the left common area coordinate:
-        int left = std::max( m_Left, aOther.m_Left );
-        // calculate the right common area coordinate:
-        int right = std::min( m_Right, aOther.m_Right );
-        // calculate the upper common area coordinate:
-        int top = std::max( m_Top, aOther.m_Top );
-        // calculate the lower common area coordinate:
-        int bottom = std::min( m_Bottom, aOther.m_Bottom );
-
-        // if a common area exists, it must have a positive (null accepted) size
-        return left <= right && top <= bottom;
-    }
-
-    int m_Left;
-    int m_Top;
-    int m_Right;
-    int m_Bottom;
-};
 
 
 struct SHAPE_KEY
@@ -2390,60 +2602,78 @@ void SHAPE_LINE_CHAIN::Simplify( int aMaxError )
     new_points.reserve( m_points.size() );
     new_shapes.reserve( m_shapes.size() );
 
-    auto is_skip = [this]( size_t i, size_t j, size_t k )
+    for( size_t start_idx = 0; start_idx < m_points.size(); )
     {
-        return ( ( m_points[i].x == m_points[j].x  // First two points on same vertical line
-                && m_points[i].y != m_points[j].y  // and not on same horizontal line
-                && m_points[i].x != m_points[k].x ) // and not on same vertical line as third point
-              || ( m_points[i].y == m_points[j].y
-                && m_points[i].x != m_points[j].x
-                && m_points[i].y != m_points[k].y ) );
-    };
+        new_points.push_back( m_points[start_idx] );
+        new_shapes.push_back( m_shapes[start_idx] );
 
-    for( size_t ii = 0; ii < m_points.size(); )
-    {
-        new_points.push_back( m_points[ii] );
-        new_shapes.push_back( m_shapes[ii] );
-        size_t jj = ( ii + 1 ) % m_points.size();
-        size_t kk = ( ii + 2 ) % m_points.size();
+        // If the line is not closed, we need at least 3 points before simplifying
+        if( !m_closed && start_idx == m_points.size() - 2 )
+            break;
 
-        if( m_shapes[ii].first != SHAPE_IS_PT || m_shapes[jj].first != SHAPE_IS_PT
-            || m_shapes[kk].first != SHAPE_IS_PT
-            || is_skip( ii, jj, kk ) )
+        // Initialize the end index to be two points ahead of start
+        size_t end_idx = ( start_idx + 2 ) % m_points.size();
+        bool can_simplify = true;
+
+        while( can_simplify && end_idx != start_idx && ( end_idx > start_idx || m_closed ) )
         {
-            ++ii;
-            continue;
-        }
-
-        while( ii != kk && jj > ii && !( kk < ii && !m_closed ) )
-        {
-            bool too_far = false;
-
-            for( size_t ll = ( ii + 1 ) % m_points.size(); ll != kk;
-                        ll = ( ll + 1 ) % m_points.size() )
+            // Test all points between start_idx and end_idx
+            for( size_t test_idx = ( start_idx + 1 ) % m_points.size();
+                 test_idx != end_idx;
+                 test_idx = ( test_idx + 1 ) % m_points.size() )
             {
-                if( !TestSegmentHitFast( m_points[ll], m_points[ii], m_points[kk], aMaxError ) )
+                // Check if all points are regular points (not arcs)
+                if( m_shapes[start_idx].first != SHAPE_IS_PT ||
+                    m_shapes[test_idx].first != SHAPE_IS_PT ||
+                    m_shapes[end_idx].first != SHAPE_IS_PT )
                 {
-                    too_far = true;
+                    can_simplify = false;
+                    break;
+                }
+
+                // Test if the point is within the allowed error
+                if( !TestSegmentHit( m_points[test_idx], m_points[start_idx], m_points[end_idx], aMaxError ) )
+                {
+                    can_simplify = false;
                     break;
                 }
             }
 
-            if( too_far || is_skip( ii, jj, kk ) )
-                break;
-
-            jj = ( jj + 1 ) % m_points.size();
-            kk = ( kk + 1 ) % m_points.size();
+            if( can_simplify )
+            {
+                // If we can simplify, move end_idx one further
+                end_idx = ( end_idx + 1 ) % m_points.size();
+            }
         }
 
-        if( ii == kk || jj <= ii )
-            break;
+        // If we couldn't simplify at all, move to the next point
+        if( end_idx == ( start_idx + 2 ) % m_points.size() )
+        {
+            ++start_idx;
+        }
+        else
+        {
+            // Otherwise, jump to the last point we could include in the simplification
+            size_t new_start_idx = ( end_idx + m_points.size() - 1 ) % m_points.size();
 
-        ii = jj;
+            // If we looped all the way around, we're done
+            if( new_start_idx <= start_idx )
+                break;
+
+            start_idx = new_start_idx;
+        }
     }
 
     // If we have only one point, we need to add a second point to make a line
     if( new_points.size() == 1 )
+    {
+        new_points.push_back( m_points.back() );
+        new_shapes.push_back( m_shapes.back() );
+    }
+
+    // If we are not closed, then the start and end points of the original line need to
+    // be the start and end points of the new line.
+    if( !m_closed && m_points.back() != new_points.back() )
     {
         new_points.push_back( m_points.back() );
         new_shapes.push_back( m_shapes.back() );

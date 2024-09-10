@@ -108,10 +108,14 @@ set( KICOMMON_SRCS
     dialogs/dialog_migrate_settings_base.cpp
 
     widgets/bitmap_button.cpp
+    widgets/html_window.cpp
     widgets/kistatusbar.cpp
+    widgets/number_badge.cpp
     widgets/progress_reporter_base.cpp
     widgets/std_bitmap_button.cpp
     widgets/ui_common.cpp
+    widgets/wx_html_report_panel.cpp
+    widgets/wx_html_report_panel_base.cpp
 
     database/database_lib_settings.cpp
 
@@ -128,6 +132,8 @@ set( KICOMMON_SRCS
     config_params.cpp
     confirm.cpp
     dialog_shim.cpp
+    dpi_scaling.cpp
+    dpi_scaling_common.cpp
     dsnlexer.cpp
     eda_pattern_match.cpp
     eda_units.cpp
@@ -145,6 +151,7 @@ set( KICOMMON_SRCS
     layer_id.cpp
     lib_id.cpp
     locale_io.cpp
+    lseq.cpp
     lset.cpp
     markup_parser.cpp
     netclass.cpp
@@ -152,6 +159,7 @@ set( KICOMMON_SRCS
     page_info.cpp
     paths.cpp
     project.cpp
+    reporter.cpp
     richio.cpp
     search_stack.cpp
     searchhelpfilefullpath.cpp
@@ -196,6 +204,8 @@ target_link_libraries( kicommon
     nlohmann_json
     fmt::fmt
     CURL::libcurl
+    picosha2
+    ${ZSTD_LIBRARY}
     ${wxWidgets_LIBRARIES}
     ${LIBGIT2_LIBRARIES}
 
@@ -268,6 +278,7 @@ target_include_directories( kicommon
         $<TARGET_PROPERTY:pegtl,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:expected,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:kiapi,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:picosha2,INTERFACE_INCLUDE_DIRECTORIES>
     )
 
 add_dependencies( kicommon pegtl version_header )
@@ -305,6 +316,7 @@ set( COMMON_DLG_SRCS
     dialogs/dialog_configure_paths_base.cpp
     dialogs/dialog_display_html_text_base.cpp
     dialogs/dialog_edit_library_tables.cpp
+    dialogs/dialog_embed_files.cpp
     dialogs/dialog_global_lib_table_config.cpp
     dialogs/dialog_global_lib_table_config_base.cpp
     dialogs/dialog_grid_settings.cpp
@@ -339,6 +351,8 @@ set( COMMON_DLG_SRCS
     dialogs/panel_color_settings.cpp
     dialogs/panel_common_settings.cpp
     dialogs/panel_common_settings_base.cpp
+    dialogs/panel_embedded_files.cpp
+    dialogs/panel_embedded_files_base.cpp
     dialogs/panel_gal_display_options.cpp
     dialogs/panel_hotkeys_editor.cpp
     dialogs/panel_image_editor.cpp
@@ -383,14 +397,13 @@ set( COMMON_WIDGET_SRCS
     widgets/grid_icon_text_helpers.cpp
     widgets/grid_text_button_helpers.cpp
     widgets/grid_text_helpers.cpp
-    widgets/html_window.cpp
     widgets/indicator_icon.cpp
     widgets/wx_infobar.cpp
     widgets/layer_box_selector.cpp
+    widgets/layer_presentation.cpp
     widgets/lib_tree.cpp
     widgets/mathplot.cpp
     widgets/msgpanel.cpp
-    widgets/number_badge.cpp
     widgets/paged_dialog.cpp
     widgets/properties_panel.cpp
     widgets/search_pane.cpp
@@ -410,9 +423,8 @@ set( COMMON_WIDGET_SRCS
     widgets/wx_dataviewctrl.cpp
     widgets/wx_ellipsized_static_text.cpp
     widgets/wx_grid.cpp
+    widgets/wx_grid_autosizer.cpp
     widgets/wx_html_report_box.cpp
-    widgets/wx_html_report_panel.cpp
-    widgets/wx_html_report_panel_base.cpp
     widgets/wx_listbox.cpp
     widgets/wx_panel.cpp
     widgets/wx_progress_reporters.cpp
@@ -442,6 +454,7 @@ set( COMMON_PREVIEW_ITEMS_SRCS
     preview_items/ruler_item.cpp
     preview_items/selection_area.cpp
     preview_items/simple_overlay_item.cpp
+    preview_items/snap_indicator.cpp
     preview_items/two_point_assistant.cpp
     )
 
@@ -523,7 +536,6 @@ set( COMMON_SRCS
     board_printout.cpp
     cli_progress_reporter.cpp
     commit.cpp
-    dpi_scaling_common.cpp
     draw_panel_gal.cpp
     gal_display_options_common.cpp
     gr_text.cpp
@@ -535,6 +547,7 @@ set( COMMON_SRCS
     eda_shape.cpp
     eda_text.cpp
     eda_tools.cpp
+    embedded_files.cpp
     env_paths.cpp
     executable_names.cpp
     filename_resolver.cpp
@@ -559,10 +572,8 @@ set( COMMON_SRCS
     rc_item.cpp
     refdes_utils.cpp
     render_settings.cpp
-    reporter.cpp
     scintilla_tricks.cpp
     status_popup.cpp
-    string_utf8_map.cpp
     stroke_params.cpp
     template_fieldnames.cpp
     textentry_tricks.cpp
@@ -584,11 +595,13 @@ set( COMMON_SRCS
     tool/action_toolbar.cpp
     tool/actions.cpp
     tool/common_control.cpp
+    tool/library_editor_control.cpp
     tool/common_tools.cpp
     tool/conditional_menu.cpp
     tool/edit_constraints.cpp
     tool/edit_points.cpp
     tool/editor_conditions.cpp
+    tool/embed_tool.cpp
     tool/grid_helper.cpp
     tool/grid_menu.cpp
     tool/picker_tool.cpp
@@ -920,6 +933,17 @@ make_lexer_export(
     KICOMMON_API
     kicommon.h
     )
+
+# auto-generate embedded files lexer and keywords
+make_lexer_export(
+    kicommon
+    embedded_files.keywords
+    embedded_files_lexer.h
+    embedded_files_keywords.cpp
+    EMBEDDED_FILES_T
+    KICOMMON_API
+    kicommon.h
+)
 
 # This one gets made only when testing.
 # to build it, first enable #define STAND_ALONE at top of dsnlexer.cpp

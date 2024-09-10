@@ -57,12 +57,17 @@ void ARRAY_CREATOR::Invoke()
 
     FOOTPRINT* const fp = m_isFootprintEditor ? m_parent.GetBoard()->GetFirstFootprint() : nullptr;
 
-    const bool     enableArrayNumbering = m_isFootprintEditor;
-    const VECTOR2I rotPoint = m_selection.GetCenter();
+    const bool enableArrayNumbering = m_isFootprintEditor;
+    VECTOR2I   origin;
+
+    if( m_selection.Size() == 1 )
+        origin = m_selection.Items()[0]->GetPosition();
+    else
+        origin = m_selection.GetCenter();
 
     std::unique_ptr<ARRAY_OPTIONS> array_opts;
 
-    DIALOG_CREATE_ARRAY dialog( &m_parent, array_opts, enableArrayNumbering, rotPoint );
+    DIALOG_CREATE_ARRAY dialog( &m_parent, array_opts, enableArrayNumbering, origin );
 
     int ret = dialog.ShowModal();
 
@@ -83,12 +88,12 @@ void ARRAY_CREATOR::Invoke()
 
         for ( int i = 0; i < m_selection.Size(); ++i )
         {
-            BOARD_ITEM* item = dynamic_cast<BOARD_ITEM*>( m_selection[ i ] );
-
-            if( !item )
+            if( !m_selection[i]->IsBOARD_ITEM() )
                 continue;
 
-            FOOTPRINT* parentFootprint = dynamic_cast<FOOTPRINT*>( item->GetParentFootprint() );
+            BOARD_ITEM* item = static_cast<BOARD_ITEM*>( m_selection[ i ] );
+
+            FOOTPRINT* parentFootprint = item->GetParentFootprint();
 
             // If it is not the footprint editor, then duplicate the parent footprint instead.
             // This check assumes that the footprint child objects are correctly parented, if
