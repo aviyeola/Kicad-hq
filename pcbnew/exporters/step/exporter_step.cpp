@@ -183,12 +183,12 @@ bool EXPORTER_STEP::buildFootprint3DShapes( FOOTPRINT* aFootprint, VECTOR2D aOri
             if( m_pcbModel->AddHole( *holeShape, platingThickness, F_Cu, B_Cu, false, aOrigin ) )
                 hasdata = true;
 
-            //// Cut holes in silkscreen (buggy: insufficient polyset self-intersection checking)
-            //if( m_layersToExport.Contains( F_SilkS ) || m_layersToExport.Contains( B_SilkS ) )
-            //{
-            //    m_poly_holes[F_SilkS].Append( holePoly );
-            //    m_poly_holes[B_SilkS].Append( holePoly );
-            //}
+            // Cut holes in silkscreen (buggy: insufficient polyset self-intersection checking)
+            if( m_layersToExport.Contains( F_SilkS ) || m_layersToExport.Contains( B_SilkS ) )
+            {
+               m_poly_holes[F_SilkS].Append( holePoly );
+               m_poly_holes[B_SilkS].Append( holePoly );
+            }
         }
 
         if( !m_params.m_NetFilter.IsEmpty() && !pad->GetNetname().Matches( m_params.m_NetFilter ) )
@@ -625,9 +625,6 @@ bool EXPORTER_STEP::buildBoard3DShapes()
 
     for( PCB_LAYER_ID pcblayer : m_layersToExport.Seq() )
     {
-        if(pcblayer != F_Cu && pcblayer != B_Cu)
-            continue;
-
         SHAPE_POLY_SET poly = m_poly_shapes[pcblayer];
         poly.Simplify( SHAPE_POLY_SET::PM_STRICTLY_SIMPLE );
 
