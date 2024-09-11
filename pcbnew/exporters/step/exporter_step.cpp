@@ -59,13 +59,6 @@
 #include <Message_Messenger.hxx>
 #endif
 
-template<class T>
-inline auto is_on_f_cu_or_b_cu(  T it )
-{
-    auto l_s = it->GetLayerSet();
-    return l_s.Contains( F_Cu ) || l_s.Contains( B_Cu);
-}
-
 
 void ReportMessage( const wxString& aMessage )
 {
@@ -171,8 +164,6 @@ bool EXPORTER_STEP::buildFootprint3DShapes( FOOTPRINT* aFootprint, VECTOR2D aOri
     // Dump the pad holes into the PCB
     for( PAD* pad : aFootprint->Pads() )
     {
-        if(!is_on_f_cu_or_b_cu( pad ) )
-            continue;
 
         std::shared_ptr<SHAPE_SEGMENT> holeShape = pad->GetEffectiveHoleShape();
 
@@ -456,8 +447,6 @@ void EXPORTER_STEP::buildZones3DShape( VECTOR2D aOrigin )
 {
     for( ZONE* zone : m_board->Zones() )
     {
-        if(!is_on_f_cu_or_b_cu( zone ) )
-            continue;
 
         LSET layers = zone->GetLayerSet();
 
@@ -620,13 +609,11 @@ bool EXPORTER_STEP::buildBoard3DShapes()
     if( m_params.m_ExportTracksVias )
     {
         for( PCB_TRACK* track : m_board->Tracks() )
-            if(is_on_f_cu_or_b_cu( track ))
-                buildTrack3DShape( track, origin );
+            buildTrack3DShape( track, origin );
     }
 
     for( BOARD_ITEM* item : m_board->Drawings() )
-        if(is_on_f_cu_or_b_cu( item ))
-            buildGraphic3DShape( item, origin );
+        buildGraphic3DShape( item, origin );
 
     if( m_params.m_ExportZones )
     {
