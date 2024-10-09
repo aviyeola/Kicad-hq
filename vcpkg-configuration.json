@@ -8,8 +8,8 @@
   "registries": [
     {
       "kind": "git",
-      "repository": "https://gitlab.com/kicad/packaging/kicad-vcpkg-registry.git",
-      "baseline": "48211fd2892f748db3f9805eb4a493faf2aa46ca",
+      "repository": "https://gitlab.com/Liangtie/kicad-vcpkg-registry.git",
+      "baseline": "0ad917826a31de1fe2030ea4f3349d1a5071563f",
       "packages": [
         "glew",
         "python3",

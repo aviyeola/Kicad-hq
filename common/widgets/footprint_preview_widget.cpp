@@ -117,6 +117,33 @@ void FOOTPRINT_PREVIEW_WIDGET::DisplayFootprint( const LIB_ID& aFPID )
     }
 }
 
+void FOOTPRINT_PREVIEW_WIDGET::DisplayHQFootprint( const LIB_ID& aFPID )
+{
+    if( !m_prev_panel || m_libid == aFPID )
+        return;
+
+    wxBusyCursor busy;
+
+    if( m_prev_panel->DisplayHQFootprint( aFPID ) )
+    {
+        ClearStatus();
+        m_libid = aFPID;
+    }
+    else
+    {
+        SetStatusText( _( "Footprint not found." ) );
+        m_libid.clear();
+    }
+}
+
+bool FOOTPRINT_PREVIEW_WIDGET::UpdateHQPrjFPLibTable( const wxString& aUri, const wxString& aName )
+{
+    if( !m_prev_panel->UpdateHQPrjFPLibTable( aUri, aName ) )
+        return false;
+    
+    return true;
+    
+}
 
 void FOOTPRINT_PREVIEW_WIDGET::DisplayFootprints( std::shared_ptr<FOOTPRINT> aFootprintA,
                                                   std::shared_ptr<FOOTPRINT> aFootprintB )

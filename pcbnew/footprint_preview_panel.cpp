@@ -195,6 +195,68 @@ bool FOOTPRINT_PREVIEW_PANEL::DisplayFootprint( const LIB_ID& aFPID )
     return m_currentFootprint != nullptr;
 }
 
+bool FOOTPRINT_PREVIEW_PANEL::UpdateHQPrjFPLibTable( const wxString& aUri, const wxString& aLibName )
+{
+    FP_LIB_TABLE* fptbl = PROJECT_PCB::PcbFootprintLibs( &Prj() );
+
+    const FP_LIB_TABLE_ROW* row = GHQFootprintTable.FindRow( aLibName );
+
+    if( row )
+    {
+        // the row was inserted before, not need to insert again,
+        // just overwrite the libs files and update
+        if( fptbl->HasLibraryWithPath( aUri ) )
+            return true;
+
+        FP_LIB_TABLE_ROW* newRow = new FP_LIB_TABLE_ROW( aLibName, aUri, wxT( "KiCad" ), wxEmptyString,
+                                                _( "Added by HQ Online Symbol" ) );
+        fptbl->InsertRow( newRow, true );
+        
+        fptbl->Save( Prj().FootprintLibTblName() );
+
+        return true;
+    }
+    return false;
+}
+
+bool FOOTPRINT_PREVIEW_PANEL::DisplayHQFootprint( const LIB_ID& aFPID )
+{
+    if( m_currentFootprint )
+    {
+        GetView()->Remove( m_currentFootprint.get() );
+        GetView()->Clear();
+        m_currentFootprint->SetParent( nullptr );
+    }
+
+    FP_LIB_TABLE::LoadHQGlobalTable( GHQFootprintTable );
+
+    FP_LIB_TABLE* fptbl = &GHQFootprintTable;
+
+    try
+    {
+        const FOOTPRINT* fp = fptbl->GetEnumeratedFootprint( aFPID.GetLibNickname(),
+                                                             aFPID.GetLibItemName() );
+
+        if( fp )
+            m_currentFootprint.reset( static_cast<FOOTPRINT*>( fp->Duplicate() ) );
+        else
+            m_currentFootprint.reset();
+    }
+    catch( ... )
+    {
+        m_currentFootprint.reset();
+    }
+
+    if( m_currentFootprint )
+    {
+        renderFootprint( m_currentFootprint );
+        fitToCurrentFootprint();
+    }
+
+    ForceRefresh();
+
+    return m_currentFootprint != nullptr;
+}
 
 void FOOTPRINT_PREVIEW_PANEL::DisplayFootprints( std::shared_ptr<FOOTPRINT> aFootprintA,
                                                  std::shared_ptr<FOOTPRINT> aFootprintB )

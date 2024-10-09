@@ -47,6 +47,7 @@ using namespace LIB_TABLE_T;
 
 
 static const wxChar global_tbl_name[] = wxT( "fp-lib-table" );
+static const wxChar hq_global_tbl_name[] = wxT( "hq-fp-lib-table" );
 
 
 bool FP_LIB_TABLE_ROW::operator==( const FP_LIB_TABLE_ROW& aRow ) const
@@ -571,6 +572,68 @@ private:
     size_t        m_prefix_dir_count;
 };
 
+class HQ_FP_LIB_TRAVERSER final : public wxDirTraverser
+{
+public:
+    explicit HQ_FP_LIB_TRAVERSER( const wxString& aPath, FP_LIB_TABLE& aTable,
+                                   const wxString& aPrefix ) :
+            m_lib_table( aTable ),
+            m_path_prefix( aPath ),
+            m_lib_prefix( aPrefix )
+    {
+        wxFileName f( aPath, wxS( "" ) );
+        m_prefix_dir_count = f.GetDirCount();
+    }
+
+    wxDirTraverseResult OnFile( const wxString& aFilePath ) override { return wxDIR_CONTINUE; }
+
+    wxDirTraverseResult OnDir( const wxString& dirPath ) override
+    {
+        wxFileName dir = wxFileName::DirName( dirPath );
+
+        // consider a directory to be a lib if it's name ends with .pretty and
+        // it is under $KICADn_3RD_PARTY/hq_footprints/<pkgid>/ i.e. has nested level of at least +3
+        if( dirPath.EndsWith( wxS( ".pretty" ) ) && dir.GetDirCount() >= m_prefix_dir_count + 2 )
+        {
+            wxString versionedPath = wxString::Format( wxS( "${%s}" ),
+                                       ENV_VAR::GetVersionedEnvVarName( wxS( "3RD_PARTY" ) ) );
+
+            wxArrayString parts = dir.GetDirs();
+            parts.RemoveAt( 0, m_prefix_dir_count );
+            parts.Insert( versionedPath, 0 );
+
+            wxString libPath = wxJoin( parts, '/' );
+
+            if( !m_lib_table.HasLibraryWithPath( libPath ) )
+            {
+                wxString name = parts.Last().substr( 0, parts.Last().length() - 7 );
+                wxString nickname = wxString::Format( wxS( "%s%s" ), m_lib_prefix, name );
+
+                if( m_lib_table.HasLibrary( nickname ) )
+                {
+                    int increment = 1;
+                    do
+                    {
+                        nickname = wxString::Format( wxS( "%s%s_%d" ), m_lib_prefix, name, increment );
+                        increment++;
+                    } while( m_lib_table.HasLibrary( nickname ) );
+                }
+
+                m_lib_table.InsertRow(
+                        new FP_LIB_TABLE_ROW( nickname, libPath, wxT( "KiCad" ), wxEmptyString,
+                                              _( "Added by HQ Online Symbol" ) ) );
+            }
+        }
+
+        return wxDIR_CONTINUE;
+    }
+
+private:
+    FP_LIB_TABLE& m_lib_table;
+    wxString      m_path_prefix;
+    wxString      m_lib_prefix;
+    size_t        m_prefix_dir_count;
+};
 
 bool FP_LIB_TABLE::LoadGlobalTable( FP_LIB_TABLE& aTable )
 {
@@ -661,12 +724,132 @@ bool FP_LIB_TABLE::LoadGlobalTable( FP_LIB_TABLE& aTable )
 }
 
 
+bool FP_LIB_TABLE::LoadHQGlobalTable( FP_LIB_TABLE& aTable )
+{
+    wxFileName  fn = GetHQGlobalTableFileName();
+
+    if( !fn.FileExists() )
+    {
+
+        if( !fn.DirExists() && !fn.Mkdir( 0x777, wxPATH_MKDIR_FULL ) )
+        {
+            THROW_IO_ERROR( wxString::Format( _( "Cannot create global library table path '%s'." ),
+                                              fn.GetPath() ) );
+        }
+
+        FP_LIB_TABLE    emptyTable;
+
+        emptyTable.Save( fn.GetFullPath() );
+    }
+
+    aTable.Clear();
+    aTable.Load( fn.GetFullPath() );
+
+    // To auto add loaded hq symbol libs to global hq lib table
+    wxString packagesPath;
+    const ENV_VAR_MAP& vars = Pgm().GetLocalEnvVariables();
+
+    if( std::optional<wxString> v = ENV_VAR::GetVersionedEnvVarValue( vars, wxT( "3RD_PARTY" ) ) )
+        packagesPath = *v;
+
+    wxFileName cacheDir( packagesPath, wxS( "" ) );
+    cacheDir.AppendDir( wxT( "hq_footprints" ) );
+
+
+    if( !cacheDir.DirExists() && !cacheDir.Mkdir( 0x777, wxPATH_MKDIR_FULL ) )
+    {
+        THROW_IO_ERROR( wxString::Format( _( "Cannot create hq http footprint libs path '%s'." ),
+                                            cacheDir.GetPath() ) );
+    }
+
+    HQ_FP_LIB_TRAVERSER traverser( packagesPath, aTable, wxEmptyString );
+    wxDir                 dir( cacheDir.GetPath() );
+
+    dir.Traverse( traverser );
+
+    // To remove hq libraries that no longer exist
+    std::vector<wxString> to_remove;
+
+    for( size_t i = 0; i < aTable.GetCount(); i++ )
+    {
+        LIB_TABLE_ROW& row = aTable.At( i );
+        wxString       path = row.GetFullURI( true );
+
+        if( path.StartsWith( cacheDir.GetPath() ) && !wxFile::Exists( path ) )
+            to_remove.push_back( row.GetNickName() );
+    }
+
+    for( const wxString& nickName : to_remove )
+    {
+        aTable.RemoveRow( aTable.FindRow( nickName ) );
+    }
+
+    return true;
+}
+
+
+bool FP_LIB_TABLE::LoadFileToInserterRow( FP_LIB_TABLE& aTable, wxString aFilePath )
+{
+    wxFileName file = wxFileName::FileName( aFilePath );
+
+    // consider a file to be a lib if it's name ends with .kicad_sym and
+    // it is under $KICADn_3RD_PARTY/symbols/<pkgid>/ i.e. has nested level of at least +2
+    if( file.GetExt() == wxT( "kicad_mod" ) )
+    {
+        wxString packagesPath;
+        const ENV_VAR_MAP& vars = Pgm().GetLocalEnvVariables();
+
+        if( std::optional<wxString> v = ENV_VAR::GetVersionedEnvVarValue( vars, wxT( "3RD_PARTY" ) ) )
+            packagesPath = *v;
+
+        wxString versionedPath = wxString::Format( wxS( "${%s}" ),
+                                       ENV_VAR::GetVersionedEnvVarName( wxS( "3RD_PARTY" ) ) );
+
+        wxArrayString parts = file.GetDirs();
+        parts.RemoveAt( 0, wxFileName( packagesPath ).GetDirCount() );
+        parts.Insert( versionedPath, 0 );
+        parts.Add( file.GetFullName() );
+
+        wxString libPath = wxJoin( parts, '/' );
+
+        if( !aTable.HasLibraryWithPath( libPath ) )
+        {
+            wxString name = parts.Last().substr( 0, parts.Last().length() - 10 );
+            wxString nickname = wxString::Format( "%s", name );
+
+            // DO NOT REPEAT LIB IN THIS SITUATION
+            if( aTable.HasLibrary( nickname ) )
+            {
+                return false;
+            }
+
+            aTable.InsertRow(
+                    new FP_LIB_TABLE_ROW( nickname, libPath, wxT( "KiCad" ), wxEmptyString,
+                                                _( "Added by HQ HTTP SYMBOLS" ) ) );       
+            return true;
+        }
+    }
+    
+    return false;
+}
+
+
 wxString FP_LIB_TABLE::GetGlobalTableFileName()
 {
     wxFileName fn;
 
     fn.SetPath( PATHS::GetUserSettingsPath() );
     fn.SetName( global_tbl_name );
+
+    return fn.GetFullPath();
+}
+
+wxString FP_LIB_TABLE::GetHQGlobalTableFileName()
+{
+    wxFileName fn;
+
+    fn.SetPath( PATHS::GetUserSettingsPath() );
+    fn.SetName( hq_global_tbl_name );
 
     return fn.GetFullPath();
 }

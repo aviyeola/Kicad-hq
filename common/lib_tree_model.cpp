@@ -79,6 +79,14 @@ void LIB_TREE_NODE::SortNodes( bool aUseScores )
         node->SortNodes( aUseScores );
 }
 
+void LIB_TREE_NODE::SortLibraryNodes( bool aUseScores )
+{
+    std::sort( m_Children.begin(), m_Children.end(),
+            [&]( std::unique_ptr<LIB_TREE_NODE>& a, std::unique_ptr<LIB_TREE_NODE>& b )
+            {
+                return Compare( *a, *b, aUseScores );
+            } );
+}
 
 bool LIB_TREE_NODE::Compare( LIB_TREE_NODE const& aNode1, LIB_TREE_NODE const& aNode2,
                              bool aUseScores )
@@ -234,8 +242,11 @@ void LIB_TREE_NODE_ITEM::Update( LIB_TREE_ITEM* aItem )
     m_IsRoot = aItem->IsRoot();
     m_Children.clear();
 
-    for( int u = 1; u <= aItem->GetUnitCount(); ++u )
-        AddUnit( aItem, u );
+    if( aItem->GetUnitCount() > 1 )
+    {
+        for( int u = 1; u <= aItem->GetUnitCount(); ++u )
+            AddUnit( aItem, u );
+    }
 }
 
 
@@ -291,6 +302,13 @@ LIB_TREE_NODE_ITEM& LIB_TREE_NODE_LIBRARY::AddItem( LIB_TREE_ITEM* aItem )
     return *item;
 }
 
+LIB_TREE_NODE_LIBRARY& LIB_TREE_NODE_LIBRARY::AddLib( LIB_TREE_NODE_LIBRARY* aNode,
+                                    wxString const& aName, wxString const& aDesc )
+{
+    LIB_TREE_NODE_LIBRARY* lib = new LIB_TREE_NODE_LIBRARY( aNode, aName, aDesc );
+    m_Children.push_back( std::unique_ptr<LIB_TREE_NODE>( lib ) );
+    return *lib;
+}
 
 void LIB_TREE_NODE_LIBRARY::UpdateScore( EDA_COMBINED_MATCHER* aMatcher, const wxString& aLib,
                                          std::function<bool( LIB_TREE_NODE& aNode )>* aFilter )

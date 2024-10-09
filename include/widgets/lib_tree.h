@@ -114,6 +114,7 @@ public:
      */
     void CenterLibId( const LIB_ID& aLibId );
 
+    virtual void UpdateSelectItem() {}
     /**
      * Unselect currently selected item in wxDataViewCtrl
      */
@@ -139,7 +140,7 @@ public:
     /**
      * Regenerate the tree.
      */
-    void Regenerate( bool aKeepState );
+    virtual void Regenerate( bool aKeepState );
 
     /**
      * Refreshes the tree (mainly to update highlighting and asterisking)
@@ -154,6 +155,12 @@ public:
     void FocusSearchFieldIfExists();
 
     void ShowChangedLanguage();
+
+    void OnQueryText( wxCommandEvent& aEvent )
+    {
+        onQueryText( aEvent );
+    }
+
 
 protected:
     /**
