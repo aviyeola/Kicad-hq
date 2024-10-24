@@ -2095,6 +2095,7 @@ void PROJECT_TREE_PANE::updateGitStatusIcons()
 
 void PROJECT_TREE_PANE::onGitCommit( wxCommandEvent& aEvent )
 {
+    #if 0 
     std::vector<PROJECT_TREE_ITEM*> tree_data = GetSelectedData();
 
     git_repository* repo = m_TreeProject->GetGitRepo();
@@ -2309,6 +2310,7 @@ void PROJECT_TREE_PANE::onGitCommit( wxCommandEvent& aEvent )
         git_commit_free( parent );
         git_tree_free( tree );
     }
+#endif
 }
 
 
