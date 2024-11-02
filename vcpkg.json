@@ -13,6 +13,7 @@
     "boost-optional",
     "boost-property-tree",
     "boost-ptr-container",
+    "boost-random",
     "boost-range",
     "boost-test",
     "boost-uuid",
