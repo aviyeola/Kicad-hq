@@ -2021,7 +2021,7 @@ void PCB_IO_KICAD_SEXPR_PARSER::parseLayers()
     {
         wxString err = wxString::Format( _( "%d is not a valid layer count" ), copperLayerCount );
 
-        THROW_PARSE_ERROR( err, CurSource(), CurLine(), CurLineNumber(), CurOffset() );
+        // THROW_PARSE_ERROR( err, CurSource(), CurLine(), CurLineNumber(), CurOffset() );
     }
 
     m_board->SetCopperLayerCount( copperLayerCount );
