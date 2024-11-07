@@ -1,0 +1,5 @@
+{
+  "name": "KiCad CLI DevBox",
+  //Or use the docker image from ghcr:  ghcr.io/huaqiu-electronics/kicad:dev
+  "image": "registry.cn-shanghai.aliyuncs.com/kicad/kicad:dev"
+}
