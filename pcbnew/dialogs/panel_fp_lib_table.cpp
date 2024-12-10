@@ -410,7 +410,9 @@ PANEL_FP_LIB_TABLE::PANEL_FP_LIB_TABLE( DIALOG_EDIT_LIBRARY_TABLES* aParent, PRO
                     aGrid->SelectRow( 0 );
             };
 
+
     setupGrid( m_global_grid );
+    m_global_grid->Bind( wxEVT_GRID_CELL_LEFT_CLICK, &PANEL_FP_LIB_TABLE::onGridCellLeftClickHandler, this );
 
     populateEnvironReadOnlyTable();
 
@@ -418,6 +420,7 @@ PANEL_FP_LIB_TABLE::PANEL_FP_LIB_TABLE( DIALOG_EDIT_LIBRARY_TABLES* aParent, PRO
     {
         m_project_grid->SetTable( new FP_LIB_TABLE_GRID( *aProjectTable ), true );
         setupGrid( m_project_grid );
+        m_project_grid->Bind( wxEVT_GRID_CELL_LEFT_CLICK, &PANEL_FP_LIB_TABLE::onGridCellLeftClickHandler, this );
     }
     else
     {
@@ -512,9 +515,13 @@ PANEL_FP_LIB_TABLE::~PANEL_FP_LIB_TABLE()
     // Delete the GRID_TRICKS.
     // Any additional event handlers should be popped before the window is deleted.
     m_global_grid->PopEventHandler( true );
+    m_global_grid->Unbind( wxEVT_GRID_CELL_LEFT_CLICK, &PANEL_FP_LIB_TABLE::onGridCellLeftClickHandler, this );
 
     if( m_project_grid )
+    {
         m_project_grid->PopEventHandler( true );
+        m_project_grid->Unbind( wxEVT_GRID_CELL_LEFT_CLICK, &PANEL_FP_LIB_TABLE::onGridCellLeftClickHandler, this );
+    }
 
     m_path_subs_grid->PopEventHandler( true );
 }
@@ -1164,6 +1171,33 @@ void PANEL_FP_LIB_TABLE::populateEnvironReadOnlyTable()
     m_path_subs_grid->SetDefaultRowSize( m_path_subs_grid->GetDefaultRowSize() + 2 );
 
     adjustPathSubsGridColumns( m_path_subs_grid->GetRect().GetWidth() );
+}
+
+
+void PANEL_FP_LIB_TABLE::onGridCellLeftClickHandler( wxGridEvent& event )
+{
+    // Get the grid object that triggered the event
+    wxGrid* grid = dynamic_cast<wxGrid*>( event.GetEventObject() );
+
+    // If the event object is a wxGrid, proceed with the handling
+    if( grid )
+    {
+        int row = event.GetRow();
+        int col = event.GetCol();
+
+        // Get the cell renderer for the clicked cell
+        wxGridCellRenderer* renderer = grid->GetCellRenderer( row, col );
+
+        // Check if the renderer is a wxGridCellBoolRenderer using dynamic_cast
+        if( dynamic_cast<wxGridCellBoolRenderer*>( renderer ) )
+        {
+            // Set the grid cursor to the clicked boolean cell
+            grid->SetGridCursor( row, col );
+        }
+    }
+
+    // Allow the default behavior to continue (toggle the bool)
+    event.Skip();
 }
 
 //-----</event handlers>---------------------------------

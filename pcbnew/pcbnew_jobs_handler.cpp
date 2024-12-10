@@ -605,7 +605,10 @@ int PCBNEW_JOBS_HANDLER::JobExportGerber( JOB* aJob )
     wxString     sheetName;
     wxString     sheetPath;
 
-    if( aGerberJob->m_printMaskLayer.size() == 1 )
+    // The first layer will be treated as the layer name for the gerber header,
+    // the other layers will be treated equivalent to the "Plot on All Layers" option
+    // in the GUI
+    if( aGerberJob->m_printMaskLayer.size() >= 1 )
     {
         layer = aGerberJob->m_printMaskLayer.front();
         layerName = brd->GetLayerName( layer );
@@ -1152,7 +1155,7 @@ int PCBNEW_JOBS_HANDLER::JobExportDrc( JOB* aJob )
                 KICAD_NETLIST_READER netlistReader( lineReader, netlist.get() );
                 netlistReader.LoadNetlist();
             }
-            catch( const IO_ERROR& e )
+            catch( const IO_ERROR& )
             {
                 m_reporter->Report( _( "Failed to fetch schematic netlist for parity tests.\n" ),
                                     RPT_SEVERITY_INFO );

@@ -868,6 +868,16 @@ void PCB_CONTROL::pruneItemLayers( std::vector<BOARD_ITEM*>& aItems )
 
 int PCB_CONTROL::Paste( const TOOL_EVENT& aEvent )
 {
+    // We should never get here if a modal dialog is up... but we do on MacOS.
+    // https://gitlab.com/kicad/code/kicad/-/issues/18912
+#ifdef __WXMAC__
+    if( wxDialog::OSXHasModalDialogsOpen() )
+    {
+        wxBell();
+        return 0;
+    }
+#endif
+
     CLIPBOARD_IO pi;
     BOARD_ITEM*  clipItem = pi.Parse();
 
