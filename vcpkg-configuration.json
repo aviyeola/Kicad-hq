@@ -9,7 +9,7 @@
     {
       "kind": "git",
       "repository": "https://gitlab.com/Liangtie/kicad-vcpkg-registry.git",
-      "baseline": "b0ffb475c923ef91b96f0d3fae8234f58babb282",
+      "baseline": "6f0c35045f73e890ee421f99c3fac0165105f414",
       "packages": [
         "glew",
         "python3",
