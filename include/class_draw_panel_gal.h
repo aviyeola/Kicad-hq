@@ -68,8 +68,8 @@ public:
         GAL_TYPE_LAST           ///< Sentinel, do not use as a parameter
     };
 
-#if defined(__WXOSX__) || defined(__WXMSW__)    // Cairo doesn't work on OSX so we really have no fallback available.
-// FIXME: Cairo doesn't work with our dark mode feature patching for windows of wxWidget
+#ifdef __WXMAC__
+    // Cairo doesn't work on OSX so we really have no fallback available.
     static constexpr GAL_TYPE GAL_FALLBACK = GAL_TYPE_OPENGL;
 #else
     static constexpr GAL_TYPE GAL_FALLBACK = GAL_TYPE_CAIRO;
