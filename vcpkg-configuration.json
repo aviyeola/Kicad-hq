@@ -9,7 +9,7 @@
     {
       "kind": "git",
       "repository": "https://gitlab.com/Liangtie/kicad-vcpkg-registry.git",
-      "baseline": "0ad917826a31de1fe2030ea4f3349d1a5071563f",
+      "baseline": "6f0c35045f73e890ee421f99c3fac0165105f414",
       "packages": [
         "wxpython",
         "wxwidgets"
