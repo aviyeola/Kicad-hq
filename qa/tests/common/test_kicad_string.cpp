@@ -1,4 +1,4 @@
-/*
+﻿/*
  * This program source code file is part of KiCad, a free EDA CAD application.
  *
  * Copyright (C) 2018 KiCad Developers, see AUTHORS.TXT for contributors.
@@ -138,6 +138,33 @@ BOOST_AUTO_TEST_CASE( Double2Str )
         // Test both of these functions that work the same but the innards are different
         BOOST_CHECK_EQUAL( FormatDouble2Str( c.first ), c.second );
         BOOST_CHECK_EQUAL( UIDouble2Str( c.first ), c.second );
+    }
+}
+
+
+/**
+ * Test #EscapeHTML and #UnescapeHTML methods.
+ */
+BOOST_AUTO_TEST_CASE( HTMLEscape )
+{
+    using CASE = std::pair<wxString, wxString>;
+
+    const std::vector<CASE> cases = {
+        { wxS( "I will display € €" ), wxS( "I will display &#8364; &#x20AC;" ) },
+        { wxS( "&lt;" ), wxS( "&amp;lt;" ) },
+        { wxS( "Don't Ω" ), wxS( "Don&apos;t Ω" ) },
+    };
+
+    for( const auto& c : cases )
+    {
+        wxString original( c.first );
+        wxString escaped = EscapeHTML( original );
+        wxString unescaped = UnescapeHTML( escaped );
+
+        wxString unescapedTest = UnescapeHTML( c.second );
+
+        BOOST_CHECK_EQUAL( original.utf8_string(), unescaped.utf8_string() );
+        BOOST_CHECK_EQUAL( original.utf8_string(), unescapedTest.utf8_string() );
     }
 }
 
