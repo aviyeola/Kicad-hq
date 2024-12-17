@@ -1404,11 +1404,8 @@ void BOARD_DESIGN_SETTINGS::SetCopperLayerCount( int aNewLayerCount )
 
 void BOARD_DESIGN_SETTINGS::SetEnabledLayers( LSET aMask )
 {
-    // Ensures mandatory back and front layers are always enabled
-    // regardless of board file configuration.
-    aMask.set( B_Cu ).set( F_Cu )
-         .set( B_CrtYd ).set( F_CrtYd )
-         .set( Edge_Cuts ).set( Margin );
+    // Back and front layers are always enabled.
+    aMask.set( B_Cu ).set( F_Cu );
 
     m_enabledLayers = aMask;
 

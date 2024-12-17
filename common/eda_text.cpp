@@ -213,26 +213,6 @@ void EDA_TEXT::SetTextAngle( const EDA_ANGLE& aAngle )
 
 void EDA_TEXT::SetItalic( bool aItalic )
 {
-    if( m_attributes.m_Italic != aItalic )
-    {
-        const KIFONT::FONT* font = GetFont();
-
-        if( !font || font->IsStroke() )
-        {
-            // For stroke fonts, just need to set the attribute.
-        }
-        else
-        {
-            // For outline fonts, italic-ness is determined by the font itself.
-            SetFont( KIFONT::FONT::GetFont( font->GetName(), IsBold(), aItalic ) );
-        }
-    }
-
-    SetItalicFlag( aItalic );
-}
-
-void EDA_TEXT::SetItalicFlag( bool aItalic )
-{
     m_attributes.m_Italic = aItalic;
     ClearRenderCache();
     m_bounding_box_cache_valid = false;
@@ -243,38 +223,12 @@ void EDA_TEXT::SetBold( bool aBold )
 {
     if( m_attributes.m_Bold != aBold )
     {
-        const KIFONT::FONT* font = GetFont();
+        int size = std::min( m_attributes.m_Size.x, m_attributes.m_Size.y );
 
-        if( !font || font->IsStroke() )
-        {
-            // For stroke fonts, boldness is determined by the pen size.
-            const int size = std::min( m_attributes.m_Size.x, m_attributes.m_Size.y );
-
-            if( aBold )
-            {
-                m_attributes.m_StoredStrokeWidth = m_attributes.m_StrokeWidth;
-                m_attributes.m_StrokeWidth = GetPenSizeForBold( size );
-            }
-            else
-            {
-                // Restore the original stroke width from `m_StoredStrokeWidth` if it was previously stored,
-                // resetting the width after unbolding.
-                if( m_attributes.m_StoredStrokeWidth )
-                    m_attributes.m_StrokeWidth = m_attributes.m_StoredStrokeWidth;
-                else
-                {
-                    m_attributes.m_StrokeWidth = GetPenSizeForNormal( size );
-                    // Sets `m_StrokeWidth` to the normal pen size and stores it in `m_StoredStrokeWidth`
-                    // as the default, but only if the bold option was applied before this feature was implemented.
-                    m_attributes.m_StoredStrokeWidth = m_attributes.m_StrokeWidth;
-                }
-            }
-        }
+        if( aBold )
+            m_attributes.m_StrokeWidth = GetPenSizeForBold( size );
         else
-        {
-            // For outline fonts, boldness is determined by the font itself.
-            SetFont( KIFONT::FONT::GetFont( font->GetName(), aBold, IsItalic() ) );
-        }
+            m_attributes.m_StrokeWidth = GetPenSizeForNormal( size );
     }
 
     SetBoldFlag( aBold );

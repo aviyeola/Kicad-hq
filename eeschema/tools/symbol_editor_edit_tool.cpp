@@ -878,43 +878,12 @@ int SYMBOL_EDITOR_EDIT_TOOL::Duplicate( const TOOL_EVENT& aEvent )
 
     commit.Modify( symbol, m_frame->GetScreen() );
 
-    std::vector<EDA_ITEM*> oldItems;
-    std::vector<EDA_ITEM*> newItems;
+    EDA_ITEMS newItems;
 
-    std::copy( selection.begin(), selection.end(), std::back_inserter( oldItems ) );
-    std::sort( oldItems.begin(), oldItems.end(), []( EDA_ITEM* a, EDA_ITEM* b )
+    for( unsigned ii = 0; ii < selection.GetSize(); ++ii )
     {
-        int cmp;
-
-        if( a->Type() != b->Type() )
-            return a->Type() < b->Type();
-
-        // Create the new pins in the same order as the old pins
-        if( a->Type() == SCH_PIN_T )
-        {
-            const wxString& aNum = static_cast<SCH_PIN*>( a )->GetNumber();
-            const wxString& bNum = static_cast<SCH_PIN*>( b )->GetNumber();
-
-            cmp = StrNumCmp( aNum, bNum );
-
-            // If the pin numbers are not numeric, then just number them by their position
-            // on the screen.
-            if( aNum.IsNumber() && bNum.IsNumber() && cmp != 0 )
-                return cmp < 0;
-        }
-
-        cmp = LexicographicalCompare( a->GetPosition(), b->GetPosition() );
-
-        if( cmp != 0 )
-            return cmp > 0;
-
-        return a->m_Uuid < b->m_Uuid;
-    } );
-
-    for( EDA_ITEM* item : oldItems )
-    {
-        LIB_ITEM* oldItem = static_cast<LIB_ITEM*>( item );
-        LIB_ITEM* newItem = oldItem->Duplicate();
+        LIB_ITEM* oldItem = static_cast<LIB_ITEM*>( selection.GetItem( ii ) );
+        LIB_ITEM* newItem = static_cast<LIB_ITEM*>( oldItem->Duplicate() );
 
         if( newItem->Type() == LIB_PIN_T )
         {

@@ -320,10 +320,10 @@ public:
     {
         return m_messages;
     }
-    // report message to keep trace of not supported dxf entities:
-    void ReportMsg( const wxString& aMessage ) override;
 
 private:
+    // report message to keep trace of not supported dxf entities:
+    void reportMsg( const wxString& aMessage );
 
     // coordinate conversions from dxf file to mm
     double mapX( double aDxfCoordX );
@@ -455,77 +455,77 @@ private:
     // Not yet handled DXF entities:
     virtual void addXLine( const DL_XLineData& ) override
     {
-        ReportMsg( _( "DXF construction lines not currently supported." ) );
+        reportMsg( _( "DXF construction lines not currently supported." ) );
     }
     virtual void addRay( const DL_RayData& ) override
     {
-        ReportMsg( _( "DXF construction lines not currently supported." ) );
+        reportMsg( _( "DXF construction lines not currently supported." ) );
     }
 
     virtual void addArcAlignedText( const DL_ArcAlignedTextData& ) override
     {
-        ReportMsg( _( "DXF arc-aligned text not currently supported." ) );
+        reportMsg( _( "DXF arc-aligned text not currently supported." ) );
     }
 
     virtual void addDimAlign( const DL_DimensionData&, const DL_DimAlignedData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addDimLinear( const DL_DimensionData&, const DL_DimLinearData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addDimRadial( const DL_DimensionData&, const DL_DimRadialData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addDimDiametric( const DL_DimensionData&, const DL_DimDiametricData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addDimAngular( const DL_DimensionData&, const DL_DimAngular2LData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addDimAngular3P( const DL_DimensionData&, const DL_DimAngular3PData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addDimOrdinate( const DL_DimensionData&, const DL_DimOrdinateData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addLeader( const DL_LeaderData& ) override
     {
-        ReportMsg( _( "DXF dimensions not currently supported." ) );
+        reportMsg( _( "DXF dimensions not currently supported." ) );
     }
     virtual void addLeaderVertex( const DL_LeaderVertexData& ) override { }
 
     virtual void addHatch( const DL_HatchData& ) override
     {
-        ReportMsg( _( "DXF hatches not currently supported." ) );
+        reportMsg( _( "DXF hatches not currently supported." ) );
     }
     virtual void addHatchLoop( const DL_HatchLoopData& ) override { }
     virtual void addHatchEdge( const DL_HatchEdgeData& ) override { }
 
     virtual void addTrace( const DL_TraceData& ) override
     {
-        ReportMsg( _( "DXF traces not currently supported." ) );
+        reportMsg( _( "DXF traces not currently supported." ) );
     }
 
     virtual void add3dFace( const DL_3dFaceData& ) override
     {
-        ReportMsg( _( "DXF 3dfaces not currently supported." ) );
+        reportMsg( _( "DXF 3dfaces not currently supported." ) );
     }
 
     virtual void addSolid( const DL_SolidData& ) override
     {
-        ReportMsg( _( "DXF solids not currently supported." ) );
+        reportMsg( _( "DXF solids not currently supported." ) );
     }
 
     virtual void addImage( const DL_ImageData& ) override
     {
-        ReportMsg( _( "DXF images not currently supported." ) );
+        reportMsg( _( "DXF images not currently supported." ) );
     }
     virtual void linkImage( const DL_ImageDefData& ) override {}
 

@@ -2367,25 +2367,6 @@ void PCB_IO_IPC2581::generateLayerFeatures( wxXmlNode* aStepNode )
         wxXmlNode* layerNode = appendNode( aStepNode, "LayerFeature" );
         addAttribute( layerNode,  "layerRef", m_layer_name_map[layer] );
 
-        auto process_net = [&] ( int net )
-        {
-            std::vector<BOARD_ITEM*>& vec = elements[layer][net];
-
-            if( vec.empty() )
-                return;
-
-            std::stable_sort( vec.begin(), vec.end(),
-                       []( BOARD_ITEM* a, BOARD_ITEM* b )
-                       {
-                            if( a->GetParentFootprint() == b->GetParentFootprint() )
-                                return a->Type() < b->Type();
-
-                            return a->GetParentFootprint() < b->GetParentFootprint();
-                       } );
-
-            generateLayerSetNet( layerNode, layer, vec );
-        };
-
         for( const NETINFO_ITEM* net : nets )
         {
             if( m_progressReporter )
@@ -2396,7 +2377,21 @@ void PCB_IO_IPC2581::generateLayerFeatures( wxXmlNode* aStepNode )
                 m_progressReporter->AdvanceProgress();
             }
 
-            process_net( net->GetNetCode() );
+            std::vector<BOARD_ITEM*>& vec = elements[layer][net->GetNetCode()];
+
+            std::stable_sort( vec.begin(), vec.end(),
+                       []( BOARD_ITEM* a, BOARD_ITEM* b )
+                       {
+                            if( a->GetParentFootprint() == b->GetParentFootprint() )
+                                return a->Type() < b->Type();
+
+                            return a->GetParentFootprint() < b->GetParentFootprint();
+                       } );
+
+            if( vec.empty() )
+                continue;
+
+            generateLayerSetNet( layerNode, layer, vec );
         }
 
         if( layerNode->GetChildren() == nullptr )
@@ -2751,18 +2746,10 @@ void PCB_IO_IPC2581::generateLayerSetNet( wxXmlNode* aLayerNode, PCB_LAYER_ID aL
     if( specialNode->GetChildren() == nullptr )
     {
         featureSetNode->RemoveChild( specialNode );
-        delete specialNode;
-    }
-
-    if( featureSetNode->GetChildren() == nullptr )
-    {
         layerSetNode->RemoveChild( featureSetNode );
-        delete featureSetNode;
-    }
-
-    if( layerSetNode->GetChildren() == nullptr )
-    {
         aLayerNode->RemoveChild( layerSetNode );
+        delete specialNode;
+        delete featureSetNode;
         delete layerSetNode;
     }
 }

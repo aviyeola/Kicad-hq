@@ -28,15 +28,11 @@
 
 #include <clocale>
 #include <cmath>
-#include <map>
-#include <core/map_helpers.h>
 #include <fmt/core.h>
 #include <macros.h>
 #include <richio.h>                        // StrPrintf
 #include <string_utils.h>
-#include <wx_filename.h>
 #include <fmt/chrono.h>
-#include <wx/log.h>
 #include <wx/regex.h>
 #include "locale_io.h"
 
@@ -47,34 +43,6 @@
  * the illegal file name characters for Linux and OSX.
  */
 static const char illegalFileNameChars[] = "\\/:\"<>|*?";
-
-
-// Checks if a full filename is valid, i.e. does not contains illegal chars
-bool IsFullFileNameValid( const wxString& aFullFilename )
-{
-
-    // Test for forbidden chars in aFullFilename.
-    // '\'and '/' are allowed here because aFullFilename can be a full path, and
-    // ':' is allowed on Windows as second char in string.
-    // So remove allowed separators from string to test
-    wxString filtered_fullpath = aFullFilename;
-
-#ifdef __WINDOWS__
-    // On MSW, the list returned by wxFileName::GetForbiddenChars() contains separators
-    // '\'and '/'
-    filtered_fullpath.Replace( "/", "_" );
-    filtered_fullpath.Replace( "\\", "_" );
-
-    // A disk identifier is allowed, and therefore remove its separator
-    if( filtered_fullpath.Length() > 1 && filtered_fullpath[1] == ':' )
-        filtered_fullpath[1] = ' ';
-#endif
-
-    if( wxString::npos != filtered_fullpath.find_first_of( wxFileName::GetForbiddenChars() ) )
-        return false;
-
-    return true;
-}
 
 
 wxString ConvertToNewOverbarNotation( const wxString& aOldStr )
@@ -572,32 +540,22 @@ wxString UnescapeHTML( const wxString& aString )
 {
     wxString converted = aString;
 
-    // clang-format off
-    static const std::map<wxString, wxString> c_replacements = {
-        { wxS( "quot" ), wxS( "\"" ) },
-        { wxS( "apos" ), wxS( "'" ) },
-        { wxS( "amp" ), wxS( "&" ) },
-        { wxS( "lt" ), wxS( "<" ) },
-        { wxS( "gt" ), wxS( ">" ) }
-    };
-    // clang-format on
+    converted.Replace( wxS( "&quot;" ), wxS( "\"" ) );
+    converted.Replace( wxS( "&apos;" ), wxS( "'" ) );
+    converted.Replace( wxS( "&amp;" ), wxS( "&" ) );
+    converted.Replace( wxS( "&lt;" ), wxS( "<" ) );
+    converted.Replace( wxS( "&gt;" ), wxS( ">" ) );
 
-    // Construct regex
-    wxString regexStr = "&(#(\\d*)|#x([a-zA-Z0-9]{4})";
+    // Yes, &amp;#123; is going to give unexpected results.
 
-    for( auto& [key, value] : c_replacements )
-        regexStr << '|' << key;
+    wxString result;
 
-    regexStr << ");";
+    wxRegEx regex( "&#(\\d*);" );
 
-    wxRegEx regex( regexStr );
-
-    // Process matches
     size_t start = 0;
     size_t len = 0;
 
-    wxString result;
-    wxString str = converted;
+    wxString str = aString;
 
     while( regex.Matches( str ) )
     {
@@ -606,26 +564,12 @@ wxString UnescapeHTML( const wxString& aString )
 
         result << str.Left( start );
 
-        wxString code = regex.GetMatch( str, 1 );
-        wxString codeDec = regex.GetMatch( str, 2 );
-        wxString codeHex = regex.GetMatch( str, 3 );
+        unsigned long codeVal = 0;
+        wxString      code = regex.GetMatch( str, 1 );
+        code.ToCULong( &codeVal );
 
-        if( !codeDec.IsEmpty() || !codeHex.IsEmpty() )
-        {
-            unsigned long codeVal = 0;
-
-            if( !codeDec.IsEmpty() )
-                codeDec.ToCULong( &codeVal );
-            else if( !codeHex.IsEmpty() )
-                codeHex.ToCULong( &codeVal, 16 );
-
-            if( codeVal != 0 )
-                result << wxUniChar( codeVal );
-        }
-        else if( auto val = get_opt( c_replacements, code ) )
-        {
-            result << *val;
-        }
+        if( codeVal != 0 )
+            result << wxUniChar( codeVal );
 
         str = str.Mid( start + len );
     }
@@ -1455,25 +1399,4 @@ wxString From_UTF8( const std::string& aString )
     }
 
    return line;
-}
-
-
-wxString NormalizeFileUri( const wxString& aFileUri )
-{
-    wxString uriPathAndFileName;
-
-    wxCHECK( aFileUri.StartsWith( wxS( "file://" ), &uriPathAndFileName ), aFileUri );
-
-    wxString tmp = uriPathAndFileName;
-    wxString retv = wxS( "file://" );
-
-    tmp.Replace( wxS( "\\" ), wxS( "/" ) );
-    tmp.Replace( wxS( ":" ), wxS( "" ) );
-
-    if( !tmp.IsEmpty() && tmp[0] != '/' )
-        tmp = wxS( "/" ) + tmp;
-
-    retv += tmp;
-
-    return retv;
 }

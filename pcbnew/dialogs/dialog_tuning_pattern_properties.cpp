@@ -24,6 +24,10 @@
 #include <drc/drc_engine.h>
 
 
+long long int g_lastTargetLength = PNS::MEANDER_SETTINGS::LENGTH_UNCONSTRAINED;
+int           g_lastTargetSkew = 0;
+
+
 DIALOG_TUNING_PATTERN_PROPERTIES::DIALOG_TUNING_PATTERN_PROPERTIES( PCB_BASE_EDIT_FRAME* aFrame,
                                                                     PNS::MEANDER_SETTINGS& aSettings,
                                                                     PNS::ROUTER_MODE aMeanderType,
@@ -77,11 +81,17 @@ bool DIALOG_TUNING_PATTERN_PROPERTIES::TransferDataToWindow()
         m_targetLength.SetValue( m_settings.m_targetSkew.Opt() );
 
         if( m_targetLength.GetValue() == PNS::MEANDER_SETTINGS::SKEW_UNCONSTRAINED )
-            m_targetLength.SetValue( wxEmptyString );
+            m_targetLength.SetValue( g_lastTargetSkew );
+
+        if( m_targetLength.GetValue() == PNS::MEANDER_SETTINGS::SKEW_UNCONSTRAINED )
+            m_targetLengthCtrl->SetValue( wxEmptyString );
     }
     else
     {
         m_targetLength.SetValue( m_settings.m_targetLength.Opt() );
+
+        if( m_targetLength.GetValue() == PNS::MEANDER_SETTINGS::LENGTH_UNCONSTRAINED )
+            m_targetLength.SetValue( g_lastTargetLength );
 
         if( m_targetLength.GetValue() == PNS::MEANDER_SETTINGS::LENGTH_UNCONSTRAINED )
             m_targetLength.SetValue( wxEmptyString );
@@ -111,29 +121,25 @@ bool DIALOG_TUNING_PATTERN_PROPERTIES::TransferDataFromWindow()
 {
     if( m_mode == PNS::PNS_MODE_TUNE_DIFF_PAIR_SKEW )
     {
-        int lastTargetSkew = 0;
-
         if( m_targetLengthCtrl->GetValue().IsEmpty() )
-            lastTargetSkew = PNS::MEANDER_SETTINGS::SKEW_UNCONSTRAINED;
+            g_lastTargetSkew = PNS::MEANDER_SETTINGS::SKEW_UNCONSTRAINED;
         else
-            lastTargetSkew = m_targetLength.GetIntValue();
+            g_lastTargetSkew = m_targetLength.GetIntValue();
 
-        if( lastTargetSkew != m_constraint.GetValue().Opt() )
-            m_settings.SetTargetSkew( lastTargetSkew );
+        if( g_lastTargetSkew != m_constraint.GetValue().Opt() )
+            m_settings.SetTargetSkew( g_lastTargetSkew );
         else
             m_settings.m_targetSkew = m_constraint.GetValue();
     }
     else
     {
-        long long int lastTargetLength = PNS::MEANDER_SETTINGS::LENGTH_UNCONSTRAINED;
-
         if( m_targetLengthCtrl->GetValue().IsEmpty() )
-            lastTargetLength = PNS::MEANDER_SETTINGS::LENGTH_UNCONSTRAINED;
+            g_lastTargetLength = PNS::MEANDER_SETTINGS::LENGTH_UNCONSTRAINED;
         else
-            lastTargetLength = m_targetLength.GetIntValue();
+            g_lastTargetLength = m_targetLength.GetIntValue();
 
-        if( lastTargetLength != m_constraint.GetValue().Opt() )
-            m_settings.SetTargetLength( lastTargetLength );
+        if( g_lastTargetLength != m_constraint.GetValue().Opt() )
+            m_settings.SetTargetLength( g_lastTargetLength );
         else
             m_settings.SetTargetLength( m_constraint.GetValue() );
     }
