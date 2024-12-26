@@ -35,7 +35,7 @@ macro( create_git_version_header _git_src_path )
         # Use `git describe --dirty` to create the KiCad version string.
         execute_process(
             COMMAND
-            ${GIT_EXECUTABLE} describe --dirty --tags
+            ${GIT_EXECUTABLE} describe --dirty
             WORKING_DIRECTORY ${_git_src_path}
             OUTPUT_VARIABLE _git_DESCRIBE
             ERROR_VARIABLE _git_describe_error
