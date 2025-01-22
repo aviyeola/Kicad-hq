@@ -177,6 +177,11 @@ public:
         bool enable_server;
     };
 
+    struct WarnMicrosoftPinYinCompatibilityMode
+    {
+        bool show_warning;
+    };
+
     COMMON_SETTINGS();
 
     virtual ~COMMON_SETTINGS() {}
@@ -230,6 +235,8 @@ public:
     GIT m_Git;
 
     API m_Api;
+
+    WarnMicrosoftPinYinCompatibilityMode m_warnMicrosoftPinYinCompatibilityMode;
 };
 
 #endif
