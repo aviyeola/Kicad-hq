@@ -2584,6 +2584,11 @@ int SCH_EDITOR_CONTROL::ToggleCopilot( const TOOL_EVENT& aEvent )
     return 0;
 }
 
+int SCH_EDITOR_CONTROL::ShowCopilot( const TOOL_EVENT& aEvent )
+{
+    getEditFrame<SCH_EDIT_FRAME>()->ShowCopilot();
+    return 0;
+}
 
 int SCH_EDITOR_CONTROL::ToggleHiddenPins( const TOOL_EVENT& aEvent )
 {
