@@ -2590,6 +2590,41 @@ int SCH_EDITOR_CONTROL::ShowCopilot( const TOOL_EVENT& aEvent )
     return 0;
 }
 
+int SCH_EDITOR_CONTROL:: DesignIntention( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->DesignIntention();
+    return 0;
+}
+
+int SCH_EDITOR_CONTROL:: CoreComponents( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->CoreComponents();
+    return 0;
+}
+
+int SCH_EDITOR_CONTROL:: CurrentComponent( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->CurrentComponent();
+    return 0;
+}
+
+int SCH_EDITOR_CONTROL:: SimilarComponents( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->SimilarComponents();
+    return 0;
+}
+
+int SCH_EDITOR_CONTROL:: CheckSymbolConnections( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->CheckSymbolConnections();
+    return 0;
+}
+
+int SCH_EDITOR_CONTROL:: ComponentPinsDetails( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->ComponentPinsDetails();
+    return 0;
+}
+
+int SCH_EDITOR_CONTROL:: SymbolUnconnectedPins( const TOOL_EVENT& aEvent ){
+    getEditFrame<SCH_EDIT_FRAME>()->SymbolUnconnectedPins();
+    return 0;
+}
+
 int SCH_EDITOR_CONTROL::ToggleHiddenPins( const TOOL_EVENT& aEvent )
 {
     EESCHEMA_SETTINGS* cfg = m_frame->eeconfig();
