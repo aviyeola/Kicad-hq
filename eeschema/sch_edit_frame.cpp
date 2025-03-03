@@ -151,8 +151,7 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
     m_symbolFieldsTableDialog( nullptr ),
     m_netNavigator( nullptr ),
     m_highlightedConnChanged( false ),
-    m_designBlocksPane( nullptr ),
-    m_copilotContextCache(new SCH_COPILOT_CONTEXT_CACHE )
+    m_designBlocksPane( nullptr )
 {
     m_maximizeByDefault = true;
     m_schematic = new SCHEMATIC( nullptr );
