@@ -32,9 +32,12 @@
 #include <passive_action/agent/agent_action.h>
 #include <passive_action/agent/agent_action_type.h>
 #include <wx/log.h>
+#include <wx/frame.h>
+#include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/filename.h>
 #include <wx/stdpaths.h>
+
 #include <wx/string.h>
 #include <wx/webview.h>
 #include <wx/webviewarchivehandler.h>
@@ -43,6 +46,7 @@
 #include <context/copilot_global_context.h>
 #include <fmt/format.h>
 #include <magic_enum.hpp>
+#include <wx/dialog.h>
 
 #if wxUSE_WEBVIEW_EDGE
 #include <wx/msw/webview_edge.h>
@@ -85,84 +89,80 @@ enum START_UP_SIZE
 };
 
 WEBVIEW_CONTAINER::WEBVIEW_CONTAINER( wxWindow*            parent,
-                                      HOST_COPILOT_HANDLES host_copilot_handles ) :
-        wxPanel( parent ), _browser( wxWebView::New() ),
-        _host_copilot_handles( std::move( host_copilot_handles ) )
+    HOST_COPILOT_HANDLES host_copilot_handles ) :
+wxPanel( parent ), _browser( wxWebView::New() ),
+_host_copilot_handles( std::move( host_copilot_handles ) )
 {
+send_data_buried_point();
 
-    send_data_buried_point();
+// Create a timer and bind its event to call the init function
+_init_timer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+this->init();
+_init_timer.Stop(); // Stop the timer after it fires
+});
+_init_timer.Start(30, wxTIMER_ONE_SHOT); // Start the timer for 30 seconds
+}
+WEBVIEW_CONTAINER::~WEBVIEW_CONTAINER()
+{
+}
+
+void WEBVIEW_CONTAINER::init()
+{
 #ifdef DEBUG
     // new wxLogWindow( this, _( "Logging" ), true, false );
 #endif // DEBUG
-    auto top_sizer = new wxBoxSizer( wxVERTICAL );
+
+    // Create a frame to host the panel
+    auto browser_frame = new wxFrame(NULL, wxID_ANY, "wxWebView Sample");
+    browser_frame->SetSize({WIDTH, HEIGHT});
+
+    // Create a panel inside the frame
+    auto browser_panel = new wxPanel(browser_frame);
+
 #ifdef __WXMAC__
     // With WKWebView handlers need to be registered before creation
     _browser->RegisterHandler(
-            wxSharedPtr<wxWebViewHandler>( new wxWebViewArchiveHandler( "wxfs" ) ) );
+        wxSharedPtr<wxWebViewHandler>(new wxWebViewArchiveHandler("wxfs")));
     _browser->RegisterHandler(
-            wxSharedPtr<wxWebViewHandler>( new wxWebViewFSHandler( "memory" ) ) );
+        wxSharedPtr<wxWebViewHandler>(new wxWebViewFSHandler("memory")));
 #endif
-    const auto url =
-            add_parameter_to_url( COPILOT_SETTINGS_MANAGER::get_instance().get_webview_chat_path(),
-                                  _host_copilot_handles.host_type );
 
-    _browser->Create( this, wxID_ANY, url, wxDefaultPosition, wxDefaultSize );
-    top_sizer->Add( _browser, wxSizerFlags().Expand().Proportion( 1 ) );
+    const auto url =
+        add_parameter_to_url(COPILOT_SETTINGS_MANAGER::get_instance().get_webview_chat_path(),
+                             _host_copilot_handles.host_type);
+
+    // Create the browser inside the panel
+    _browser->Create(browser_panel, wxID_ANY, url, wxDefaultPosition, wxDefaultSize);
 
 #ifndef __WXMAC__
-    //We register the wxfs:// protocol for testing purposes
+    // We register the wxfs:// protocol for testing purposes
     _browser->RegisterHandler(
-            wxSharedPtr<wxWebViewHandler>( new wxWebViewArchiveHandler( "wxfs" ) ) );
-    //And the memory: file system
+        wxSharedPtr<wxWebViewHandler>(new wxWebViewArchiveHandler("wxfs")));
+    // And the memory: file system
     _browser->RegisterHandler(
-            wxSharedPtr<wxWebViewHandler>( new wxWebViewFSHandler( "memory" ) ) );
+        wxSharedPtr<wxWebViewHandler>(new wxWebViewFSHandler("memory")));
 #endif
 
-
-    if( !_browser->AddScriptMessageHandler(
-                magic_enum::enum_name( WEBVIEW_MSG_HANDLES::eda_host ).data() ) )
+    if (!_browser->AddScriptMessageHandler(
+            magic_enum::enum_name(WEBVIEW_MSG_HANDLES::eda_host).data()))
     {
-        wxLogError( "Could not add script message handler " );
+        wxLogError("Could not add script message handler ");
     }
 
-    SetSizer( top_sizer );
-    //Set a more sensible size for web browsing
-    SetSize( FromDIP( wxSize( START_UP_SIZE::WIDTH, START_UP_SIZE::HEIGHT ) ) );
+    // Add the browser to the panel's sizer
+    auto panel_sizer = new wxBoxSizer(wxVERTICAL);
+    panel_sizer->Add(_browser, wxSizerFlags().Expand().Proportion(1));
+    browser_panel->SetSizer(panel_sizer);
 
-    // Connect the webview events
-    Bind( wxEVT_WEBVIEW_NAVIGATING, &WEBVIEW_CONTAINER::OnNavigationRequest, this,
-          _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_NAVIGATED, &WEBVIEW_CONTAINER::OnNavigationComplete, this,
-          _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_LOADED, &WEBVIEW_CONTAINER::OnDocumentLoaded, this, _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_ERROR, &WEBVIEW_CONTAINER::OnError, this, _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_NEWWINDOW, &WEBVIEW_CONTAINER::OnNewWindow, this, _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_TITLE_CHANGED, &WEBVIEW_CONTAINER::OnTitleChanged, this,
-          _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_FULLSCREEN_CHANGED, &WEBVIEW_CONTAINER::OnFullScreenChanged, this,
-          _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &WEBVIEW_CONTAINER::OnScriptMessage, this,
-          _browser->GetId() );
-    Bind( wxEVT_WEBVIEW_SCRIPT_RESULT, &WEBVIEW_CONTAINER::OnScriptResult, this,
-          _browser->GetId() );
+    // Add the panel to the frame's sizer
+    auto frame_sizer = new wxBoxSizer(wxVERTICAL);
+    frame_sizer->Add(browser_panel, wxSizerFlags().Expand().Proportion(1));
+    browser_frame->SetSizer(frame_sizer);
+    frame_sizer->Fit(this);
+    frame_sizer->Layout();
 
-#ifdef DEBUG
-
-#if wxUSE_WEBVIEW_EDGE
-
-    if( auto edge = dynamic_cast<wxWebViewEdge*>( _browser ) )
-    {
-        edge->EnableAccessToDevTools( true );
-    }
-
-#endif
-
-
-#endif // DEBUG
-}
-
-WEBVIEW_CONTAINER::~WEBVIEW_CONTAINER()
-{
+    // Show the frame
+    browser_frame->Show();
 }
 
 void WEBVIEW_CONTAINER::fire_host_active_cmd( const char* cmd )

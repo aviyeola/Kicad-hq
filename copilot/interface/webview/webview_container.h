@@ -31,6 +31,7 @@
 #include <wx/log.h>
 #include <wx/webview.h>
 #include <set>
+#include <wx/timer.h>   
 #include <copilot_global.h>
 
 class COPILOT_API WEBVIEW_CONTAINER : public wxPanel
@@ -56,6 +57,9 @@ private:
     std::set<std::string> _consumed_global_ctx_keys{};
     wxWebView*            _browser;
     HOST_COPILOT_HANDLES  _host_copilot_handles;
+    void init();
+    wxTimer _init_timer;
+
 };
 
 #endif
