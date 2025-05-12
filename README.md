@@ -42,5 +42,7 @@ example fp-lib-table
 
 ### VERSION 2
 
-./kicad-cli.exe pcb export ipc2581 ./Reverb_BTDR-1V.kicad_mod -o ./complex_hierarchy/config.json
+./kicad-cli.exe pcb export ipc2581 ./Reverb_BTDR-1V.kicad_mod -o ./config.json
+
+The config.json file is optional.
 
