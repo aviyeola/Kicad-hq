@@ -1611,37 +1611,6 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
         return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
     }
 
-    
-    // if( job->m_compress )
-    // {
-    //     wxFileName tempfn = job->m_outputFile;
-    //     tempfn.SetExt( FILEEXT::Ipc2581FileExtension );
-    //     wxFileName zipfn = tempFile;
-    //     zipfn.SetExt( "zip" );
-
-    //     wxFFileOutputStream fnout( zipfn.GetFullPath() );
-    //     wxZipOutputStream   zip( fnout );
-    //     wxFFileInputStream  fnin( tempFile );
-
-    //     zip.PutNextEntry( tempfn.GetFullName() );
-    //     fnin.Read( zip );
-    //     zip.Close();
-    //     fnout.Close();
-
-    //     wxRemoveFile( tempFile );
-    //     tempFile = zipfn.GetFullPath();
-    // }
-
-    // If save succeeded, replace the original with what we just wrote
-    // if( !wxRenameFile( tempFile, job->m_outputFile ) )
-    // {
-    //     m_reporter->Report( wxString::Format( _( "Error generating IPC2581 file '%s'.\n"
-    //                                              "Failed to rename temporary file '%s." )
-    //                                                   + wxS( "\n" ),
-    //                                           job->m_outputFile, tempFile ),
-    //                         RPT_SEVERITY_ERROR );
-    // }
-
     return CLI::EXIT_CODES::SUCCESS;
 }
 
