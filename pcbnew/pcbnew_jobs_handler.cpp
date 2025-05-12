@@ -79,6 +79,7 @@
 #include <wx/stdstream.h>
 
 #include "pcbnew_scripting_helpers.h"
+#include "fp_odb_exporter.h"
 
 
 #ifdef _WIN32
@@ -1453,16 +1454,18 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
     if( job->IsCli() )
         m_reporter->Report( _( "Loading board\n" ), RPT_SEVERITY_INFO );
     
-    
+    FP_ODB_EXPORTER fp_odb_exporter( job->m_filename.ToStdWstring() );
+
+
     wxString process_lib;
-    wxString prjroot = wxFileName( job->m_projectfile ).GetPath();
+    wxString prjroot = wxFileName( fp_odb_exporter.get_project_dir() ).GetPath();
     wxFileName log( prjroot, "clilog.json");
     std::ofstream jsonFileStream( log.GetFullPath().fn_str() );
     
     try
     {
 
-        if( !Pgm().GetSettingsManager().LoadProject( job->m_projectfile ) )
+        if( !Pgm().GetSettingsManager().LoadProject( fp_odb_exporter.get_project_file_path() ) )
         {
             m_reporter->Report( _( "Loading project file failed\n" ), RPT_SEVERITY_ERROR );
             return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
@@ -1471,41 +1474,21 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
         // FootprintLoad() returns NULL on not found, does not throw exception
         // unless there's an IO_ERROR.
         FP_LIB_TABLE* tbl = PROJECT_PCB::PcbFootprintLibs( &Pgm().GetSettingsManager().Prj() );
-        wxFileName argFn( job->m_outputFile );
         BOARD* brd = nullptr;
-        wxFFileInputStream fpistream( argFn.GetFullPath(), wxT( "rt" ) );
-        wxStdInputStream fstream( fpistream );
 
-        nlohmann::json js;
-
-        try
+        // for( const auto& entry : js )
         {
-            js = nlohmann::json::parse( fstream, nullptr,
-                                        /* allow_exceptions = */ true,
-                                        /* ignore_comments  = */ true );
-        }
-        catch( ... )
-        {
-            throw std::runtime_error ( "Plugin: exception during parse.\n" );
-            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
-        }
-
-        if( !js.is_array() )
-            return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
-
-
-        for( const auto& entry : js )
-        {
-            for( const auto& obj : entry.items() )
+            // for( const auto& obj : entry.items() )
             {
-                wxString fpname = From_UTF8( obj.key() );
+                wxString fpname = From_UTF8(fp_odb_exporter.get_fp_file_name_without_suffix());
                 process_lib = fpname;
-                wxFileName odbdir( prjroot, "" );
+                wxFileName odbdir( fp_odb_exporter.get_odb_out_dir(), "" );
                 odbdir.AppendDir( "odboutput" );
                 odbdir.AppendDir( fpname );
                 if( odbdir.DirExists() )
                 {
-                    continue;
+                     m_reporter->Report( wxString::Format( _( "Dir %s already exists.\n" ), fpname ), RPT_SEVERITY_INFO );
+                     return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
                 }
                 else
                 {
@@ -1523,7 +1506,7 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
                     // jsonFileStream << std::setw( 4 ) << saveJson << std::endl;
                     
                     m_reporter->Report( wxString::Format( _( "Loading FOOTPRINT %s failed.\n" ), fpname ), RPT_SEVERITY_WARNING );
-                    continue;
+                     return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
                 }
                 else
                 {
@@ -1541,8 +1524,8 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
                     // Place it in orientation 0 even if it is not saved with orientation 0 in lib (note that
                     // it might be stored in another orientation if the lib is an archive built from a board)
                     fp->SetOrientation( ANGLE_0 );
-                    
-                    brd = LoadBoard( job->m_filename, true );
+                    auto board_fp =  wxString(fp_odb_exporter.get_board_path());
+                    brd = LoadBoard(   board_fp , true );
 
                     if( !brd )
                     {
@@ -1584,7 +1567,7 @@ int PCBNEW_JOBS_HANDLER::JobExportIpc2581( JOB* aJob )
                         m_reporter->Report( wxString::Format( _( "Error generating ODB file %s.\n%s" ),
                                                             fpname, ioe.what() ),
                                             RPT_SEVERITY_INFO );
-                        continue;
+                         return CLI::EXIT_CODES::ERR_INVALID_INPUT_FILE;
                         
                     }
                     

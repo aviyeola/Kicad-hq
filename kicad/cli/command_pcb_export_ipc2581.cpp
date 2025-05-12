@@ -130,22 +130,10 @@ int CLI::PCB_EXPORT_IPC2581_COMMAND::doPerform( KIWAY& aKiway )
     ipc2581Job->m_filename = m_argInput;
     ipc2581Job->m_outputFile = m_argOutput;
     ipc2581Job->m_drawingSheet = m_argDrawingSheet;
-    ipc2581Job->m_projectfile = From_UTF8( m_argParser.get<std::string>( ARG_PROJECT ).c_str() );
     //ipc2581Job->m_fplibName = From_UTF8( m_argParser.get<std::string>( ARG_FP_LIB ).c_str() );
     //ipc2581Job->m_fplibItemName = From_UTF8( m_argParser.get<std::string>( ARG_FP_LIB_ITEM ).c_str() );
     ipc2581Job->SetVarOverrides( m_argDefineVars );
 
-    if( !wxFile::Exists( ipc2581Job->m_filename ) )
-    {
-        wxFprintf( stderr, _( "Board file does not exist or is not accessible\n" ) );
-        return EXIT_CODES::ERR_INVALID_INPUT_FILE;
-    }
-
-    if( !wxFile::Exists( ipc2581Job->m_projectfile ) )
-    {
-        wxFprintf( stderr, _( "Project file does not exist or is not accessible\n" ) );
-        return EXIT_CODES::ERR_INVALID_INPUT_FILE;
-    }
 
 //     if( ipc2581Job->m_fplibName.IsEmpty() || ipc2581Job->m_fplibItemName.IsEmpty() )
 //     {

@@ -43,7 +43,6 @@ public:
     };
 
     wxString m_filename;
-    wxString m_projectfile;
     wxString m_outputFile;
     // wxString m_fplibName;
     // wxString m_fplibItemName;
