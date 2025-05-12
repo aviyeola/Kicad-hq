@@ -1,0 +1,1 @@
+# Test assets for exporting footprints to ODB

@@ -1,0 +1,13 @@
+[
+    {
+        "Reverb_BTDR-1H": {
+            "description": "Sample footprint for testing",
+            "layer": "F.Cu",
+            "position": {
+                "x": 0,
+                "y": 0
+            },
+            "orientation": 0
+        }
+    }
+]
