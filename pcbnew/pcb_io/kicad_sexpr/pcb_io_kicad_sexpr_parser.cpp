@@ -910,11 +910,11 @@ BOARD* PCB_IO_KICAD_SEXPR_PARSER::parseBOARD_unchecked()
     auto checkVersion =
             [&]()
             {
-                if( m_requiredVersion > SEXPR_BOARD_FILE_VERSION )
-                {
-                    throw FUTURE_FORMAT_ERROR( fmt::format( "{}", m_requiredVersion ),
-                                               m_generatorVersion );
-                }
+                // if( m_requiredVersion > SEXPR_BOARD_FILE_VERSION )
+                // {
+                //     throw FUTURE_FORMAT_ERROR( fmt::format( "{}", m_requiredVersion ),
+                //                                m_generatorVersion );
+                // }
             };
 
     std::vector<BOARD_ITEM*> bulkAddedItems;
