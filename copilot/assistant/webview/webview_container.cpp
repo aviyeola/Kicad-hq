@@ -127,12 +127,6 @@ WEBVIEW_CONTAINER::WEBVIEW_CONTAINER( wxWindow*            parent,
 
 #endif
 
-    if( !_browser->AddScriptMessageHandler(
-                magic_enum::enum_name( WEBVIEW_MSG_HANDLES::eda_host ).data() ) )
-    {
-        wxLogError( "Could not add script message handler " );
-    }
-
     SetSizer( top_sizer );
     //Set a more sensible size for web browsing
     SetSize( FromDIP( wxSize( START_UP_SIZE::WIDTH, START_UP_SIZE::HEIGHT ) ) );
