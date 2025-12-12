@@ -82,9 +82,8 @@
       "version": "3.21.12#4"
     },
     {
-      "name": "vcpkg-get-python-packages",
-      "version": "2024-01-24",
-      "$comment": "forces python 3.11 compat"
+      "name": "harfbuzz",
+      "version": "11.2.0#0"
     }
   ]
 }
