@@ -8,23 +8,16 @@
   "registries": [
     {
       "kind": "git",
-      "repository": "https://gitlab.com/kicad/packaging/kicad-vcpkg-registry.git",
-      "baseline": "825e49a911277a571eb59a88ecbebf52c26dbe67",
+      "repository": "https://gitlab.com/liangtie/kicad-vcpkg-registry.git",
+      "baseline": "603120454e2a304271ed4fdc3d6e08b5ea68190e",
       "packages": [
-        "wxpython",
+        "glew",
         "python3",
-        "wxwidgets"
+        "opencascade",
+        "wxpython",
+        "wxwidgets",
+        "ngspice"
       ]
-    },
-    {
-        "kind": "git",
-        "repository": "https://gitlab.com/kicad/packaging/kicad-vcpkg-registry.git",
-        "baseline": "b31e1a80d213ec39594c96807f86993196d31176",
-        "packages": [
-          "glew",
-          "opencascade",
-          "ngspice"
-        ]
-      }  
+    }
   ]
 }
