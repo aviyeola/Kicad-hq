@@ -25,13 +25,28 @@
 #ifndef GET_PCB_SPEC_H
 #define GET_PCB_SPEC_H
 
+#include "footprint.h"
 #include <pad.h>
 #include <optional>
 #include <pcb_edit_frame.h>
 #include <board.h>
 #include <board_design_settings.h>
 #include <pcb_track.h>
-#include <board_statistics_report.h>
+
+
+inline auto GetBoardBBox( BOARD* board ) -> std::optional<BOX2I>
+{
+    SHAPE_POLY_SET polySet;
+    auto           m_hasOutline = board->GetBoardPolygonOutlines( polySet );
+
+    if( m_hasOutline )
+    {
+        return polySet.BBox();
+    }
+
+    return {};
+}
+
 
 template <>
 FAB_PCB_SPECIFICATIONS FAB_INFO_GETTER_PCB::GetPCBSpecifications()
@@ -58,13 +73,12 @@ FAB_PCB_SPECIFICATIONS FAB_INFO_GETTER_PCB::GetPCBSpecifications()
     }
 
 
-    auto                  board = self()->GetBoard();
-    const auto            layers = board->GetCopperLayerCount();
-    BOARD_STATISTICS_DATA brd_stat;
-    ComputeBoardStatistics( board, {}, brd_stat );
-
-    const auto height = brd_stat.boardHeight;
-    const auto width = brd_stat.boardWidth;
+    auto       board = self()->GetBoard();
+    const auto layers = board->GetCopperLayerCount();
+    auto       bbox = GetBoardBBox( board );
+    BOX2I final_bbox = bbox ? *bbox : board->GetBoundingBox();
+    const auto height = final_bbox.GetHeight();
+    const auto width = final_bbox.GetWidth();
 
     std::optional<int> minTraceWidth{};
     auto               minHoleSize =
