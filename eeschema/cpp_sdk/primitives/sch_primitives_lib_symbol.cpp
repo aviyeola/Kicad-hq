@@ -5,7 +5,7 @@
 #include <io/io_mgr.h>
 #include <sch_io/sch_io.h>
 #include <math/box2.h>
-#include <symbol_lib_table.h>
+// #include <symbol_lib_table.h>
 #include "sch_primitives_line.h"
 #include "sch_primitives_label.h"
 #include <project_sch.h>
@@ -14,6 +14,11 @@
 #include <mail_type.h>
 #include <sch_pin.h>
 #include <pin_type.h>
+#include <confirm.h>
+#include <kiway_holder.h>
+#include <libraries/symbol_library_adapter.h>
+#include <libraries/library_table.h>
+#include <libraries/library_manager.h>
 
 
 KI_SDK_EXEC_RESULT FindLibSymbolPinByKIID( const std::string& aKID, SCH_PIN*& aPin )
@@ -56,7 +61,7 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::CreateLibSymbolLibrary( const std::
         return KI_SDK_EXEC_RESULT::KI_SDK_FRAME_ERROR;
     }
 
-    SYMBOL_LIB_TABLE* lib_table = PROJECT_SCH::SchSymbolLibTable( &frame->Prj() );
+    // SYMBOL_LIB_TABLE* lib_table = PROJECT_SCH::SchSymbolLibTable( &frame->Prj() );
 
     // wxFileName fn = frame->GetLibManager().GetUniqueLibraryName();
 
@@ -71,9 +76,35 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::CreateLibSymbolLibrary( const std::
 
     wxFileName lib_path( frame->Prj().GetProjectPath(), lib_name, FILEEXT::KiCadSymbolLibFileExtension );
 
-    frame->GetLibManager().CreateLibrary( lib_path.GetFullPath(), *lib_table );
+    // frame->GetLibManager().CreateLibrary( lib_path.GetFullPath(), *lib_table );
+    frame->GetLibManager().CreateLibrary(lib_path.GetFullPath(), LIBRARY_TABLE_SCOPE::PROJECT);
 
-    frame->SavePrjSymbolLibTables();
+    // frame->SavePrjSymbolLibTables();
+    LIBRARY_MANAGER&              manager = Pgm().GetLibraryManager();
+    std::optional<LIBRARY_TABLE*> optTable = manager.Table( LIBRARY_TABLE_TYPE::SYMBOL, LIBRARY_TABLE_SCOPE::PROJECT );
+
+    SYMBOL_LIBRARY_ADAPTER* adapter = PROJECT_SCH::SymbolLibAdapter( &frame->Prj() );
+
+    if( optTable.has_value() )
+    {
+        bool success = true;
+        auto table = optTable.value();
+
+        table->Save().map_error(
+            [&]( const LIBRARY_ERROR& aError )
+            {
+                KICAD_MESSAGE_DIALOG dlg( nullptr, _( "Error saving library table." ), _( "File Save Error" ),
+                                          wxOK | wxICON_ERROR );
+                dlg.SetExtendedMessage( aError.message );
+                dlg.ShowModal();
+
+                success = false;
+            } );
+
+    if( success )
+        adapter->LoadOne( lib_path.GetName() );
+    }
+        
 
     std::string packet = lib_path.GetFullPath().ToStdString();
     frame->Kiway().ExpressMail( FRAME_SCH_SYMBOL_EDITOR, MAIL_LIB_EDIT, packet );
@@ -115,7 +146,7 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::CreateEmptyLibSymbol( const std::st
     wxString ref_text = wxString::FromUTF8( aReference );
     new_symbol.GetReferenceField().SetText( ref_text );
 
-    new_symbol.SetUnitCount( 1 );
+    new_symbol.SetUnitCount( 1 , false);
     new_symbol.SetPinNameOffset( 0 );
 
     //POWRER or normal
@@ -768,7 +799,7 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolUnitCount( const int& a
         return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
     }
 
-    lib_symbol->SetUnitCount( aUnitCount );
+    lib_symbol->SetUnitCount( aUnitCount , false);
 
     wxString old_name = lib_symbol->GetName();
     UpdateLibSymbol( &old_name );
@@ -802,30 +833,30 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolUnit( const int& aUnit 
     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
 }
 
-KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolUnitName( const int& aUnit, const std::string& aUnitName )
-{
-    SYMBOL_EDIT_FRAME* frame = nullptr;
-    GetSymbolFrame( frame );
+// KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolUnitName( const int& aUnit, const std::string& aUnitName )
+// {
+//     SYMBOL_EDIT_FRAME* frame = nullptr;
+//     GetSymbolFrame( frame );
 
-    if( nullptr == frame )
-    {
-        return KI_SDK_EXEC_RESULT::KI_SDK_FRAME_ERROR;
-    }
+//     if( nullptr == frame )
+//     {
+//         return KI_SDK_EXEC_RESULT::KI_SDK_FRAME_ERROR;
+//     }
 
-    LIB_SYMBOL* lib_symbol = frame->GetCurSymbol();
+//     LIB_SYMBOL* lib_symbol = frame->GetCurSymbol();
 
-    if( nullptr == lib_symbol )
-    {
-        return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
-    }
+//     if( nullptr == lib_symbol )
+//     {
+//         return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
+//     }
 
-    wxString unit_name = wxString::FromUTF8( aUnitName );
-    lib_symbol->SetUnitDisplayName( aUnit, unit_name );
+//     wxString unit_name = wxString::FromUTF8( aUnitName );
+//     lib_symbol->SetUnitDisplayName( aUnit, unit_name );
 
-    wxString old_name = lib_symbol->GetName();
-    UpdateLibSymbol( &old_name );
-    return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
-}
+//     wxString old_name = lib_symbol->GetName();
+//     UpdateLibSymbol( &old_name );
+//     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
+// }
 
 KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::GetLibSymbolFieldsMap( std::map<std::string, std::string>& aFieldsMap )
 {
@@ -879,7 +910,8 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::ShowLibSymbolFieldByName( const std
     }
 
     wxString field_name = wxString::FromUTF8( aFieldName );
-    if( SCH_FIELD* sch_field = lib_symbol->FindField( field_name ) )
+    // if( SCH_FIELD* sch_field = lib_symbol->FindField( field_name ) )
+    if( SCH_FIELD* sch_field = lib_symbol->GetField( field_name ) )
     {
         sch_field->SetShowInChooser( isShow );
         sch_field->SetNameShown( isShowName );
@@ -914,11 +946,13 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::AddLibSymbolField( const std::strin
 
     wxString field_name = wxString::FromUTF8( aFieldName );
     wxString field_text = wxString::FromUTF8( aFieldText );
-    SCH_FIELD* field = lib_symbol->FindField( field_name );
+    // SCH_FIELD* field = lib_symbol->FindField( field_name );
+    SCH_FIELD* field = lib_symbol->GetField(field_name);
 
     if( nullptr == field )
     {
-        field = new SCH_FIELD( lib_symbol->GetPosition(), LAYER_FIELDS, lib_symbol, field_name );
+        // field = new SCH_FIELD( lib_symbol->GetPosition(), LAYER_FIELDS, lib_symbol, field_name );
+        field = new SCH_FIELD( lib_symbol , FIELD_T::USER, field_name );
         field->SetText( field_text );
         field->SetVisible( false );
         lib_symbol->AddField( *field );
@@ -971,7 +1005,8 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolPower( const bool& aPow
 
     if( aPower )
     {
-        lib_symbol->SetPower();
+        // lib_symbol->SetPower();
+        lib_symbol->SetLocalPower();
     }else
     {
         lib_symbol->SetNormal();
@@ -1330,28 +1365,29 @@ KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::GetLibSymbolAlternateBodyStyle( boo
         return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
     }
 
-    aStyle = lib_symbol->HasAlternateBodyStyle();
+    // aStyle = lib_symbol->HasAlternateBodyStyle();
+    aStyle = lib_symbol->HasLegacyAlternateBodyStyle();
     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
 }
 
-KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolAlternateBodyStyle( const bool& aStyle )
-{
-    SYMBOL_EDIT_FRAME* frame = nullptr;
-    GetSymbolFrame( frame );
+// KI_SDK_EXEC_RESULT SCH_PRIMTIVES_LIB_SYMBOL::SetLibSymbolAlternateBodyStyle( const bool& aStyle )
+// {
+//     SYMBOL_EDIT_FRAME* frame = nullptr;
+//     GetSymbolFrame( frame );
 
-    if( nullptr == frame )
-    {
-        return KI_SDK_EXEC_RESULT::KI_SDK_BOARD_ERROR;
-    }
+//     if( nullptr == frame )
+//     {
+//         return KI_SDK_EXEC_RESULT::KI_SDK_BOARD_ERROR;
+//     }
 
-    LIB_SYMBOL* lib_symbol = frame->GetCurSymbol();
+//     LIB_SYMBOL* lib_symbol = frame->GetCurSymbol();
 
-    if( nullptr == lib_symbol )
-    {
-        return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
-    }
+//     if( nullptr == lib_symbol )
+//     {
+//         return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
+//     }
 
-    lib_symbol->SetHasAlternateBodyStyle( aStyle );
-    UpdateLibSymbol();
-    return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
-}
+//     lib_symbol->SetHasAlternateBodyStyle( aStyle );
+//     UpdateLibSymbol();
+//     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
+// }

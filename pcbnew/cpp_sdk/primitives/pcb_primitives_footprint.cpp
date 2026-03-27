@@ -13,10 +13,14 @@
 #include <string>
 #include <project_pcb.h>
 #include <view/view_controls.h>
-#include <fp_lib_table.h>
-
+// #include <fp_lib_table.h>
 #include "pcb_primitives_footprint.h"
 #include <cpp_sdk/utils/ki_sdk_pcb_utils.h>
+#include <project_pcb.h>
+#include <kiway_holder.h>
+#include <libraries/library_manager.h>
+#include <libraries/library_table.h>
+#include <footprint_library_adapter.h>
 
 KI_SDK_EXEC_RESULT  FindFootprintByReference(const wxString& ref, FOOTPRINT*& footprint)
 {
@@ -221,7 +225,8 @@ KI_SDK_EXEC_RESULT PCB_PRIMITIVES_FOOTPRINT::GetFootprintFieldText( const std::s
     {
         return KI_SDK_EXEC_RESULT::KI_SDK_INVALID_INPUT;
     }
-    text = footprint->GetFieldText(aFieldName);
+    // text = footprint->GetFieldText(aFieldName);
+    text = footprint->GetFieldValueForVariant("", aFieldName);
     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
 }
 
@@ -347,9 +352,11 @@ KI_SDK_EXEC_RESULT PCB_PRIMITIVES_FOOTPRINT::AddFootprintField( const std::strin
     {
         return KI_SDK_EXEC_RESULT::KI_SDK_INVALID_INPUT;
     }
-    PCB_FIELD field = PCB_FIELD(footprint, footprint->GetNextFieldId(), aName);
-    field.SetText(text);
-    footprint->AddField( field );
+    // PCB_FIELD field = PCB_FIELD(footprint, footprint->GetNextFieldId(), aName);
+    PCB_FIELD* field = new PCB_FIELD(footprint, FIELD_T::USER, aName);
+    field->SetText(text);
+    // footprint->AddField( field );
+    footprint->GetFields().push_back(field);
     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
 }
 
@@ -368,7 +375,8 @@ KI_SDK_EXEC_RESULT PCB_PRIMITIVES_FOOTPRINT::SetFootprintFieldText( const std::s
     {
         return KI_SDK_EXEC_RESULT::KI_SDK_INVALID_INPUT;
     }
-    PCB_FIELD* field = footprint->GetFieldByName(aFieldName);
+    // PCB_FIELD* field = footprint->GetFieldByName(aFieldName);
+    PCB_FIELD* field = footprint->GetField(aFieldName);
     if(!field)
     {
         return KI_SDK_EXEC_RESULT::KI_SDK_NOT_FOUND;
@@ -514,9 +522,10 @@ KI_SDK_EXEC_RESULT PCB_PRIMITIVES_FOOTPRINT::CreateNewFootprintInProject( const 
 
     if( !aLibraryName.empty())
     {
-        FP_LIB_TABLE& libTable = *PROJECT_PCB::PcbFootprintLibs( &frame->Prj() );
+        // FP_LIB_TABLE& libTable = *PROJECT_PCB::PcbFootprintLibs( &frame->Prj() );
 
-        if( !libTable.IsFootprintLibWritable( library_name ) )
+        // if( !libTable.IsFootprintLibWritable( library_name ) )
+        if( !PROJECT_PCB::FootprintLibAdapter( &frame->Prj() )->IsFootprintLibWritable( aLibraryName ) )
         {
             // If the library is not writeable, we'll give the user a
             // footprint not in a library. But add a warning to let them know
@@ -581,9 +590,10 @@ KI_SDK_EXEC_RESULT PCB_PRIMITIVES_FOOTPRINT::CreateFootprintLibraryInProject( co
         library_path.MakeAbsolute( initial_path );
     }
 
-    auto fp_table = PROJECT_PCB::PcbFootprintLibs( &frame->Prj() );
+    // auto fp_table = PROJECT_PCB::PcbFootprintLibs( &frame->Prj() );
     frame->CreateNewLibrary( library_path.GetFullPath() );
-    frame->AddLibrary( library_path.GetFullPath(), fp_table );
+    // frame->AddLibrary( library_path.GetFullPath(), fp_table );
+    frame->AddLibrary( "", library_path.GetFullPath(), LIBRARY_TABLE_SCOPE::PROJECT );
 
     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
 }
@@ -599,21 +609,29 @@ KI_SDK_EXEC_RESULT PCB_PRIMITIVES_FOOTPRINT::IsFootprintLibraryExists( const std
         return KI_SDK_EXEC_RESULT::KI_SDK_FRAME_ERROR;
     }
 
-    FP_LIB_TABLE* libTable = nullptr;
-    if( isGlobal )
-    {
-        libTable = &GFootprintTable;
-    }else
-    {
-        libTable = PROJECT_PCB::PcbFootprintLibs( &frame->Prj() );
-        
-    }
-    
-    if(libTable != nullptr)
-    {
-        isExists = libTable->HasLibrary( aLibraryName );
-        return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
-    }
+    // FP_LIB_TABLE* libTable = nullptr;
 
-    return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
+
+    // if( isGlobal )
+    // {
+    //     libTable = &GFootprintTable;
+    // }else
+    // {
+    //     libTable = PROJECT_PCB::PcbFootprintLibs( &frame->Prj() );
+        
+    // }
+    
+    // if(libTable != nullptr)
+    // {
+    //     isExists = libTable->HasLibrary( aLibraryName );
+    //     return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
+    // }
+
+    // return KI_SDK_EXEC_RESULT::KI_SDK_FAILURE;
+
+    
+    FOOTPRINT_LIBRARY_ADAPTER* adapter = PROJECT_PCB::FootprintLibAdapter( &frame->Prj() );
+
+    isExists = adapter->HasLibrary(aLibraryName);
+    return KI_SDK_EXEC_RESULT::KI_SDK_SUCCESS;
 }
