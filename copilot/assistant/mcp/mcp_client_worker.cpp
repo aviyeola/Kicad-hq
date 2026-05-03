@@ -111,7 +111,9 @@ long MCP_CLIENT_WORKER::launch_mcp_py_client( std::string const& url, std::strin
 
     // clang-format on
 
-    long pid = wxExecute( cmd, flags );
+    wxProcess* process = new wxProcess();
+    process->Detach(); // auto cleanup
+    long pid = wxExecute( cmd, wxEXEC_ASYNC, process );
 
     if( pid == 0 )
     {
@@ -176,7 +178,7 @@ void MCP_CLIENT_WORKER::Stop()
     {
         wxKillError err{};
 
-        if( auto su = wxKill( m_pyMcpClientPid, wxSIGTERM, &err ); !su )
+        if( auto su = wxKill( m_pyMcpClientPid, wxSIGKILL, &err ); !su )
         {
             wxLogDebug( "Failed to kill mcp client: %d", err );
         }
