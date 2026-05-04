@@ -111,9 +111,7 @@ long MCP_CLIENT_WORKER::launch_mcp_py_client( std::string const& url, std::strin
 
     // clang-format on
 
-    wxProcess* process = new wxProcess();
-    process->Detach(); // auto cleanup
-    long pid = wxExecute( cmd, flags, process );
+    long pid = wxExecute( cmd, flags );
 
     if( pid == 0 )
     {
