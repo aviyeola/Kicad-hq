@@ -928,8 +928,17 @@ void APPEARANCE_CONTROLS::OnNetGridDoubleClick( wxGridEvent& event )
     switch( col )
     {
     case NET_GRID_TABLE::COL_COLOR:
-        m_netsGrid->GetCellEditor( row, col )->BeginEdit( row, col, m_netsGrid );
+    {
+        wxGridCellEditor* editor = m_netsGrid->GetCellEditor( row, col );
+
+        if( editor )
+        {
+            editor->BeginEdit( row, col, m_netsGrid );
+            editor->DecRef();
+        }
+
         break;
+    }
 
     default:
         break;
@@ -1027,8 +1036,16 @@ void APPEARANCE_CONTROLS::OnNetGridMouseEvent( wxMouseEvent& aEvent )
         int row = cell.GetRow();
         int col = cell.GetCol();
 
-        if(col == NET_GRID_TABLE::COL_COLOR )
-            m_netsGrid->GetCellEditor( row, col )->BeginEdit( row, col, m_netsGrid );
+        if( col == NET_GRID_TABLE::COL_COLOR )
+        {
+            wxGridCellEditor* editor = m_netsGrid->GetCellEditor( row, col );
+
+            if( editor )
+            {
+                editor->BeginEdit( row, col, m_netsGrid );
+                editor->DecRef();
+            }
+        }
 
         aEvent.Skip();
     }
@@ -3267,7 +3284,13 @@ void APPEARANCE_CONTROLS::onNetContextMenu( wxCommandEvent& aEvent )
     case ID_SET_NET_COLOR:
     {
         wxGridCellEditor* editor = m_netsGrid->GetCellEditor( row, NET_GRID_TABLE::COL_COLOR );
-        editor->BeginEdit( row, NET_GRID_TABLE::COL_COLOR, m_netsGrid );
+
+        if( editor )
+        {
+            editor->BeginEdit( row, NET_GRID_TABLE::COL_COLOR, m_netsGrid );
+            editor->DecRef();
+        }
+
         break;
     }
 
