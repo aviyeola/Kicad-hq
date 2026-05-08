@@ -101,7 +101,7 @@ private:
     {
         wxString value;
 
-        if( !wxGetEnv( "KICAD_HQ_LOG_TO_FILE", &value ) )
+        if( !wxGetEnv( "KICAD_HQ_DEBUG_LIBRARY", &value ) )
             return false;
 
         value.MakeLower();
