@@ -41,6 +41,7 @@
 #include <wx/filename.h>
 #include <wx/log.h>
 #include <symbol_library_manager.h>
+#include <copilot_logger.h>
 #include "api_sch_design_resource_mgr.h"
 #include "api/api_design_resource_mgr.h"
 #include "kiway.h"
@@ -93,38 +94,51 @@ API_SCH_DESIGN_RESOURCE_MGR::~API_SCH_DESIGN_RESOURCE_MGR()
 
 LIB_SYMBOL* API_SCH_DESIGN_RESOURCE_MGR::SaveComponentToProject( COMPONENT_CONTENT const& aComponent )
 {
+    COPILOT_LOG_INFO( "enter SaveComponentToProject" );
     const auto symbol_file_name = aComponent.symbol.filename;
+    COPILOT_LOG_INFO( "Symbol file name: {}", symbol_file_name );
 
+    COPILOT_LOG_INFO( "Calling SaveSymbolContentToProject..." );
     if( !SaveSymbolContentToProject( aComponent.symbol ) )
     {
+        COPILOT_LOG_ERROR( "SaveSymbolContentToProject failed!" );
         return {};
     }
+    COPILOT_LOG_INFO( "SaveSymbolContentToProject succeeded!" );
 
+    COPILOT_LOG_INFO( "Processing {} footprints...", aComponent.footprints.size() );
     for( const auto& fpc : aComponent.footprints )
     {
+        COPILOT_LOG_INFO( "Saving footprint: {}", fpc.footprint.filename );
         if( !SaveFootprintContentToProject( fpc.footprint ) )
         {
+            COPILOT_LOG_ERROR( "Failed to save footprint {} to project", fpc.footprint.filename );
             wxLogError( "Failed to save footprint %s to project", fpc.footprint.filename );
             continue;
         }
 
         const auto fp_path = *GetProjectResourceSavePath( PRETTY_DIR, fpc.footprint.filename );
-
+        COPILOT_LOG_INFO( "Processing {} 3D models for footprint...", fpc.models.size() );
         for( const auto& model : fpc.models )
         {
+            COPILOT_LOG_INFO( "Saving 3D model: {}", model.filename );
             Save3dModelToProject( model, fp_path );
         }
     }
 
 
     const auto symbol_nick_name = RemoveFileExt( symbol_file_name );
+    COPILOT_LOG_INFO( "Symbol nick name: {}", symbol_nick_name );
     const auto do_AddLibrary = [this]( wxString aLibFile, LIB_ID id ) -> LIB_SYMBOL*
     {
         wxFileName fn = wxFileName( aLibFile );
         wxString   libName = fn.GetName();
 
         if( libName.IsEmpty() )
+        {
+            COPILOT_LOG_ERROR( "Library name is empty!" );
             return {};
+        }
 
         LIBRARY_MANAGER&        manager = Pgm().GetLibraryManager();
         SYMBOL_LIBRARY_ADAPTER* adapter = PROJECT_SCH::SymbolLibAdapter( &m_frame.Prj() );
@@ -132,10 +146,13 @@ LIB_SYMBOL* API_SCH_DESIGN_RESOURCE_MGR::SaveComponentToProject( COMPONENT_CONTE
 
         auto lib_name = wxFileName( aLibFile ).GetName();
 
+        COPILOT_LOG_INFO( "Calling m_libMgr->AddLibrary..." );
         if( !m_libMgr->AddLibrary( fn.GetFullPath(), LIBRARY_TABLE_SCOPE::PROJECT ) )
         {
+            COPILOT_LOG_ERROR( "m_libMgr->AddLibrary failed!" );
             return {};
         }
+        COPILOT_LOG_INFO( "m_libMgr->AddLibrary succeeded!" );
 
         std::optional<LIBRARY_TABLE*> optTable =
                 manager.Table( LIBRARY_TABLE_TYPE::SYMBOL, LIBRARY_TABLE_SCOPE::PROJECT );
@@ -143,59 +160,109 @@ LIB_SYMBOL* API_SCH_DESIGN_RESOURCE_MGR::SaveComponentToProject( COMPONENT_CONTE
         LIBRARY_TABLE* table = optTable.value();
         bool           success = true;
 
+        COPILOT_LOG_INFO( "Saving library table..." );
         table->Save().map_error(
                 [&]( const LIBRARY_ERROR& aError )
                 {
+                    COPILOT_LOG_ERROR( "Library table save error: {}", aError.message.ToStdString() );
                     wxLogError( aError.message );
                     success = false;
                 } );
 
         if( !success )
         {
+            COPILOT_LOG_ERROR( "Library table save failed!" );
             return {};
         }
+        COPILOT_LOG_INFO( "Library table saved successfully!" );
 
         // FIXME The newly loaded symbol will make the LIB_DATA of existing ones @LIBRARY_MANAGER_ADAPTER::m_libraries messy, so we reload all the project libraries
+        COPILOT_LOG_INFO( "Reloading project libraries..." );
         adapter->ProjectChanged();
         adapter->AsyncLoad();
         adapter->BlockUntilLoaded();
 
         std::string payload = "";
         auto        aKiway = &m_frame.Kiway();
+        COPILOT_LOG_INFO( "Sending MAIL_RELOAD_LIB messages..." );
         aKiway->ExpressMail( FRAME_SCH, MAIL_RELOAD_LIB, payload, nullptr, true );
         aKiway->ExpressMail( FRAME_SCH_SYMBOL_EDITOR, MAIL_RELOAD_LIB, payload, nullptr, true );
         aKiway->ExpressMail( FRAME_SCH_VIEWER, MAIL_RELOAD_LIB, payload, nullptr, true );
-        return adapter->LoadSymbol( id );
+
+        COPILOT_LOG_INFO( "Loading symbol from adapter..." );
+        auto loaded_sym = adapter->LoadSymbol( id );
+        if( loaded_sym )
+        {
+            COPILOT_LOG_INFO( "Symbol loaded successfully: {}", id.Format().wx_str().ToStdString() );
+        }
+        else
+        {
+            COPILOT_LOG_ERROR( "Failed to load symbol!" );
+        }
+        return loaded_sym;
     };
 
 
     const auto full_symbol_file_path = *GetProjectResourceSavePath( SYMBOL_DIR, symbol_file_name );
+    COPILOT_LOG_INFO( "Full symbol file path: {}", full_symbol_file_path.ToStdString() );
     // NOTE : Do not write symbol lib table, it will crash the symbol chooser
+    const auto footprint_name =
+            RemoveFileExt( aComponent.footprints.size() ? aComponent.footprints.front().footprint.filename
+                                                        : aComponent.symbol.filename );
+    COPILOT_LOG_INFO( "Calling WriteSymbolFields with footprint name: {}", footprint_name );
     auto lib_id = WriteSymbolFields( symbol_file_name, full_symbol_file_path, symbol_nick_name, aComponent.attributes,
-                                     RemoveFileExt( aComponent.footprints.size()
-                                                            ? aComponent.footprints.front().footprint.filename
-                                                            : aComponent.symbol.filename ) );
+                                     footprint_name );
 
     if( !lib_id )
     {
+        COPILOT_LOG_ERROR( "WriteSymbolFields failed!" );
         return {};
     }
 
     // TODO check if the symbol exists earlier
-    auto existing_sym = PROJECT_SCH::SymbolLibAdapter( &m_frame.Prj() )->LoadSymbol( *lib_id );
-    auto lib_sym = existing_sym ? existing_sym : do_AddLibrary( full_symbol_file_path, *lib_id );
+    COPILOT_LOG_INFO( "Checking for existing symbol..." );
+    auto        existing_sym = PROJECT_SCH::SymbolLibAdapter( &m_frame.Prj() )->LoadSymbol( *lib_id );
+    LIB_SYMBOL* lib_sym = nullptr;
+    if( existing_sym )
+    {
+        COPILOT_LOG_INFO( "Found existing symbol!" );
+        lib_sym = existing_sym;
+    }
+    else
+    {
+        COPILOT_LOG_INFO( "No existing symbol found, calling do_AddLibrary..." );
+        lib_sym = do_AddLibrary( full_symbol_file_path, *lib_id );
+    }
 
+    if( !lib_sym )
+    {
+        COPILOT_LOG_ERROR( "Failed to get lib symbol (neither existing nor from do_AddLibrary)!" );
+        return {};
+    }
 
+    COPILOT_LOG_INFO( "Calling UpdateLibTable for footprint..." );
     if( !UpdateLibTable( LIBRARY_TABLE_TYPE::FOOTPRINT, GetAPIFootprintPrettyName(), GetProjectApiFpUri() ) )
     {
+        COPILOT_LOG_WARN( "Failed to update fp library table for {}", symbol_nick_name );
         wxLogWarning( "Failed to update fp library table for %s", symbol_nick_name );
     }
-
-    if( !ReloadFootprintLib( GetAPIFootprintPrettyName() ) )
+    else
     {
-        wxLogWarning( "Failed to reload fp library for %s", symbol_nick_name );
+        COPILOT_LOG_INFO( "UpdateLibTable succeeded!" );
     }
 
+    COPILOT_LOG_INFO( "Calling ReloadFootprintLib..." );
+    if( !ReloadFootprintLib( GetAPIFootprintPrettyName() ) )
+    {
+        COPILOT_LOG_WARN( "Failed to reload fp library for {}", symbol_nick_name );
+        wxLogWarning( "Failed to reload fp library for %s", symbol_nick_name );
+    }
+    else
+    {
+        COPILOT_LOG_INFO( "ReloadFootprintLib succeeded!" );
+    }
+
+    COPILOT_LOG_INFO( "SaveComponentToProject completed successfully!" );
     return lib_sym;
 }
 
@@ -232,26 +299,35 @@ std::optional<LIB_ID> API_SCH_DESIGN_RESOURCE_MGR::WriteSymbolFields( wxString c
                                                                       wxString const& aNickName, auto const& aFields,
                                                                       auto const& aFootprintName )
 {
+    COPILOT_LOG_INFO( "enter WriteSymbolFields" );
+    COPILOT_LOG_INFO( "FileName: {}, FilePath: {}, NickName: {}, FootprintName: {}", aFileName.ToStdString(),
+                      aFilePath.ToStdString(), aNickName.ToStdString(), aFootprintName );
     LIB_SYMBOL* lib_sym{};
 
     auto full_fp = ( wxFileName( *GetProjectResourceSavePath( SYMBOL_DIR, aFileName ) ) ).GetFullPath();
+    COPILOT_LOG_INFO( "Full symbol file path: {}", full_fp.ToStdString() );
 
 
     try
     {
+        COPILOT_LOG_INFO( "Calling m_schIo->EnumerateSymbolLib..." );
         std::vector<LIB_SYMBOL*> symbols;
         m_schIo->EnumerateSymbolLib( symbols, full_fp );
 
         if( symbols.empty() )
         {
+            COPILOT_LOG_ERROR( "Symbol '{}' not found in library table.", aNickName.ToStdString() );
             wxLogError( "Symbol '%s' not found in library table.", aNickName );
             return {};
         }
 
         lib_sym = symbols.front();
+        COPILOT_LOG_INFO( "Found symbol: {}", lib_sym->GetName().ToStdString() );
     }
     catch( const IO_ERROR& ioe )
     {
+        COPILOT_LOG_ERROR( "IO_ERROR loading symbol library '{}': {}", aNickName.ToStdString(),
+                           ioe.What().ToStdString() );
         wxLogError( _( "Error loading symbol library '%s'." ) + wxS( "\n%s" ), aNickName, ioe.What() );
         return {};
     }
@@ -263,6 +339,7 @@ std::optional<LIB_ID> API_SCH_DESIGN_RESOURCE_MGR::WriteSymbolFields( wxString c
 
     std::map<std::string, std::string> attrs;
 
+    COPILOT_LOG_INFO( "Processing {} fields...", aFields.size() );
     for( auto& [name, text] : aFields )
     {
         attrs.try_emplace( name, text );
@@ -318,7 +395,9 @@ std::optional<LIB_ID> API_SCH_DESIGN_RESOURCE_MGR::WriteSymbolFields( wxString c
 
     SCH_FIELD* ref_field = new SCH_FIELD( lib_sym->GetReferenceField() );
     fields.push_back( *ref_field );
-    lib_sym->GetFootprintField().SetText( FormatSymbolFpPropertyValue( aFootprintName ) );
+    const auto fp_property_value = FormatSymbolFpPropertyValue( aFootprintName );
+    COPILOT_LOG_INFO( "Setting footprint field: {}", fp_property_value );
+    lib_sym->GetFootprintField().SetText( fp_property_value );
     fields.push_back( lib_sym->GetFootprintField() );
 
     for( auto& field : fields )
@@ -329,19 +408,23 @@ std::optional<LIB_ID> API_SCH_DESIGN_RESOURCE_MGR::WriteSymbolFields( wxString c
     }
 
 
+    COPILOT_LOG_INFO( "Calling lib_sym->SetHqPartsFields..." );
     lib_sym->SetHqPartsFields( fields );
 
 
     try
     {
+        COPILOT_LOG_INFO( "Calling m_schIo->SaveSymbol to {}...", aFilePath.ToStdString() );
         // FIXME: Need to call Duplicate here
         m_schIo->SaveSymbol( aFilePath, lib_sym->Duplicate() );
+        COPILOT_LOG_INFO( "SaveSymbol succeeded!" );
     }
     catch( const IO_ERROR& ioe )
     {
-        wxLogError( _( "Failed to save library %s. %s" ), aFilePath, ioe.What() );
+        COPILOT_LOG_ERROR( "IO_ERROR saving library to {}: {}", aFilePath.ToStdString(), ioe.What().ToStdString() );
         return {};
     }
 
+    COPILOT_LOG_INFO( "WriteSymbolFields completed successfully!" );
     return id;
 }

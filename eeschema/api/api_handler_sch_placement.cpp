@@ -43,6 +43,7 @@
 #include <wx/log.h>
 #include <fmt/format.h>
 #include "api_place_netlabel_params.h"
+#include <copilot_logger.h>
 
 using namespace kiapi::common::commands;
 using kiapi::common::types::CommandStatus;
@@ -232,9 +233,24 @@ void API_HANDLER_SCH::placeDesignBlock( DESIGN_BLOCK_CONTENT const&             
 
 void API_HANDLER_SCH::placeSymbol( PLACE_SYMBOL_RESOURCE_CMD const& aCommand )
 {
+    COPILOT_LOG_INFO( "enter placeSymbol(PLACE_SYMBOL_RESOURCE_CMD)" );
+    COPILOT_LOG_INFO( "symbol URI: {}", aCommand.component.symbol_resource.uri );
+    COPILOT_LOG_INFO( "footprint resources count: {}", aCommand.component.footprint_resources.size() );
+    if( aCommand.component.component_name )
+    {
+        COPILOT_LOG_INFO( "component name: {}", *aCommand.component.component_name );
+    }
+    COPILOT_LOG_INFO( "attributes count: {}", aCommand.component.attributes.size() );
+
+    COPILOT_LOG_INFO( "Calling API_DESIGN_RESOURCE_MGR::GetComponentConent..." );
     if( auto component = API_DESIGN_RESOURCE_MGR::GetComponentConent( aCommand.component ); component.has_value() )
     {
+        COPILOT_LOG_INFO( "GetComponentConent succeeded, calling placeSymbol(COMPONENT_CONTENT)" );
         placeSymbol( *component, aCommand.option );
+    }
+    else
+    {
+        COPILOT_LOG_ERROR( "GetComponentConent failed!" );
     }
 }
 
@@ -254,20 +270,33 @@ HANDLER_RESULT<Empty> API_HANDLER_SCH::handlePlaceSymbol( const HANDLER_CONTEXT<
 void API_HANDLER_SCH::placeSymbol( COMPONENT_CONTENT const&                  aComponent,
                                    std::optional<PLACE_SYMBOL_OPTION> const& aOption )
 {
+    COPILOT_LOG_INFO( "enter placeSymbol(COMPONENT_CONTENT)" );
+    COPILOT_LOG_INFO( "symbol filename: {}", aComponent.symbol.filename );
+    COPILOT_LOG_INFO( "symbol content size: {} bytes", aComponent.symbol.content.size() );
+    COPILOT_LOG_INFO( "footprints count: {}", aComponent.footprints.size() );
+    COPILOT_LOG_INFO( "attributes count: {}", aComponent.attributes.size() );
+
+    COPILOT_LOG_INFO( "Calling m_resourceMgr->SaveComponentToProject..." );
     auto libSymbol = m_resourceMgr->SaveComponentToProject( aComponent );
 
     if( !libSymbol )
     {
+        COPILOT_LOG_ERROR( "SaveComponentToProject failed! Failed to save component to project" );
         wxLogError( "Failed to save component to project" );
         return;
     }
 
+    COPILOT_LOG_INFO( "SaveComponentToProject succeeded! LibId: {}",
+                      libSymbol->GetLIB_ID().Format().wx_str().ToStdString() );
+
     PICKED_SYMBOL pickedSymbol;
     pickedSymbol.LibId = libSymbol->GetLIB_ID();
+    COPILOT_LOG_INFO( "Calling RunAction to place symbol..." );
     m_frame->GetToolManager()->RunAction<SCH_ACTIONS::PLACE_SYMBOL_PARAMS>(
             SCH_ACTIONS::placeSymbol,
             { new SCH_SYMBOL( *libSymbol, &m_frame->GetCurrentSheet(), pickedSymbol, {}, &m_frame->Schematic() ), true,
               true, true } );
+    COPILOT_LOG_INFO( "placeSymbol completed successfully!" );
 }
 
 

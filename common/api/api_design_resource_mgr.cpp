@@ -39,6 +39,7 @@
 #include <wx/log.h>
 #include "api_open_project_url_impl.h"
 #include "api_open_project_url_current_proc_impl.h"
+#include <copilot_logger.h>
 
 #include "kiway/reload_fp_lib.h"
 #include "kiway/update_fp_model_path.h"
@@ -245,34 +246,53 @@ std::optional<wxString> API_DESIGN_RESOURCE_MGR::GetProjectResourceDir( ProjectR
 std::optional<wxString> API_DESIGN_RESOURCE_MGR::GetProjectResourceSavePath( ProjectResourceDir aType,
                                                                              wxString const&    aName )
 {
+    COPILOT_LOG_INFO( "enter GetProjectResourceSavePath, type: {}, name: {}", static_cast<int>( aType ),
+                      aName.ToStdString() );
     const auto resDir = GetProjectResourceDir( aType );
 
     if( !resDir )
     {
+        COPILOT_LOG_ERROR( "Failed to get project resource directory for type {}", static_cast<int>( aType ) );
         wxLogError( "Failed to get project resource directory." );
         return {};
     }
+    COPILOT_LOG_INFO( "Got project resource directory: {}", resDir->ToStdString() );
 
     wxFileName savePath( *resDir );
     savePath.SetFullName( aName );
-    return savePath.GetFullPath();
+    auto fullPath = savePath.GetFullPath();
+    COPILOT_LOG_INFO( "Generated save path: {}", fullPath.ToStdString() );
+    return fullPath;
 }
 
 bool API_DESIGN_RESOURCE_MGR::WriteProjectResource( wxString const& aPath, std::string const& aContent )
 {
+    COPILOT_LOG_INFO( "enter WriteProjectResource, path: {}, content size: {} bytes", aPath.ToStdString(),
+                      aContent.size() );
     try
     {
         wxFFileOutputStream fileStream( aPath, "wb" );
 
-        if( !fileStream.IsOk() || !fileStream.WriteAll( aContent.c_str(), aContent.size() ) )
+        if( !fileStream.IsOk() )
         {
+            COPILOT_LOG_ERROR( "Failed to open file stream for writing: {}", aPath.ToStdString() );
             wxLogTrace( kTraceResourceIO, wxT( "Warning: could not save %s" ), aPath );
+            return false;
+        }
+
+        if( !fileStream.WriteAll( aContent.c_str(), aContent.size() ) )
+        {
+            COPILOT_LOG_ERROR( "Failed to write all content to file: {}", aPath.ToStdString() );
+            wxLogTrace( kTraceResourceIO, wxT( "Warning: could not save %s" ), aPath );
+            return false;
         }
 
         fileStream.Close();
+        COPILOT_LOG_INFO( "WriteProjectResource succeeded for: {}", aPath.ToStdString() );
     }
     catch( const std::exception& e )
     {
+        COPILOT_LOG_ERROR( "Exception in WriteProjectResource for {}: {}", aPath.ToStdString(), e.what() );
         wxLogTrace( kTraceResourceIO, wxT( "Catch error: could not save %s. IO error %s" ), aPath, e.what() );
         return false;
     }
@@ -283,8 +303,11 @@ bool API_DESIGN_RESOURCE_MGR::WriteProjectResource( wxString const& aPath, std::
 bool API_DESIGN_RESOURCE_MGR::WriteProjectResource( ProjectResourceDir aType, wxString const& aName,
                                                     std::string const& aContent )
 {
+    COPILOT_LOG_INFO( "enter WriteProjectResource (with type), type: {}, name: {}, content size: {} bytes",
+                      static_cast<int>( aType ), aName.ToStdString(), aContent.size() );
     if( aContent.empty() )
     {
+        COPILOT_LOG_ERROR( "Content is empty, cannot write!" );
         return false;
     }
 
@@ -292,6 +315,7 @@ bool API_DESIGN_RESOURCE_MGR::WriteProjectResource( ProjectResourceDir aType, wx
 
     if( !savePath )
     {
+        COPILOT_LOG_ERROR( "Failed to get project resource save path!" );
         wxLogError( "Failed to get project resource save path." );
         return false;
     }
@@ -314,7 +338,7 @@ bool API_DESIGN_RESOURCE_MGR::UpdateLibTable( LIBRARY_TABLE_TYPE aLibT, const wx
                                               const wxString& aURI )
 {
     // For symbol , shall call do_add_library instead
-    assert( aLibT != LIBRARY_TABLE_TYPE::SYMBOL  );
+    assert( aLibT != LIBRARY_TABLE_TYPE::SYMBOL );
 
     LIBRARY_MANAGER&              manager = Pgm().GetLibraryManager();
     std::optional<LIBRARY_TABLE*> tableOpt = manager.Table( aLibT, LIBRARY_TABLE_SCOPE::PROJECT );
@@ -368,23 +392,29 @@ bool API_DESIGN_RESOURCE_MGR::UpdateLibTable( LIBRARY_TABLE_TYPE aLibT, const wx
 
 bool API_DESIGN_RESOURCE_MGR::SaveSymbolContentToProject( NAMED_CONTENT const& aContent )
 {
+    COPILOT_LOG_INFO( "enter SaveSymbolContentToProject, filename: {}, content size: {} bytes", aContent.filename,
+                      aContent.content.size() );
     if( !WriteProjectResource( SYMBOL_DIR, aContent.filename, aContent.content ) )
     {
+        COPILOT_LOG_ERROR( "Failed to save symbol {} to project", aContent.filename );
         wxLogError( "Failed to save symbol %s to project", aContent.filename );
         return false;
     }
-
+    COPILOT_LOG_INFO( "SaveSymbolContentToProject succeeded for: {}", aContent.filename );
     return true;
 }
 
 bool API_DESIGN_RESOURCE_MGR::SaveFootprintContentToProject( NAMED_CONTENT const& aContent )
 {
+    COPILOT_LOG_INFO( "enter SaveFootprintContentToProject, filename: {}, content size: {} bytes", aContent.filename,
+                      aContent.content.size() );
     if( !WriteProjectResource( PRETTY_DIR, aContent.filename, aContent.content ) )
     {
+        COPILOT_LOG_ERROR( "Failed to save footprint {} to project", aContent.filename );
         wxLogError( "Failed to save footprint %s to project", aContent.filename );
         return false;
     }
-
+    COPILOT_LOG_INFO( "SaveFootprintContentToProject succeeded for: {}", aContent.filename );
     return true;
 }
 
@@ -409,40 +439,58 @@ bool API_DESIGN_RESOURCE_MGR::Save3dModelToProject( NAMED_CONTENT const&        
 
 std::optional<COMPONENT_CONTENT> API_DESIGN_RESOURCE_MGR::GetComponentConent( COMPONENT_RESOURCE const& aResource )
 {
+    COPILOT_LOG_INFO( "enter GetComponentConent" );
     const auto& symbol_uri = aResource.symbol_resource.uri;
-    const auto  symbol_content = API_DESIGN_RESOURCE_MGR::DownloadURL( symbol_uri );
+    COPILOT_LOG_INFO( "Downloading symbol from URI: {}", symbol_uri );
+    const auto symbol_content = API_DESIGN_RESOURCE_MGR::DownloadURL( symbol_uri );
 
     if( !symbol_content )
     {
+        COPILOT_LOG_ERROR( "Failed to download symbol from {}", symbol_uri );
         wxLogWarning( "Failed to download symbol from %s", symbol_uri );
         return {};
     }
+    COPILOT_LOG_INFO( "Symbol downloaded successfully, size: {} bytes", symbol_content->size() );
 
 
     const auto symbol_name = API_DESIGN_RESOURCE_MGR::FormatToValidFileName(
             aResource.component_name ? *aResource.component_name
                                      : API_DESIGN_RESOURCE_MGR::ExtractFileName( symbol_uri ) );
+    COPILOT_LOG_INFO( "Using symbol name: {}", symbol_name );
 
-    COMPONENT_CONTENT component_content{
-        fmt::format( "{}.{}", symbol_name, API_DESIGN_RESOURCE_MGR::ExtactFileExtension( symbol_uri ) ), *symbol_content
-    };
+    const auto symbol_filename =
+            fmt::format( "{}.{}", symbol_name, API_DESIGN_RESOURCE_MGR::ExtactFileExtension( symbol_uri ) );
+    COPILOT_LOG_INFO( "Symbol filename: {}", symbol_filename );
+
+    COMPONENT_CONTENT component_content{ symbol_filename, *symbol_content };
     for( const auto& attr : aResource.attributes )
+    {
+        COPILOT_LOG_DEBUG( "Adding attribute: {} = {}", attr.name, attr.value );
         component_content.attributes.push_back( { attr.name, attr.value } );
+    }
+    COPILOT_LOG_INFO( "Added {} attributes", component_content.attributes.size() );
 
+    COPILOT_LOG_INFO( "Processing {} footprint resources", aResource.footprint_resources.size() );
     for( const auto& fp : aResource.footprint_resources )
     {
         if( !fp.uri || fp.uri->empty() )
+        {
+            COPILOT_LOG_DEBUG( "Skipping footprint resource with empty URI" );
             continue;
+        }
 
         FOOTPRINT_CONENT footprint_resource;
         const auto       fp_uri = *fp.uri;
-        const auto       fp_content = API_DESIGN_RESOURCE_MGR::DownloadURL( fp_uri );
+        COPILOT_LOG_INFO( "Downloading footprint from URI: {}", fp_uri );
+        const auto fp_content = API_DESIGN_RESOURCE_MGR::DownloadURL( fp_uri );
 
         if( !fp_content )
         {
+            COPILOT_LOG_ERROR( "Failed to download footprint from {}", fp_uri );
             wxLogWarning( "Failed to download footprint from %s", fp_uri );
             continue;
         }
+        COPILOT_LOG_INFO( "Footprint downloaded successfully, size: {} bytes", fp_content->size() );
 
         // NOTE : The footprint name from eda.cn maybe messy, while the symbol name is always the MPN, so we use the symbol name as footprint name.
         const auto ensure_name_is_meaningful = [&]( const auto& aUri )
@@ -454,29 +502,37 @@ std::optional<COMPONENT_CONTENT> API_DESIGN_RESOURCE_MGR::GetComponentConent( CO
 
 
         footprint_resource.footprint.filename = ensure_name_is_meaningful( fp_uri );
-
+        COPILOT_LOG_INFO( "Footprint filename: {}", footprint_resource.footprint.filename );
         footprint_resource.footprint.content = *fp_content;
 
+        COPILOT_LOG_INFO( "Processing {} 3D models for footprint", fp.models.size() );
         for( const auto& ml : fp.models )
         {
             NAMED_CONTENT model;
 
             const auto model_uri = ml.uri;
+            COPILOT_LOG_INFO( "Downloading 3D model from URI: {}", model_uri );
             const auto model_content = API_DESIGN_RESOURCE_MGR::DownloadURL( model_uri );
 
             if( !model_content )
             {
+                COPILOT_LOG_ERROR( "Failed to download 3D model from {}", model_uri );
                 wxLogWarning( "Failed to download 3D model from %s", model_uri );
                 continue;
             }
+            COPILOT_LOG_INFO( "3D model downloaded successfully, size: {} bytes", model_content->size() );
 
             model.filename = ensure_name_is_meaningful( model_uri );
+            COPILOT_LOG_INFO( "3D model filename: {}", model.filename );
             model.content = *model_content;
             footprint_resource.models.push_back( model );
         }
+        COPILOT_LOG_INFO( "Added {} 3D models for this footprint", footprint_resource.models.size() );
 
         component_content.footprints.push_back( std::move( footprint_resource ) );
     }
+    COPILOT_LOG_INFO( "GetComponentConent completed successfully, added {} footprints",
+                      component_content.footprints.size() );
 
     return component_content;
 }
