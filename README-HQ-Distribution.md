@@ -33,4 +33,5 @@ python ./translation/apply_distribution_json.py ./translation/distribution.json 
 
 - KICAD_HQ_DEBUG_WEBVIEW : Enable the webview debug tool
 - KICAD_HQ_DEBUG_COPILOT : Enable the copilot debug console
+- KICAD_HQ_DEBUG_LIBRARY : Log online library to log file under %APPDATA%/kicad/copilot/copilot.log
 
