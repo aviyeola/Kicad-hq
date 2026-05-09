@@ -296,7 +296,6 @@ void API_HANDLER_SCH::placeSymbol( COMPONENT_CONTENT const&                  aCo
             SCH_ACTIONS::placeSymbol,
             { new SCH_SYMBOL( *libSymbol, &m_frame->GetCurrentSheet(), pickedSymbol, {}, &m_frame->Schematic() ), true,
               true, true } );
-    COPILOT_LOG_INFO( "placeSymbol completed successfully!" );
 }
 
 
