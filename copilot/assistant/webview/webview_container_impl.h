@@ -28,6 +28,7 @@
 
 #include <host_copilot_handles.h>
 #include <map>
+#include <set>
 #include <utils/httplib_wrapper.h>
 #include <context/copilot_global_context_handle.h>
 #include <context/copilot_global_context.h>

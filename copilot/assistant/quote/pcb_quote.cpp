@@ -28,6 +28,7 @@
 #include "nlohmann/json.hpp"
 #include <settings/webview_settings_manager.h>
 #include <wx/log.h>
+#include <fstream>
 
 using httplib::SSLClient;
 using nlohmann::json;

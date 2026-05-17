@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <iostream>
+#include <fstream>
 #include <api/upload_project.h>
 
 using httplib::MultipartFormData;

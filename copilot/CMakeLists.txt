@@ -12,5 +12,6 @@ include_directories(
     ./interface      
     .
     ${INC_AFTER}
+    ${CMAKE_SOURCE_DIR}/include
 )
 add_subdirectory(assistant)

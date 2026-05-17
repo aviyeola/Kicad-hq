@@ -64,6 +64,7 @@ target_link_libraries(assistant PUBLIC
     minizip    
     ${wxWidgets_LIBRARIES}
     nng::nng
+    kicommon
 )
 
 target_compile_definitions(assistant PRIVATE COPILOT_SHARED_LIBRARY)

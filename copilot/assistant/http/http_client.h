@@ -27,13 +27,10 @@
 
 
 #include <memory>
+#include <utils/httplib_wrapper.h>
 
 struct DATA_BURIED_POINT;
 
-namespace httplib
-{
-class Client;
-}
 class HTTP_CLIENT
 {
 public:

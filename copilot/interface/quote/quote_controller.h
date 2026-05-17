@@ -28,13 +28,8 @@
 #include <copilot_global.h>
 #include <memory>
 #include <optional>
+#include <utils/httplib_wrapper.h>
 #include "pcb_quote_response.h"
-
-namespace httplib
-{
-class Client;
-class SSLClient;
-} // namespace httplib
 
 
 struct PCB_FORM;

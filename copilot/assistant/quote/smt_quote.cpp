@@ -32,6 +32,7 @@
 #include <quote/pcb_smt_form.h>
 #include <quote/pcb_smt_quote_response.h>
 #include <wx/log.h>
+#include <fstream>
 
 using httplib::SSLClient;
 using nlohmann::json;
